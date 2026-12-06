@@ -4,8 +4,9 @@
 
 **A calm, offline-first Android study planner, open-ended face-down Focus tracker, and streak collector — engineered for deep work without the clutter.**
 
+[![Launch Web App](https://img.shields.io/badge/Launch_Web_App-Live_PWA-2F6B4F?style=for-the-badge&logo=googlechrome&logoColor=white)](https://bibhasmahata.github.io/GTask/)
 [![Download v2.0 APK](https://img.shields.io/badge/Download-GTask_v2.0_(3.85_MB)-C2562F?style=for-the-badge&logo=android&logoColor=white)](https://github.com/BibhasMahata/GTask/releases/tag/v2.0)
-[![Platform](https://img.shields.io/badge/Android-8.0%2B_(API_26)-3E7C59?style=for-the-badge)](https://github.com/BibhasMahata/GTask/releases/tag/v2.0)
+[![Platform](https://img.shields.io/badge/Android_8.0%2B_%7C_Web_PWA-3E7C59?style=for-the-badge)](https://bibhasmahata.github.io/GTask/)
 [![Security](https://img.shields.io/badge/Keystore-AES--256--GCM-1E253D?style=for-the-badge)](https://github.com/BibhasMahata/GTask#security--privacy-first)
 
 </div>
