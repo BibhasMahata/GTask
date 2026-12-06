@@ -1,0 +1,510 @@
+package com.arc.app.ui.screens
+
+import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.arc.app.ArcApplication
+import com.arc.app.domain.ThemePreference
+import com.arc.app.domain.UserSettings
+import com.arc.app.security.SafeUriLauncher
+import com.arc.app.service.TaskRingService
+import com.arc.app.ui.components.ArcCard
+import com.arc.app.ui.components.HighContrastChip
+import com.arc.app.ui.components.SectionLabel
+import com.arc.app.ui.theme.LocalArcPalette
+import com.arc.app.widget.StudyBreakdownWidgetProvider
+import com.arc.app.widget.StudyCounterWidgetProvider
+import com.arc.app.widget.TaskReminderWidgetProvider
+
+@Composable
+fun SettingsScreen(
+    app: ArcApplication,
+    settings: UserSettings,
+    onUpdateSettings: ((UserSettings) -> UserSettings) -> Unit,
+    onApplyRingtoneToAll: (uri: String, title: String) -> Unit,
+    onSaveApiKey: (String) -> Unit,
+    onClearApiKey: () -> Unit,
+    onClearAllData: () -> Unit,
+    onBack: () -> Unit,
+    onToast: (String) -> Unit
+) {
+    val p = LocalArcPalette.current
+    val ctx = LocalContext.current
+    var showAiSection by remember { mutableStateOf(false) }
+    var aiEndpoint by remember(settings.aiEndpointUrl) { mutableStateOf(settings.aiEndpointUrl) }
+    var aiModel by remember(settings.aiModelName) { mutableStateOf(settings.aiModelName) }
+    var aiApiKeyInput by remember { mutableStateOf("") }
+    var confirmClearData by remember { mutableStateOf(false) }
+
+    val ringtoneLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                res.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                res.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            if (uri != null) {
+                val title = runCatching { RingtoneManager.getRingtone(ctx, uri)?.getTitle(ctx) }.getOrNull() ?: "Custom Alarm"
+                onUpdateSettings { it.copy(defaultRingtoneUri = uri.toString(), defaultRingtoneTitle = title) }
+                onToast("Default alarm sound: $title")
+            }
+        }
+    }
+
+    fun requestPinWidget(cls: Class<*>, label: String) {
+        val mgr = AppWidgetManager.getInstance(ctx)
+        if (mgr.isRequestPinAppWidgetSupported) {
+            val ok = mgr.requestPinAppWidget(ComponentName(ctx, cls), null, null)
+            if (ok) onToast("Confirm $label widget on your home screen")
+            else onToast("Add $label from your launcher widget picker")
+        } else {
+            onToast("Long-press your home screen to add $label widget")
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(p.bg)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = p.ink) }
+            Text("Settings", color = p.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // LOOK — all 11 live themes
+            SectionLabel("Look · 11 live themes")
+            val themes = ThemePreference.entries
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                themes.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { t ->
+                            val selected = settings.theme == t
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onUpdateSettings { it.copy(theme = t) } },
+                                shape = RoundedCornerShape(14.dp),
+                                color = p.card,
+                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) p.acc else p.line)
+                            ) {
+                                Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(t.swBg))
+                                            .border(1.dp, p.line, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(Modifier.size(13.dp).clip(CircleShape).background(Color(t.swAcc)))
+                                    }
+                                    Spacer(Modifier.width(9.dp))
+                                    Column {
+                                        Text(t.title, color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        Text(t.kind, color = if (selected) p.acc else p.mute, fontSize = 11.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // REMINDERS & ALARMS
+            SectionLabel("Reminders & Alarms")
+            ArcCard(padding = 14.dp) {
+                SettingsSwitchRow(
+                    title = "Morning summary",
+                    subtitle = String.format("Daily around %02d:%02d", settings.morningHour, settings.morningMinute),
+                    checked = settings.morningReminderEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(morningReminderEnabled = v) } }
+                )
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
+                SettingsSwitchRow(
+                    title = "Evening check-in",
+                    subtitle = String.format("Nudge around %02d:%02d if tasks remain", settings.eveningHour, settings.eveningMinute),
+                    checked = settings.eveningNudgeEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(eveningNudgeEnabled = v) } }
+                )
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
+                SettingsSwitchRow(
+                    title = "Ring full-screen for summaries",
+                    subtitle = "Use alarm audio instead of quiet notification",
+                    checked = settings.ringUpForDailyDigests,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(ringUpForDailyDigests = v) } }
+                )
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Default GTask Alarm Sound")
+                                if (settings.defaultRingtoneUri.isNotBlank()) {
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(settings.defaultRingtoneUri))
+                                }
+                            }
+                            runCatching { ringtoneLauncher.launch(intent) }
+                                .onFailure { onToast("No system ringtone picker found") }
+                        }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Default alarm sound", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                        Text(settings.defaultRingtoneTitle, color = p.acc, fontSize = 12.5.sp)
+                    }
+                    Text("Change ›", color = p.mute, fontSize = 12.5.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onApplyRingtoneToAll(settings.defaultRingtoneUri, settings.defaultRingtoneTitle) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line)
+                    ) { Text("Apply to all tasks", color = p.ink, fontSize = 12.5.sp) }
+                    Button(
+                        onClick = { TaskRingService.triggerPreview(ctx) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.accSoft, contentColor = p.acc)
+                    ) {
+                        Icon(Icons.Outlined.NotificationsActive, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Test alarm", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            // FOCUS & DND
+            SectionLabel("Focus & Flip Haptics")
+            ArcCard(padding = 14.dp) {
+                SettingsSwitchRow(
+                    title = "Silence notifications by default",
+                    subtitle = "Turns on Do Not Disturb while face-down",
+                    checked = settings.focusSilenceNotifications,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(focusSilenceNotifications = v) } }
+                )
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
+                SettingsSwitchRow(
+                    title = "Vibrate on every flip",
+                    subtitle = "1 buzz face-down · 2 buzzes face-up",
+                    checked = settings.focusVibrateOnFlip,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(focusVibrateOnFlip = v) } }
+                )
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
+                val hasDnd = app.focusManager.dnd.hasAccess()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Do Not Disturb access", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(if (hasDnd) "Granted" else "Needed to silence notifications automatically", color = if (hasDnd) p.ok else p.mute, fontSize = 12.sp)
+                    }
+                    TextButton(onClick = {
+                        runCatching {
+                            ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }) { Text(if (hasDnd) "Manage" else "Grant", color = p.acc) }
+                }
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
+                Text("Daily study goal", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(60, 120, 180, 240, 360).forEach { mins ->
+                        HighContrastChip(
+                            text = "${mins / 60}h",
+                            selected = settings.dailyStudyGoalMinutes == mins,
+                            onClick = { onUpdateSettings { it.copy(dailyStudyGoalMinutes = mins) } },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // PLANNING & EXACT ALARMS
+            SectionLabel("Planning & Permissions")
+            ArcCard(padding = 14.dp) {
+                SettingsSwitchRow(
+                    title = "One task per plan day",
+                    subtitle = "Combine topic + practice into a single daily card",
+                    checked = settings.combineTopicAndAssignment,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(combineTopicAndAssignment = v) } }
+                )
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
+                val exactOk = app.alarmScheduler.canScheduleExactAlarms()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Exact task alarms", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(if (exactOk) "Allowed — alarms ring on the minute" else "Tap to allow exact alarm timing", color = if (exactOk) p.ok else p.warn, fontSize = 12.sp)
+                    }
+                    if (!exactOk) {
+                        TextButton(onClick = {
+                            app.alarmScheduler.exactAlarmSettingsIntent()?.let { runCatching { ctx.startActivity(it) } }
+                        }) { Text("Allow", color = p.acc) }
+                    }
+                }
+            }
+
+            // HOME SCREEN WIDGETS
+            SectionLabel("Home Screen Widgets")
+            ArcCard(padding = 14.dp) {
+                WidgetRow("Study Time", "Today's focus total + streak") { requestPinWidget(StudyCounterWidgetProvider::class.java, "Study Time") }
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
+                WidgetRow("Subjects", "Top 7-day study breakdown") { requestPinWidget(StudyBreakdownWidgetProvider::class.java, "Subjects") }
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
+                WidgetRow("Today & Upcoming", "Pending task checklist") { requestPinWidget(TaskReminderWidgetProvider::class.java, "Today & Upcoming") }
+            }
+
+            // PRIVACY & SECURITY
+            SectionLabel("Privacy & Security")
+            ArcCard(padding = 14.dp) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.VerifiedUser, null, tint = p.ok, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("Keystore AES-256-GCM", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Cloud backups disabled · Cleartext HTTP blocked", color = p.mute, fontSize = 11.5.sp)
+                        }
+                    }
+                    Surface(color = p.okSoft, shape = RoundedCornerShape(999.dp)) {
+                        Text("Active", color = p.ok, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                    }
+                }
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
+                SettingsSwitchRow(
+                    title = "Hide screen in Recents",
+                    subtitle = "Applies Android FLAG_SECURE to block previews & screenshots",
+                    checked = settings.secureScreenRecents,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(secureScreenRecents = v) } }
+                )
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
+                SettingsSwitchRow(
+                    title = "Hide details on lock screen",
+                    subtitle = "Redacts task titles in focus & summary notifications",
+                    checked = settings.privateLockScreenNotifications,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(privateLockScreenNotifications = v) } }
+                )
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { onClearApiKey(); aiApiKeyInput = "" },
+                        enabled = settings.hasEncryptedApiKey,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line)
+                    ) { Text("Clear API key", color = if (settings.hasEncryptedApiKey) p.ink else p.mute, fontSize = 12.5.sp) }
+                    OutlinedButton(
+                        onClick = { confirmClearData = true },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.warn.copy(alpha = 0.6f))
+                    ) { Text("Clear local data", color = p.warn, fontSize = 12.5.sp) }
+                }
+            }
+
+            // AI IMPORT (OPTIONAL, ENCRYPTED & HTTPS-ONLY)
+            SectionLabel("AI Import (Optional)")
+            ArcCard(padding = 14.dp) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { showAiSection = !showAiSection },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Lock, null, tint = p.acc, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("Optional HTTPS AI Cleanup", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (settings.hasEncryptedApiKey) "Encrypted key saved in Android Keystore" else "Off — GTask parses roadmaps offline by default",
+                                color = p.mute,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    Icon(if (showAiSection) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = p.mute)
+                }
+
+                AnimatedVisibility(showAiSection) {
+                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = aiEndpoint,
+                            onValueChange = { aiEndpoint = it },
+                            label = { Text("HTTPS Endpoint URL") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = aiModel,
+                            onValueChange = { aiModel = it },
+                            label = { Text("Model name") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = aiApiKeyInput,
+                            onValueChange = { aiApiKeyInput = it },
+                            label = { Text(if (settings.hasEncryptedApiKey) "Replace API key (encrypted)" else "API key (stored encrypted)") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                val trimmedUrl = aiEndpoint.trim()
+                                if (!trimmedUrl.startsWith("https://", ignoreCase = true) || !SafeUriLauncher.isSafeWebUrl(trimmedUrl)) {
+                                    onToast("Endpoint must be a valid https:// URL")
+                                    return@Button
+                                }
+                                onUpdateSettings {
+                                    it.copy(
+                                        aiEndpointUrl = trimmedUrl,
+                                        aiModelName = aiModel.trim().ifBlank { "gpt-4o-mini" }
+                                    )
+                                }
+                                if (aiApiKeyInput.isNotBlank()) {
+                                    onSaveApiKey(aiApiKeyInput)
+                                    aiApiKeyInput = ""
+                                }
+                                onToast("AI settings saved securely")
+                            },
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = p.acc)
+                        ) { Text("Save securely", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+
+    if (confirmClearData) {
+        AlertDialog(
+            onDismissRequest = { confirmClearData = false },
+            containerColor = p.card,
+            title = { Text("Clear all local data?", color = p.ink) },
+            text = { Text("This removes all tasks, study plans, and focus history stored on this device. Your encrypted API key is also cleared.", color = p.mute) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearData = false
+                    onClearAllData()
+                }) { Text("Clear everything", color = p.warn, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearData = false }) { Text("Cancel", color = p.ink) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val p = LocalArcPalette.current
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = p.mute, fontSize = 12.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun WidgetRow(title: String, subtitle: String, onAdd: () -> Unit) {
+    val p = LocalArcPalette.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = p.mute, fontSize = 12.sp)
+        }
+        TextButton(onClick = onAdd) { Text("+ Add", color = p.acc, fontWeight = FontWeight.SemiBold) }
+    }
+}

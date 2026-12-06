@@ -1,0 +1,1416 @@
+package com.arc.app.ui.screens
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.arc.app.domain.ArcTask
+import com.arc.app.domain.MonthlyTotal
+import com.arc.app.domain.RoadmapPlan
+import com.arc.app.domain.StreakMilestone
+import com.arc.app.domain.StreakMilestones
+import com.arc.app.domain.StudySession
+import com.arc.app.security.StreakCardExporter
+import com.arc.app.ui.components.ArcCard
+import com.arc.app.ui.components.HighContrastChip
+import com.arc.app.ui.components.LiveFlameIcon
+import com.arc.app.ui.components.LivingBadgeMedallion
+import com.arc.app.ui.components.SectionLabel
+import com.arc.app.ui.components.WavyProgressBar
+import com.arc.app.ui.components.formatDuration
+import com.arc.app.ui.theme.LocalArcPalette
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StatsScreen(
+    sessions: List<StudySession>,
+    monthlyTotals: List<MonthlyTotal>,
+    activePlan: RoadmapPlan?,
+    streakDays: Int,
+    bestStreak: Int,
+    dailyGoalMinutes: Int,
+    onOpenDay: (LocalDate) -> Unit,
+    onOpenStreak: () -> Unit,
+    onLogStudyTime: (title: String, subject: String, minutes: Int) -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val p = LocalArcPalette.current
+    val today = LocalDate.now()
+    val todayEpoch = today.toEpochDay()
+    val todaySecs = sessions.filter { it.dateEpochDay == todayEpoch }.sumOf { it.durationSeconds }
+    var showLogSheet by remember { mutableStateOf(false) }
+
+    // Last 7 days data
+    val last7 = remember(sessions, todayEpoch) {
+        (6 downTo 0).map { offset ->
+            val d = today.minusDays(offset.toLong())
+            val mins = sessions.filter { it.dateEpochDay == d.toEpochDay() }.sumOf { it.durationSeconds } / 60
+            d to mins
+        }
+    }
+    val max7 = (last7.maxOfOrNull { it.second } ?: 60).coerceAtLeast(30)
+
+    // Subject breakdown (last 14 days)
+    val cutoff14 = today.minusDays(13).toEpochDay()
+    val subjectTotals = remember(sessions, cutoff14) {
+        sessions.filter { it.dateEpochDay >= cutoff14 }
+            .groupBy { it.subject.ifBlank { "Focus" } }
+            .mapValues { (_, list) -> list.sumOf { it.durationSeconds } }
+            .entries.sortedByDescending { it.value }
+            .take(5)
+    }
+    val maxSubjSecs = (subjectTotals.firstOrNull()?.value ?: 60).coerceAtLeast(60)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(p.bg),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("Stats", color = p.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text("Your rhythm over days and months", color = p.mute, fontSize = 13.sp)
+                }
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = p.mute) }
+            }
+        }
+
+        // Top 3 stat cards
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ArcCard(modifier = Modifier.weight(1f), padding = 13.dp, onClick = { onOpenDay(today) }) {
+                    Text("TODAY", color = p.mute, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(formatDuration(todaySecs), color = p.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Goal ${dailyGoalMinutes / 60}h", color = p.mute, fontSize = 11.sp)
+                }
+                ArcCard(modifier = Modifier.weight(1f), padding = 13.dp, onClick = onOpenStreak) {
+                    Text("STREAK", color = p.mute, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LiveFlameIcon(size = 18.dp)
+                        Spacer(Modifier.width(4.dp))
+                        Text("${streakDays}d", color = p.acc, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("Tap pass ›", color = p.acc, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                }
+                ArcCard(modifier = Modifier.weight(1f), padding = 13.dp) {
+                    Text("BEST", color = p.mute, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text("${bestStreak}d", color = p.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("All time", color = p.mute, fontSize = 11.sp)
+                }
+            }
+        }
+
+        item {
+            OutlinedButton(
+                onClick = { showLogSheet = true },
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, p.line)
+            ) {
+                Icon(Icons.Outlined.Add, null, tint = p.acc, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Log study time manually", color = p.ink, fontWeight = FontWeight.Medium)
+            }
+        }
+
+        // Tappable Last 7 Days Bar Chart
+        item {
+            ArcCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Last 7 days", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Tap any bar ›", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    Modifier.fillMaxWidth().height(132.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    last7.forEach { (date, mins) ->
+                        val isToday = date == today
+                        val frac = (mins.toFloat() / max7.toFloat()).coerceIn(0.06f, 1f)
+                        val dayLbl = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.US).take(2)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onOpenDay(date) }
+                                .padding(top = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            if (mins > 0) {
+                                Text(
+                                    if (mins >= 60) "${mins / 60}h" else "${mins}m",
+                                    color = if (isToday) p.acc else p.mute,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.72f)
+                                    .fillMaxHeight(frac * 0.72f)
+                                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                                    .background(
+                                        if (mins == 0) p.line
+                                        else if (isToday) p.acc
+                                        else p.acc.copy(alpha = 0.58f)
+                                    )
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                dayLbl,
+                                color = if (isToday) p.ink else p.mute,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Swipeable Activity Heatmap <-> Monthly Comparison Curved Line Graph (identical height/size)
+        item {
+            SwipeableActivityAndMonthlyCard(
+                sessions = sessions,
+                monthlyTotals = monthlyTotals,
+                onOpenDay = onOpenDay
+            )
+        }
+
+        // Time by subject (wavy bars)
+        item {
+            ArcCard {
+                Text("Time by subject", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Last 14 days", color = p.mute, fontSize = 12.sp)
+                Spacer(Modifier.height(12.dp))
+                if (subjectTotals.isEmpty()) {
+                    Text("Complete a focus session to see your subject mix.", color = p.mute, fontSize = 13.sp)
+                } else {
+                    subjectTotals.forEachIndexed { i, (subj, secs) ->
+                        val col = when (i % 3) {
+                            0 -> p.acc
+                            1 -> p.ok
+                            else -> p.warn
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(subj, color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            Text(formatDuration(secs), color = p.mute, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        WavyProgressBar(progress = secs.toFloat() / maxSubjSecs.toFloat(), color = col)
+                        if (i < subjectTotals.lastIndex) Spacer(Modifier.height(10.dp))
+                    }
+                }
+            }
+        }
+
+        // Monthly Plan Progress
+        if (activePlan != null) {
+            item {
+                ArcCard {
+                    Text("Plan progress · ${activePlan.title}", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    activePlan.months.forEachIndexed { idx, m ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(m.title, color = p.ink, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text("${m.pct}%", color = p.acc, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        WavyProgressBar(progress = m.pct / 100f, color = if (m.pct >= 100) p.ok else p.acc)
+                        if (idx < activePlan.months.lastIndex) Spacer(Modifier.height(10.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLogSheet) {
+        ModalBottomSheet(onDismissRequest = { showLogSheet = false }, containerColor = p.card) {
+            LogStudyTimeSheetContent(
+                onDismiss = { showLogSheet = false },
+                onSave = { title, subj, mins ->
+                    onLogStudyTime(title, subj, mins)
+                    showLogSheet = false
+                }
+            )
+        }
+    }
+}
+
+/**
+ * Swipeable sliding card swapping between the theme-synced 5-week Activity Heatmap
+ * and the ever-growing Monthly Comparison Curved Line Graph in the exact same frame dimensions.
+ */
+@Composable
+private fun SwipeableActivityAndMonthlyCard(
+    sessions: List<StudySession>,
+    monthlyTotals: List<MonthlyTotal>,
+    onOpenDay: (LocalDate) -> Unit
+) {
+    val p = LocalArcPalette.current
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
+    val today = LocalDate.now()
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = p.card,
+        border = BorderStroke(1.dp, p.line)
+    ) {
+        Column {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth().height(294.dp)
+            ) { page ->
+                if (page == 0) {
+                    // Slide 0: Theme-synced 5-Week Activity Heatmap
+                    Column(
+                        Modifier.fillMaxSize().padding(16.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Activity · last 5 weeks", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("Tap a day", color = p.mute, fontSize = 12.sp)
+                        }
+
+                        // 5 rows x 7 columns = 35 days ending today
+                        val daySecsMap = remember(sessions) {
+                            sessions.groupBy { it.dateEpochDay }.mapValues { (_, l) -> l.sumOf { it.durationSeconds } }
+                        }
+                        val c0 = p.line.copy(alpha = if (p.isDark) 0.55f else 0.75f)
+                        val c1 = lerp(c0, p.acc, 0.34f)
+                        val c2 = lerp(c0, p.acc, 0.66f)
+                        val c3 = p.acc
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (row in 0 until 5) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    for (col in 0 until 7) {
+                                        val idx = row * 7 + col // 0..34
+                                        val daysAgo = 34 - idx
+                                        val d = today.minusDays(daysAgo.toLong())
+                                        val mins = (daySecsMap[d.toEpochDay()] ?: 0) / 60
+                                        val fill = when {
+                                            mins <= 0 -> c0
+                                            mins < 45 -> c1
+                                            mins < 110 -> c2
+                                            else -> c3
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(32.dp)
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(fill)
+                                                .clickable { onOpenDay(d) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Less", color = p.mute, fontSize = 11.sp)
+                            Spacer(Modifier.width(6.dp))
+                            listOf(c0, c1, c2, c3).forEach { sw ->
+                                Box(Modifier.size(11.dp).clip(RoundedCornerShape(3.dp)).background(sw))
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            Text("More", color = p.mute, fontSize = 11.sp)
+                        }
+                    }
+                } else {
+                    // Slide 1: Monthly Comparison Curved Line Graph (same dimensions, auto-grows every month)
+                    var selectedIdx by remember(monthlyTotals.size) {
+                        mutableIntStateOf((monthlyTotals.size - 1).coerceAtLeast(0))
+                    }
+                    val sel = monthlyTotals.getOrNull(selectedIdx)
+                    val prev = monthlyTotals.getOrNull(selectedIdx - 1)
+                    val deltaText = if (sel != null && prev != null && prev.totalHours > 0.1f) {
+                        val pct = (((sel.totalHours - prev.totalHours) / prev.totalHours) * 100f).roundToInt()
+                        if (pct >= 0) "+$pct% vs ${prev.label}" else "$pct% vs ${prev.label}"
+                    } else if (sel != null) {
+                        "First tracked month"
+                    } else ""
+                    val deltaColor = if (deltaText.startsWith("-")) p.warn else p.ok
+
+                    Column(
+                        Modifier.fillMaxSize().padding(16.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                            Column {
+                                Text("Monthly comparison", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (sel != null) "${sel.fullLabel} · ${String.format(Locale.US, "%.1fh", sel.totalHours)}" else "No monthly data yet",
+                                    color = p.mute,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            if (deltaText.isNotEmpty()) {
+                                Surface(color = deltaColor.copy(alpha = 0.15f), shape = RoundedCornerShape(999.dp)) {
+                                    Text(deltaText, color = deltaColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                                }
+                            }
+                        }
+
+                        if (monthlyTotals.isEmpty()) {
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text("Focus sessions build your monthly trend here.", color = p.mute, fontSize = 13.sp)
+                            }
+                        } else {
+                            val maxH = (monthlyTotals.maxOf { it.totalHours }).coerceAtLeast(10f)
+                            val scrollState = rememberScrollState()
+                            val pointWidth = 58.dp
+                            val chartWidth = (pointWidth * monthlyTotals.size).coerceAtLeast(280.dp)
+
+                            Column(Modifier.fillMaxWidth()) {
+                                Box(Modifier.fillMaxWidth().horizontalScroll(scrollState)) {
+                                    Column(Modifier.width(chartWidth)) {
+                                        Canvas(Modifier.fillMaxWidth().height(142.dp)) {
+                                            val padX = 24.dp.toPx()
+                                            val topY = 18.dp.toPx()
+                                            val botY = size.height - 14.dp.toPx()
+                                            val usableH = (botY - topY).coerceAtLeast(20f)
+                                            val stepX = if (monthlyTotals.size <= 1) 0f else (size.width - padX * 2) / (monthlyTotals.size - 1)
+
+                                            // Horizontal subtle guide lines
+                                            for (g in 0..2) {
+                                                val gy = topY + usableH * (g / 2f)
+                                                drawLine(p.line.copy(alpha = 0.65f), Offset(0f, gy), Offset(size.width, gy), 1.dp.toPx())
+                                            }
+
+                                            val pts = monthlyTotals.mapIndexed { i, m ->
+                                                val x = if (monthlyTotals.size == 1) size.width / 2f else padX + stepX * i
+                                                val y = botY - (m.totalHours / maxH).coerceIn(0f, 1f) * usableH
+                                                Offset(x, y)
+                                            }
+
+                                            if (pts.size >= 2) {
+                                                val curve = Path().apply {
+                                                    moveTo(pts.first().x, pts.first().y)
+                                                    for (i in 0 until pts.lastIndex) {
+                                                        val p0 = pts[i]
+                                                        val p1 = pts[i + 1]
+                                                        val cx = (p0.x + p1.x) / 2f
+                                                        cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                                                    }
+                                                }
+                                                val fill = Path().apply {
+                                                    addPath(curve)
+                                                    lineTo(pts.last().x, botY)
+                                                    lineTo(pts.first().x, botY)
+                                                    close()
+                                                }
+                                                drawPath(
+                                                    fill,
+                                                    Brush.verticalGradient(listOf(p.acc.copy(alpha = 0.30f), Color.Transparent), startY = topY, endY = botY)
+                                                )
+                                                drawPath(curve, color = p.acc, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+                                            }
+
+                                            pts.forEachIndexed { idx, pt ->
+                                                val isSel = idx == selectedIdx
+                                                if (isSel) {
+                                                    drawCircle(p.acc.copy(alpha = 0.24f), 11.dp.toPx(), pt)
+                                                    drawCircle(p.acc, 6.dp.toPx(), pt)
+                                                    drawCircle(p.card, 2.5.dp.toPx(), pt)
+                                                } else {
+                                                    drawCircle(p.acc, 4.dp.toPx(), pt)
+                                                    drawCircle(p.card, 1.8.dp.toPx(), pt)
+                                                }
+                                            }
+                                        }
+                                        // Tappable month labels row aligned below points
+                                        Row(Modifier.fillMaxWidth()) {
+                                            monthlyTotals.forEachIndexed { idx, m ->
+                                                val isSel = idx == selectedIdx
+                                                Column(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clickable { selectedIdx = idx }
+                                                        .padding(vertical = 4.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                ) {
+                                                    Text(
+                                                        m.label,
+                                                        color = if (isSel) p.acc else p.mute,
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
+                                                    )
+                                                    Text(
+                                                        "${m.totalHours.roundToInt()}h",
+                                                        color = if (isSel) p.ink else p.mute.copy(alpha = 0.75f),
+                                                        fontSize = 10.sp
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            "Each new month appends automatically · Tap a month",
+                            color = p.mute,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+
+            // Shared bottom footer inside card with live slide dots
+            HorizontalDivider(color = p.line)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (pagerState.currentPage == 0) "Swipe card for monthly trend" else "Swipe back for 5-week heatmap",
+                    color = p.mute,
+                    fontSize = 11.5.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    repeat(2) { i ->
+                        val active = pagerState.currentPage == i
+                        val dotW by animateDpAsState(if (active) 20.dp else 6.dp, label = "dotW")
+                        Box(
+                            Modifier
+                                .height(6.dp)
+                                .width(dotW)
+                                .clip(CircleShape)
+                                .background(if (active) p.acc else p.line)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogStudyTimeSheetContent(
+    onDismiss: () -> Unit,
+    onSave: (title: String, subject: String, minutes: Int) -> Unit
+) {
+    val p = LocalArcPalette.current
+    var title by remember { mutableStateOf("") }
+    var subject by remember { mutableStateOf("Algorithms") }
+    var minsText by remember { mutableStateOf("45") }
+    val presets = listOf("Algorithms", "Maths", "Reading", "Focus", "Project")
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Log study time", color = p.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            placeholder = { Text("What did you work on?") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            presets.forEach { s ->
+                HighContrastChip(s, selected = subject == s, onClick = { subject = s })
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = minsText,
+                onValueChange = { minsText = it.filter { ch -> ch.isDigit() }.take(4) },
+                label = { Text("Minutes") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f)
+            )
+            listOf(25, 45, 60, 90).forEach { m ->
+                HighContrastChip("${m}m", selected = minsText == m.toString(), onClick = { minsText = m.toString() })
+            }
+        }
+        Button(
+            onClick = {
+                val mins = (minsText.toIntOrNull() ?: 30).coerceIn(1, 720)
+                onSave(title.ifBlank { "$subject study" }, subject, mins)
+            },
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = p.acc)
+        ) {
+            Text("Save session", color = Color.White, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(14.dp))
+    }
+}
+
+/**
+ * Day Breakdown Screen: opened by tapping any bar in Last 7 Days or cell in the 5-Week Heatmap.
+ */
+@Composable
+fun DayBreakdownScreen(
+    date: LocalDate,
+    sessions: List<StudySession>,
+    dailyGoalMinutes: Int,
+    onChangeDate: (LocalDate) -> Unit,
+    onBack: () -> Unit
+) {
+    val p = LocalArcPalette.current
+    val today = LocalDate.now()
+    val daySessions = remember(sessions, date) {
+        sessions.filter { it.dateEpochDay == date.toEpochDay() }.sortedBy { it.startMillis }
+    }
+    val totalSecs = daySessions.sumOf { it.durationSeconds }
+    val longestSecs = daySessions.maxOfOrNull { it.durationSeconds } ?: 0
+    val goalPct = ((totalSecs / 60f) / dailyGoalMinutes.coerceAtLeast(1) * 100f).roundToInt().coerceIn(0, 100)
+
+    // 6 AM (6) .. 11 PM (23) hourly buckets
+    val hourlyMins = remember(daySessions) {
+        val buckets = IntArray(24)
+        for (s in daySessions) {
+            val h = Instant.ofEpochMilli(s.startMillis).atZone(ZoneId.systemDefault()).hour.coerceIn(0, 23)
+            buckets[h] += s.durationMinutes
+        }
+        (6..23).map { h -> h to buckets[h] }
+    }
+    val maxHourMins = (hourlyMins.maxOfOrNull { it.second } ?: 60).coerceAtLeast(30)
+    var selectedHour by remember(date) {
+        mutableStateOf(hourlyMins.maxByOrNull { it.second }?.takeIf { it.second > 0 }?.first ?: 9)
+    }
+    val subjectSplit = remember(daySessions) {
+        daySessions.groupBy { it.subject.ifBlank { "Focus" } }
+            .mapValues { (_, l) -> l.sumOf { it.durationSeconds } }
+            .entries.sortedByDescending { it.value }
+    }
+    val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
+
+    Column(Modifier.fillMaxSize().background(p.bg)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = p.ink) }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (date == today) "Today" else date.format(DateTimeFormatter.ofPattern("EEEE, MMM d")),
+                    color = p.ink,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text("Hourly breakdown", color = p.mute, fontSize = 12.sp)
+            }
+            IconButton(onClick = { onChangeDate(date.minusDays(1)) }) {
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous day", tint = p.ink)
+            }
+            IconButton(
+                onClick = { if (date.isBefore(today)) onChangeDate(date.plusDays(1)) },
+                enabled = date.isBefore(today)
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    "Next day",
+                    tint = if (date.isBefore(today)) p.ink else p.line
+                )
+            }
+        }
+
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ArcCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                    Column {
+                        Text("TOTAL WORKED", color = p.mute, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(formatDuration(totalSecs), color = p.ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("$goalPct% of ${dailyGoalMinutes / 60}h goal", color = if (goalPct >= 100) p.ok else p.acc, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(10.dp))
+                WavyProgressBar(progress = goalPct / 100f, color = if (goalPct >= 100) p.ok else p.acc)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${daySessions.size} session${if (daySessions.size == 1) "" else "s"}", color = p.mute, fontSize = 12.5.sp)
+                    Text("Longest block · ${formatDuration(longestSecs)}", color = p.mute, fontSize = 12.5.sp)
+                }
+            }
+
+            // Interactive 6 AM - 11 PM Hourly Graph
+            ArcCard {
+                val selMins = hourlyMins.firstOrNull { it.first == selectedHour }?.second ?: 0
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Hour by hour", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        String.format(Locale.US, "%02d:00–%02d:00 · %d min", selectedHour, (selectedHour + 1) % 24, selMins),
+                        color = p.acc,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    Modifier.fillMaxWidth().height(120.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    hourlyMins.forEach { (h, mins) ->
+                        val isSel = h == selectedHour
+                        val frac = (mins.toFloat() / maxHourMins.toFloat()).coerceIn(if (mins > 0) 0.12f else 0.04f, 1f)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable { selectedHour = h },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(frac * 0.8f)
+                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                    .background(
+                                        when {
+                                            mins == 0 -> p.line.copy(alpha = 0.65f)
+                                            isSel -> p.acc
+                                            else -> p.acc.copy(alpha = 0.45f)
+                                        }
+                                    )
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                if (h % 3 == 0) "$h" else "",
+                                color = if (isSel) p.ink else p.mute,
+                                fontSize = 9.5.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (subjectSplit.isNotEmpty()) {
+                ArcCard {
+                    Text("By subject", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    val topSecs = subjectSplit.first().value.coerceAtLeast(1)
+                    subjectSplit.forEachIndexed { i, (subj, secs) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(subj, color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            Text(formatDuration(secs), color = p.mute, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        WavyProgressBar(progress = secs.toFloat() / topSecs.toFloat(), color = if (i == 0) p.acc else p.ok)
+                        if (i < subjectSplit.lastIndex) Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
+
+            ArcCard {
+                Text("Session log", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                if (daySessions.isEmpty()) {
+                    Text("No sessions logged on this day.", color = p.mute, fontSize = 13.5.sp)
+                } else {
+                    daySessions.forEachIndexed { idx, s ->
+                        val start = Instant.ofEpochMilli(s.startMillis).atZone(ZoneId.systemDefault()).toLocalTime()
+                        val end = start.plusSeconds(s.durationSeconds.toLong())
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(s.title, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text("${s.subject} · ${start.format(timeFmt)} – ${end.format(timeFmt)}", color = p.mute, fontSize = 12.sp)
+                            }
+                            Text(formatDuration(s.durationSeconds), color = p.acc, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (idx < daySessions.lastIndex) HorizontalDivider(color = p.line)
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/**
+ * Streak & Badges Screen with interactive swipeable 3-Card Holographic Collector Pass
+ * (peeking filled back cards, no pill switcher buttons, sticky top bar, 9 living medallions).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StreakAndBadgesScreen(
+    streakDays: Int,
+    bestStreak: Int,
+    tasks: List<ArcTask>,
+    sessions: List<StudySession>,
+    onBack: () -> Unit,
+    onToast: (String) -> Unit
+) {
+    val p = LocalArcPalette.current
+    val ctx = LocalContext.current
+
+    val highestUnlocked = remember(streakDays) {
+        StreakMilestones.all.lastOrNull { streakDays >= it.days } ?: StreakMilestones.all.first()
+    }
+    val nextMilestone = remember(streakDays) {
+        StreakMilestones.all.firstOrNull { streakDays < it.days }
+    }
+
+    var selectedMilestone by remember(highestUnlocked) { mutableStateOf(highestUnlocked) }
+    var cardSlot by remember { mutableIntStateOf(0) } // 0 = Focus, 1 = Rhythm, 2 = Mastery
+    var showShareSheet by remember { mutableStateOf(false) }
+
+    // Real stats for the 3 pass card variants
+    val topSubjectEntry = remember(sessions) {
+        sessions.groupBy { it.subject.ifBlank { "Focus" } }
+            .mapValues { (_, l) -> l.sumOf { it.durationSeconds } }
+            .maxByOrNull { it.value }
+    }
+    val totalSecs = remember(sessions) { sessions.sumOf { it.durationSeconds } }
+    val bestDayEntry = remember(sessions) {
+        sessions.groupBy { it.dateEpochDay }
+            .mapValues { (_, l) -> l.sumOf { it.durationSeconds } }
+            .maxByOrNull { it.value }
+    }
+    val avgDailySecs = remember(sessions) {
+        val activeDays = sessions.map { it.dateEpochDay }.distinct().size.coerceAtLeast(1)
+        totalSecs / activeDays
+    }
+    val doneTaskCount = remember(tasks) { tasks.count { it.isDone } }
+    val subjectCount = remember(sessions) { sessions.map { it.subject }.distinct().size.coerceAtLeast(1) }
+
+    data class PassCardData(
+        val edition: String,
+        val s1Lbl: String, val s1Val: String, val s1Sub: String,
+        val s2Lbl: String, val s2Val: String, val s2Sub: String,
+        val quote: String
+    )
+
+    val cardData = remember(selectedMilestone, topSubjectEntry, totalSecs, bestDayEntry, avgDailySecs, doneTaskCount, subjectCount) {
+        listOf(
+            PassCardData(
+                edition = "FOCUS EDITION",
+                s1Lbl = "LONGEST ACTIVITY",
+                s1Val = topSubjectEntry?.key ?: "Algorithms",
+                s1Sub = formatDuration(topSubjectEntry?.value ?: 3600),
+                s2Lbl = "TOTAL FOCUSED",
+                s2Val = "${(totalSecs / 3600f).roundToInt()}h",
+                s2Sub = "${sessions.size} deep blocks",
+                quote = selectedMilestone.quoteFocus
+            ),
+            PassCardData(
+                edition = "RHYTHM EDITION",
+                s1Lbl = "BEST DAY",
+                s1Val = formatDuration(bestDayEntry?.value ?: 5400),
+                s1Sub = "Peak focus block",
+                s2Lbl = "DAILY AVERAGE",
+                s2Val = formatDuration(avgDailySecs),
+                s2Sub = "Best streak ${bestStreak}d",
+                quote = selectedMilestone.quoteRhythm
+            ),
+            PassCardData(
+                edition = "MASTERY EDITION",
+                s1Lbl = "TASKS DONE",
+                s1Val = "$doneTaskCount",
+                s1Sub = "Completed cleanly",
+                s2Lbl = "SUBJECTS",
+                s2Val = "$subjectCount active",
+                s2Sub = "${selectedMilestone.tier} tier",
+                quote = selectedMilestone.quoteMastery
+            )
+        )
+    }
+
+    val activeData = cardData[cardSlot]
+
+    Column(Modifier.fillMaxSize().background(p.bg)) {
+        // Sticky top header with higher zIndex so cards stay cleanly below it on scroll
+        Surface(
+            modifier = Modifier.fillMaxWidth().zIndex(10f),
+            color = p.bg,
+            shadowElevation = 2.dp
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = p.ink) }
+                Column(Modifier.weight(1f)) {
+                    Text("Streak & Badges", color = p.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text("$streakDays-day streak · Swipe the pass", color = p.mute, fontSize = 12.sp)
+                }
+                Row(
+                    Modifier
+                        .padding(end = 10.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(p.accSoft)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LiveFlameIcon(size = 16.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Text("${streakDays}d", color = p.acc, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Interactive Swipeable 3-Card Holographic Collector Pass Deck
+            var dragAccum by remember { mutableFloatStateOf(0f) }
+            val leftSlot = (cardSlot + 2) % 3
+            val rightSlot = (cardSlot + 1) % 3
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(412.dp)
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                if (dragAccum < -55f) cardSlot = (cardSlot + 1) % 3
+                                else if (dragAccum > 55f) cardSlot = (cardSlot + 2) % 3
+                                dragAccum = 0f
+                            },
+                            onDragCancel = { dragAccum = 0f },
+                            onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                // Left peeking card (real softly faded pass details, tappable to bring forward)
+                HolographicPassCard(
+                    milestone = selectedMilestone,
+                    slot = leftSlot,
+                    edition = cardData[leftSlot].edition,
+                    s1Lbl = cardData[leftSlot].s1Lbl, s1Val = cardData[leftSlot].s1Val, s1Sub = cardData[leftSlot].s1Sub,
+                    s2Lbl = cardData[leftSlot].s2Lbl, s2Val = cardData[leftSlot].s2Val, s2Sub = cardData[leftSlot].s2Sub,
+                    quote = cardData[leftSlot].quote,
+                    unlocked = streakDays >= selectedMilestone.days,
+                    isFront = false,
+                    modifier = Modifier
+                        .fillMaxWidth(0.84f)
+                        .height(380.dp)
+                        .offset(x = (-32).dp, y = 10.dp)
+                        .rotate(-4.5f)
+                        .alpha(0.76f)
+                        .zIndex(1f)
+                        .clickable { cardSlot = leftSlot }
+                )
+
+                // Right peeking card (real softly faded pass details, tappable to bring forward)
+                HolographicPassCard(
+                    milestone = selectedMilestone,
+                    slot = rightSlot,
+                    edition = cardData[rightSlot].edition,
+                    s1Lbl = cardData[rightSlot].s1Lbl, s1Val = cardData[rightSlot].s1Val, s1Sub = cardData[rightSlot].s1Sub,
+                    s2Lbl = cardData[rightSlot].s2Lbl, s2Val = cardData[rightSlot].s2Val, s2Sub = cardData[rightSlot].s2Sub,
+                    quote = cardData[rightSlot].quote,
+                    unlocked = streakDays >= selectedMilestone.days,
+                    isFront = false,
+                    modifier = Modifier
+                        .fillMaxWidth(0.84f)
+                        .height(380.dp)
+                        .offset(x = 32.dp, y = 10.dp)
+                        .rotate(4.5f)
+                        .alpha(0.76f)
+                        .zIndex(2f)
+                        .clickable { cardSlot = rightSlot }
+                )
+
+                // Active Front Pass Card
+                val dragOffsetDp by animateFloatAsState((dragAccum * 0.25f).coerceIn(-36f, 36f), tween(90), label = "drag")
+                HolographicPassCard(
+                    milestone = selectedMilestone,
+                    slot = cardSlot,
+                    edition = activeData.edition,
+                    s1Lbl = activeData.s1Lbl, s1Val = activeData.s1Val, s1Sub = activeData.s1Sub,
+                    s2Lbl = activeData.s2Lbl, s2Val = activeData.s2Val, s2Sub = activeData.s2Sub,
+                    quote = activeData.quote,
+                    unlocked = streakDays >= selectedMilestone.days,
+                    isFront = true,
+                    modifier = Modifier
+                        .fillMaxWidth(0.88f)
+                        .height(398.dp)
+                        .graphicsLayer {
+                            translationX = dragOffsetDp
+                            rotationZ = dragOffsetDp * 0.08f
+                        }
+                        .zIndex(5f)
+                )
+            }
+
+            // Minimalist pagination dots only (no pill switcher buttons)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                repeat(3) { i ->
+                    val active = i == cardSlot
+                    val w by animateDpAsState(if (active) 22.dp else 7.dp, label = "pw")
+                    Box(
+                        Modifier
+                            .padding(horizontal = 3.dp)
+                            .height(7.dp)
+                            .width(w)
+                            .clip(CircleShape)
+                            .background(if (active) p.acc else p.line)
+                            .clickable { cardSlot = i }
+                    )
+                }
+            }
+
+            // Share & Save buttons
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { showShareSheet = true },
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.acc)
+                ) {
+                    Icon(Icons.Outlined.Share, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Share this pass", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val bmp = StreakCardExporter.renderPassBitmap(
+                            milestone = selectedMilestone,
+                            cardSlot = cardSlot,
+                            stat1Label = activeData.s1Lbl, stat1Value = activeData.s1Val, stat1Sub = activeData.s1Sub,
+                            stat2Label = activeData.s2Lbl, stat2Value = activeData.s2Val, stat2Sub = activeData.s2Sub,
+                            quote = activeData.quote,
+                            edition = activeData.edition
+                        )
+                        val ok = StreakCardExporter.saveToGallery(ctx, bmp, "GTask_${selectedMilestone.days}d_${cardSlot + 1}")
+                        onToast(if (ok) "Saved to Pictures/GTask" else "Could not save image")
+                    },
+                    modifier = Modifier.height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, p.line)
+                ) {
+                    Icon(Icons.Outlined.Download, null, tint = p.ink, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Save", color = p.ink)
+                }
+            }
+
+            // Next crest progress card
+            if (nextMilestone != null) {
+                ArcCard {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Next crest · ${nextMilestone.badgeName}", color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("$streakDays / ${nextMilestone.days} days", color = p.acc, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    WavyProgressBar(progress = (streakDays.toFloat() / nextMilestone.days.toFloat()).coerceIn(0f, 1f), color = p.acc)
+                    Spacer(Modifier.height(6.dp))
+                    Text("${nextMilestone.days - streakDays} more unbroken days to unlock ${nextMilestone.label}.", color = p.mute, fontSize = 12.sp)
+                }
+            }
+
+            // All 9 Living Timepiece Medallions (3x3 grid)
+            SectionLabel("All 9 crests · Tap to preview pass")
+            val rows = StreakMilestones.all.chunked(3)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                rows.forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowItems.forEach { m ->
+                            val isUnlocked = streakDays >= m.days
+                            val isSelected = selectedMilestone.days == m.days
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { selectedMilestone = m },
+                                shape = RoundedCornerShape(16.dp),
+                                color = p.card,
+                                border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) p.acc else p.line)
+                            ) {
+                                Column(
+                                    Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    LivingBadgeMedallion(milestone = m, size = 60.dp, unlocked = isUnlocked)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(m.shortLabel, color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(
+                                        m.badgeName,
+                                        color = if (isUnlocked) p.acc else p.mute,
+                                        fontSize = 10.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (showShareSheet) {
+        ModalBottomSheet(onDismissRequest = { showShareSheet = false }, containerColor = p.card) {
+            SharePassBottomSheetContent(
+                milestone = selectedMilestone,
+                slot = cardSlot,
+                edition = activeData.edition,
+                s1Lbl = activeData.s1Lbl, s1Val = activeData.s1Val, s1Sub = activeData.s1Sub,
+                s2Lbl = activeData.s2Lbl, s2Val = activeData.s2Val, s2Sub = activeData.s2Sub,
+                quote = activeData.quote,
+                streakDays = streakDays,
+                onToast = onToast
+            )
+        }
+    }
+}
+
+@Composable
+private fun HolographicPassCard(
+    milestone: StreakMilestone,
+    slot: Int,
+    edition: String,
+    s1Lbl: String, s1Val: String, s1Sub: String,
+    s2Lbl: String, s2Val: String, s2Sub: String,
+    quote: String,
+    unlocked: Boolean,
+    isFront: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val paletteColors = milestone.cardColorsArgb[slot.coerceIn(0, 2)].map { Color(it) }
+    val shape = RoundedCornerShape(topStart = 54.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        shadowElevation = if (isFront) 14.dp else 4.dp,
+        border = BorderStroke(1.2.dp, Color.White.copy(alpha = if (isFront) 0.45f else 0.2f))
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.linearGradient(paletteColors))
+        ) {
+            // Soft readability scrim at bottom
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.06f), Color.Black.copy(alpha = 0.56f))))
+            )
+
+            Row(Modifier.fillMaxSize()) {
+                // Main Pass Body
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    // Medallion + Badge Name
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        LivingBadgeMedallion(milestone = milestone, size = 86.dp, unlocked = unlocked)
+                        Spacer(Modifier.height(8.dp))
+                        Surface(color = Color.Black.copy(alpha = 0.34f), shape = RoundedCornerShape(999.dp)) {
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                LiveFlameIcon(size = 13.dp)
+                                Spacer(Modifier.width(4.dp))
+                                Text(milestone.badgeName.uppercase(), color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                            }
+                        }
+                    }
+
+                    // Milestone headline
+                    Column {
+                        Text(milestone.label, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(
+                            if (unlocked) "${milestone.days} days unbroken · GTask" else "Unlocks at ${milestone.days} days",
+                            color = Color.White.copy(alpha = 0.84f),
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    // 2 Stat columns
+                    Column {
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.25f))
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(s1Lbl, color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                                Text(s1Val, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(s1Sub, color = Color(0xFFFEF08A), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(s2Lbl, color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                                Text(s2Val, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(s2Sub, color = Color.White.copy(alpha = 0.86f), fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.25f))
+                        Spacer(Modifier.height(6.dp))
+                        Text("“$quote”", color = Color.White.copy(alpha = 0.92f), fontSize = 11.5.sp, fontStyle = FontStyle.Italic, lineHeight = 15.sp, maxLines = 2)
+                    }
+                }
+
+                // Frosted vertical right collector spine
+                Column(
+                    modifier = Modifier
+                        .width(34.dp)
+                        .fillMaxHeight()
+                        .background(Color.White.copy(alpha = 0.88f))
+                        .padding(vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "2026",
+                        color = Color(0xFF18181B),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Text(
+                        "GTASK",
+                        color = Color(0xFF18181B),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.rotate(90f),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        "${slot + 1}/3",
+                        color = Color(0xFF18181B),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharePassBottomSheetContent(
+    milestone: StreakMilestone,
+    slot: Int,
+    edition: String,
+    s1Lbl: String, s1Val: String, s1Sub: String,
+    s2Lbl: String, s2Val: String, s2Sub: String,
+    quote: String,
+    streakDays: Int,
+    onToast: (String) -> Unit
+) {
+    val p = LocalArcPalette.current
+    val ctx = LocalContext.current
+    var vibe by remember { mutableIntStateOf(0) } // 0 Hype, 1 Chill, 2 Minimal
+
+    val caption = when (vibe) {
+        0 -> "Unlocked ${milestone.badgeName} (${milestone.label}) on GTask! $streakDays unbroken days — $s1Val ($s1Sub) & $s2Val. #GTask #DeepFocus"
+        1 -> "$streakDays quiet days in a row. Earned ${milestone.badgeName} · ${milestone.label}. “$quote”"
+        else -> "${milestone.badgeName} · ${milestone.label} · $streakDays days unbroken."
+    }
+
+    fun exportAndShare(pkg: String?) {
+        val bmp = StreakCardExporter.renderPassBitmap(
+            milestone = milestone,
+            cardSlot = slot,
+            stat1Label = s1Lbl, stat1Value = s1Val, stat1Sub = s1Sub,
+            stat2Label = s2Lbl, stat2Value = s2Val, stat2Sub = s2Sub,
+            quote = quote,
+            edition = edition
+        )
+        val ok = StreakCardExporter.sharePass(ctx, bmp, caption, pkg)
+        if (!ok) onToast("Could not open share sheet")
+    }
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Share your pass", color = p.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+
+        // Vibrant high-contrast caption card (gradient border + solid p.card interior + p.ink text)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Brush.linearGradient(listOf(Color(milestone.primaryHex), Color(milestone.secondaryHex), p.acc)))
+                .padding(2.dp)
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(p.card)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Hype", "Chill", "Minimal").forEachIndexed { idx, lbl ->
+                            HighContrastChip(lbl, selected = vibe == idx, onClick = { vibe = idx })
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable {
+                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("GTask caption", caption))
+                                onToast("Caption copied")
+                            },
+                        shape = RoundedCornerShape(999.dp),
+                        color = p.ink
+                    ) {
+                        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.ContentCopy, null, tint = p.bg, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Copy", color = p.bg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                Text(caption, color = p.ink, fontSize = 13.5.sp, lineHeight = 19.sp)
+            }
+        }
+
+        // Social share platform grid
+        val targets = listOf(
+            Triple("Instagram", "com.instagram.android", Color(0xFFE1306C)),
+            Triple("WhatsApp", "com.whatsapp", Color(0xFF25D366)),
+            Triple("X", "com.twitter.android", Color(0xFF18181B)),
+            Triple("LinkedIn", "com.linkedin.android", Color(0xFF0A66C2)),
+            Triple("Snapchat", "com.snapchat.android", Color(0xFFEAB308)),
+            Triple("More apps", null, p.acc)
+        )
+        targets.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (name, pkg, col) ->
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { exportAndShare(pkg) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = col.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, col.copy(alpha = 0.35f))
+                    ) {
+                        Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(name, color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
