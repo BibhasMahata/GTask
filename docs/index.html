@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https:; media-src 'self' blob:; worker-src 'self';" />
+  <meta name="theme-color" content="#151A2C" id="meta-theme-color" />
+  <meta name="description" content="GTask — Calm, offline-first study planner, open-ended Focus tracker, adaptive Living Sky themes, and streak collector." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta property="og:title" content="GTask — Calm Study Planner & Focus Tracker" />
+  <meta property="og:description" content="Plan roadmaps offline, track open-ended deep work, and collect streak crests — in your browser or on Android." />
+  <meta property="og:type" content="website" />
+  <title>GTask — Study Planner &amp; Focus Tracker</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icon-192.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app-root" class="app-shell">
+    <!-- Desktop Left Navigation Rail -->
+    <aside id="sidebar" class="sidebar" aria-label="Primary navigation"></aside>
+
+    <!-- Main Scrollable Workspace -->
+    <div class="workspace-wrap">
+      <main id="main-view" class="workspace" tabindex="-1"></main>
+    </div>
+
+    <!-- Mobile Sticky Bottom Navigation -->
+    <nav id="mobile-tabbar" class="mobile-tabbar" aria-label="Bottom navigation"></nav>
+
+    <!-- Full-Viewport Active Focus OLED Overlay -->
+    <section id="focus-oled-layer" class="focus-oled-layer hidden" aria-live="polite"></section>
+
+    <!-- Modal / Sheet Layer -->
+    <div id="modal-layer" class="modal-layer hidden" role="dialog" aria-modal="true"></div>
+
+    <!-- Full-Screen Task Alarm Ring Overlay -->
+    <div id="alarm-layer" class="alarm-layer hidden" role="alertdialog" aria-modal="true"></div>
+
+    <!-- Paper-Pop Confetti Layer & Toast Host -->
+    <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>
+    <div id="toast-host" class="toast-host" aria-live="polite"></div>
+  </div>
+
+  <input type="file" id="roadmap-file-input" accept=".docx,.md,.txt,.markdown,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="sr-only" />
+  <input type="file" id="backup-file-input" accept=".json,application/json" class="sr-only" />
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
