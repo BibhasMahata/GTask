@@ -1,0 +1,575 @@
+package com.arc.app.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.arc.app.ArcApplication
+import com.arc.app.domain.ParsedDayDraft
+import com.arc.app.domain.ParsedMonthDraft
+import com.arc.app.domain.ParsedRoadmapDraft
+import com.arc.app.domain.ParsedWeekDraft
+import com.arc.app.domain.RoadmapPlan
+import com.arc.app.security.SafeUriLauncher
+import com.arc.app.ui.components.ArcCard
+import com.arc.app.ui.components.SectionLabel
+import com.arc.app.ui.components.WavyProgressBar
+import com.arc.app.ui.theme.LocalArcPalette
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+@Composable
+fun PlansScreen(
+    plans: List<RoadmapPlan>,
+    onOpenPlan: (Long) -> Unit,
+    onNewPlan: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val p = LocalArcPalette.current
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(p.bg),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("Plans", color = p.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text("Study roadmaps, split into daily tasks", color = p.mute, fontSize = 13.sp)
+                }
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = p.mute) }
+            }
+        }
+
+        if (plans.isEmpty()) {
+            item {
+                ArcCard {
+                    Text("No plans yet", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Import a .docx, .pdf, .md, or .txt schedule, paste text, or start blank.", color = p.mute, fontSize = 13.5.sp)
+                }
+            }
+        } else {
+            items(plans.size) { idx ->
+                val plan = plans[idx]
+                ArcCard(onClick = { onOpenPlan(plan.id) }) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f)) {
+                            Text(plan.title, color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Starts ${plan.startDate.format(DateTimeFormatter.ofPattern("MMM d"))} · ${plan.sourceLabel}",
+                                color = p.mute,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Surface(
+                            color = if (plan.isActive) p.okSoft else p.line,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                if (plan.isActive) "In use" else "Archived",
+                                color = if (plan.isActive) p.ok else p.mute,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    WavyProgressBar(
+                        progress = plan.progressPct / 100f,
+                        color = if (plan.progressPct >= 100) p.ok else p.acc
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${plan.progressPct}% done", color = p.mute, fontSize = 12.sp)
+                        Text("${plan.months.size} month${if (plan.months.size == 1) "" else "s"} · ${plan.totalDays} days", color = p.mute, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        item {
+            Button(
+                onClick = onNewPlan,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = p.accSoft, contentColor = p.acc)
+            ) {
+                Text("+ New plan", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun PlanDetailScreen(
+    plan: RoadmapPlan?,
+    onBack: () -> Unit,
+    onSetActive: (Long) -> Unit,
+    onDelete: (Long) -> Unit,
+    onToggleGoal: (Long, Boolean) -> Unit,
+    onToggleCheck: (Long, Boolean) -> Unit,
+    onToast: (String) -> Unit
+) {
+    val p = LocalArcPalette.current
+    val ctx = LocalContext.current
+    var menuOpen by remember { mutableStateOf(false) }
+
+    if (plan == null) {
+        Box(Modifier.fillMaxSize().background(p.bg), contentAlignment = Alignment.Center) {
+            TextButton(onClick = onBack) { Text("Plan not found · Go back", color = p.acc) }
+        }
+        return
+    }
+
+    Column(Modifier.fillMaxSize().background(p.bg)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = p.ink) }
+            Text(plan.title, color = p.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Box {
+                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreVert, "More", tint = p.ink) }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("Set as plan in use") }, onClick = { menuOpen = false; onSetActive(plan.id) })
+                    DropdownMenuItem(text = { Text("Delete plan") }, onClick = { menuOpen = false; onDelete(plan.id); onBack() })
+                }
+            }
+        }
+
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ArcCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${plan.progressPct}% done", color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (plan.isActive) "In use" else "Archived", color = if (plan.isActive) p.ok else p.mute, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(10.dp))
+                WavyProgressBar(progress = plan.progressPct / 100f, color = p.acc)
+                Spacer(Modifier.height(8.dp))
+                Text("Started ${plan.startDate.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))} · ${plan.sourceLabel}", color = p.mute, fontSize = 12.sp)
+            }
+
+            plan.months.forEachIndexed { mi, month ->
+                var expanded by remember(month.id) { mutableStateOf(mi == 0) }
+                ArcCard(padding = 14.dp) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { expanded = !expanded },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(month.title, color = p.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                            if (month.objective.isNotBlank()) {
+                                Text(month.objective, color = p.mute, fontSize = 12.5.sp)
+                            }
+                        }
+                        Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = p.mute)
+                    }
+
+                    AnimatedVisibility(expanded) {
+                        Column(Modifier.padding(top = 10.dp)) {
+                            month.weeks.forEachIndexed { wi, week ->
+                                var wOpen by remember(week.id) { mutableStateOf(wi == 0 && mi == 0) }
+                                HorizontalDivider(color = p.line)
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { wOpen = !wOpen }.padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(week.title, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Icon(if (wOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = p.mute, modifier = Modifier.size(18.dp))
+                                }
+                                AnimatedVisibility(wOpen) {
+                                    Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        week.days.forEach { d ->
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                                                Text("Day ${d.dayIndex}", color = p.mute, fontSize = 12.sp, modifier = Modifier.width(44.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(
+                                                        d.topic,
+                                                        color = if (d.done) p.mute else p.ink,
+                                                        fontSize = 13.5.sp,
+                                                        textDecoration = if (d.done) TextDecoration.LineThrough else TextDecoration.None
+                                                    )
+                                                    if (d.practice.isNotBlank()) {
+                                                        Text("Practice: ${d.practice}", color = p.mute, fontSize = 12.sp)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (month.goals.isNotEmpty()) {
+                                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
+                                Text("GOALS · ${month.goals.count { it.done }}/${month.goals.size}", color = p.mute, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(4.dp))
+                                month.goals.forEach { g ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { onToggleGoal(g.id, !g.done) }.padding(vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        SquareCheck(g.done)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(g.title, color = p.ink, fontSize = 13.5.sp)
+                                    }
+                                }
+                            }
+
+                            if (month.checks.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text("SELF-CHECK", color = p.mute, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(4.dp))
+                                month.checks.forEach { c ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { onToggleCheck(c.id, !c.done) }.padding(vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        SquareCheck(c.done)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(c.question, color = p.ink, fontSize = 13.5.sp)
+                                    }
+                                }
+                            }
+
+                            if (month.resources.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text("LEARNING LINKS (SAFE HTTPS)", color = p.mute, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(4.dp))
+                                month.resources.forEach { r ->
+                                    Text(
+                                        text = r.title,
+                                        color = p.acc,
+                                        fontSize = 13.5.sp,
+                                        textDecoration = TextDecoration.Underline,
+                                        modifier = Modifier.padding(vertical = 4.dp).clickable {
+                                            if (!SafeUriLauncher.openSafeWebLink(ctx, r.url)) {
+                                                onToast("Blocked unsafe or unsupported link")
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun SquareCheck(done: Boolean) {
+    val p = LocalArcPalette.current
+    Box(
+        modifier = Modifier
+            .size(20.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(if (done) p.ok else Color.Transparent)
+            .border(1.8.dp, if (done) p.ok else p.line, RoundedCornerShape(5.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (done) Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+    }
+}
+
+@Composable
+fun NewPlanWizardScreen(
+    app: ArcApplication,
+    onBack: () -> Unit,
+    onPlanCreated: () -> Unit,
+    onToast: (String) -> Unit
+) {
+    val p = LocalArcPalette.current
+    val scope = rememberCoroutineScope()
+    var step by remember { mutableIntStateOf(1) }
+    var isLoading by remember { mutableStateOf(false) }
+    var showPaste by remember { mutableStateOf(false) }
+    var showManual by remember { mutableStateOf(false) }
+    var pastedText by remember { mutableStateOf("") }
+    var manualTitle by remember { mutableStateOf("") }
+    var manualTopic by remember { mutableStateOf("") }
+    var manualPractice by remember { mutableStateOf("") }
+    var draft by remember { mutableStateOf<ParsedRoadmapDraft?>(null) }
+    var combineOneTask by remember { mutableStateOf(app.preferences.settings.value.combineTopicAndAssignment) }
+    var keepSundaysFree by remember { mutableStateOf(true) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val docPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            isLoading = true; errorMsg = null
+            val res = app.documentExtractor.extractFromUri(uri)
+            isLoading = false
+            res.onSuccess { extracted ->
+                draft = app.structureParser.parse(extracted.fileName, extracted.blocks)
+                step = 2
+            }.onFailure { err ->
+                errorMsg = err.message ?: "Could not read file."
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(p.bg)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = p.ink) }
+            Text("New plan", color = p.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+
+        // 3-step indicator
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("1. Choose", "2. Check", "3. Start").forEachIndexed { idx, lbl ->
+                val active = idx < step
+                Column(Modifier.weight(1f)) {
+                    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(99.dp)).background(if (active) p.acc else p.line))
+                    Spacer(Modifier.height(4.dp))
+                    Text(lbl, color = if (active) p.ink else p.mute, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                }
+            }
+        }
+
+        if (isLoading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = p.acc)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Parsing offline on-device…", color = p.mute)
+                }
+            }
+            return
+        }
+
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            errorMsg?.let { err ->
+                Surface(color = p.warnSoft, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(err, color = p.warn, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+                }
+            }
+
+            when (step) {
+                1 -> {
+                    ArcCard(onClick = {
+                        docPicker.launch(arrayOf(
+                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            "application/pdf", "text/plain", "text/markdown"
+                        ))
+                    }) {
+                        Text("From a file", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(".docx, .pdf, .txt, or .md. Parsed safely offline on your phone (15 MB max).", color = p.mute, fontSize = 13.sp)
+                    }
+                    ArcCard(onClick = { showPaste = !showPaste; showManual = false }) {
+                        Text("Paste text", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Copy your study schedule from anywhere and paste it here.", color = p.mute, fontSize = 13.sp)
+                        AnimatedVisibility(showPaste) {
+                            Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = pastedText,
+                                    onValueChange = { pastedText = it },
+                                    placeholder = { Text("Month 1: Foundations\nWeek 1: Core\nDay 1: Arrays — 3 problems") },
+                                    minLines = 4,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = {
+                                        if (pastedText.isBlank()) { errorMsg = "Paste some schedule text first."; return@Button }
+                                        val blocks = app.documentExtractor.extractFromPastedText(pastedText)
+                                        draft = app.structureParser.parse("Pasted Plan", blocks)
+                                        step = 2
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = p.acc),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Parse pasted text", color = Color.White) }
+                            }
+                        }
+                    }
+                    ArcCard(onClick = { showManual = !showManual; showPaste = false }) {
+                        Text("Start blank", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Create a simple roadmap manually.", color = p.mute, fontSize = 13.sp)
+                        AnimatedVisibility(showManual) {
+                            Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(value = manualTitle, onValueChange = { manualTitle = it }, placeholder = { Text("Plan title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = manualTopic, onValueChange = { manualTopic = it }, placeholder = { Text("Day 1 topic") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = manualPractice, onValueChange = { manualPractice = it }, placeholder = { Text("Day 1 practice (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                Button(
+                                    onClick = {
+                                        if (manualTitle.isBlank()) { errorMsg = "Enter a plan title."; return@Button }
+                                        draft = ParsedRoadmapDraft(
+                                            title = manualTitle.trim(),
+                                            sourceLabel = "Typed in",
+                                            confidencePct = 100,
+                                            months = listOf(
+                                                ParsedMonthDraft(
+                                                    monthNumber = 1,
+                                                    title = "Month 1",
+                                                    weeks = listOf(ParsedWeekDraft(1, "Week 1", listOf(ParsedDayDraft(1, manualTopic.ifBlank { "First study session" }, manualPractice))))
+                                                )
+                                            )
+                                        )
+                                        step = 2
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = p.acc),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Continue", color = Color.White) }
+                            }
+                        }
+                    }
+                }
+                2 -> {
+                    val d = draft
+                    if (d != null) {
+                        val totalWeeks = d.months.sumOf { it.weeks.size }
+                        val totalDays = d.months.sumOf { m -> m.weeks.sumOf { it.days.size } }
+                        ArcCard {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column {
+                                    Text("We found", color = p.mute, fontSize = 12.sp)
+                                    Text("${d.months.size} mo · $totalWeeks wk · $totalDays days", color = p.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("Confidence", color = p.mute, fontSize = 12.sp)
+                                    Text("${d.confidencePct}%", color = if (d.confidencePct >= 75) p.ok else p.warn, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        d.months.forEachIndexed { mIdx, m ->
+                            ArcCard {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(m.title, color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    if (m.lowConfidence) {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                isLoading = true; errorMsg = null
+                                                val s = app.preferences.settings.value
+                                                val res = app.aiParserClient.fixMonthWithAi(m, app.preferences.loadEncryptedApiKey(), s.aiEndpointUrl, s.aiModelName)
+                                                isLoading = false
+                                                res.onSuccess { fixed ->
+                                                    val updated = d.months.toMutableList().apply { set(mIdx, fixed) }
+                                                    draft = d.copy(months = updated, confidencePct = 92)
+                                                    onToast("Month cleaned up with AI")
+                                                }.onFailure { err -> errorMsg = err.message }
+                                            }
+                                        }) {
+                                            Text("Fix with AI", color = p.acc, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                Text("${m.weeks.size} weeks · ${m.weeks.sumOf { it.days.size }} days · ${m.goals.size} goals", color = p.mute, fontSize = 12.5.sp)
+                            }
+                        }
+                        Button(
+                            onClick = { step = 3 },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = p.acc)
+                        ) { Text("Looks good", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                    }
+                }
+                3 -> {
+                    val d = draft
+                    val startDate = LocalDate.now()
+                    ArcCard {
+                        Text("Start date", color = p.mute, fontSize = 12.sp)
+                        Text(startDate.format(DateTimeFormatter.ofPattern("EEE, MMM d yyyy")), color = p.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                    ArcCard {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("One task per day", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Off = topic and practice become 2 separate tasks.", color = p.mute, fontSize = 12.sp)
+                            }
+                            Switch(checked = combineOneTask, onCheckedChange = { combineOneTask = it })
+                        }
+                    }
+                    ArcCard {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Keep Sundays free", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Rest days are skipped when scheduling.", color = p.mute, fontSize = 12.sp)
+                            }
+                            Switch(checked = keepSundaysFree, onCheckedChange = { keepSundaysFree = it })
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            if (d != null) {
+                                scope.launch {
+                                    app.repository.commitParsedRoadmap(d, startDate, combineOneTask, keepSundaysFree)
+                                    onToast("Plan scheduled!")
+                                    onPlanCreated()
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.acc)
+                    ) { Text("Create plan", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.5.sp) }
+                }
+            }
+        }
+    }
+}

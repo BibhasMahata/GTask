@@ -1,0 +1,568 @@
+package com.arc.app
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.arc.app.domain.MainTab
+import com.arc.app.service.FocusPhase
+import com.arc.app.ui.components.ConfettiController
+import com.arc.app.ui.components.ConfettiOverlay
+import com.arc.app.ui.components.formatDuration
+import com.arc.app.ui.screens.DayBreakdownScreen
+import com.arc.app.ui.screens.FocusScreen
+import com.arc.app.ui.screens.NewPlanWizardScreen
+import com.arc.app.ui.screens.PlanDetailScreen
+import com.arc.app.ui.screens.PlansScreen
+import com.arc.app.ui.screens.SettingsScreen
+import com.arc.app.ui.screens.StatsScreen
+import com.arc.app.ui.screens.StreakAndBadgesScreen
+import com.arc.app.ui.screens.TaskDetailScreen
+import com.arc.app.ui.screens.TodayScreen
+import com.arc.app.ui.theme.GTaskTheme
+import com.arc.app.ui.theme.LocalArcPalette
+import com.arc.app.widget.ArcWidgetUpdater
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalTime
+
+private sealed interface AppRoute {
+    data class Tab(val tab: MainTab) : AppRoute
+    data class TaskDetail(val taskId: Long) : AppRoute
+    data class PlanDetail(val planId: Long) : AppRoute
+    data object NewPlan : AppRoute
+    data class DayBreakdown(val date: LocalDate) : AppRoute
+    data object Streak : AppRoute
+    data object Settings : AppRoute
+}
+
+class MainActivity : ComponentActivity() {
+    private val deepLinkEvents = MutableStateFlow<Intent?>(null)
+
+    private val notifPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestNotificationPermissionIfNeeded()
+        deepLinkEvents.value = intent
+
+        val app = application as ArcApplication
+        setContent {
+            val settings by app.preferences.settings.collectAsState()
+            var currentHour by remember { mutableIntStateOf(LocalTime.now().hour) }
+
+            // Keep Living Sky & sun/moon badge synced to wall clock
+            LaunchedEffect(Unit) {
+                while (true) {
+                    currentHour = LocalTime.now().hour
+                    delay(30_000L)
+                }
+            }
+
+            // Dynamic FLAG_SECURE hardening
+            LaunchedEffect(settings.secureScreenRecents) {
+                if (settings.secureScreenRecents) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+
+            GTaskTheme(preference = settings.theme, currentHour = currentHour) {
+                val p = LocalArcPalette.current
+                LaunchedEffect(p.isDark, p.bg) {
+                    val style = if (p.isDark) {
+                        SystemBarStyle.dark(Color.Transparent.toArgb())
+                    } else {
+                        SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb())
+                    }
+                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                }
+
+                GTaskRootApp(
+                    app = app,
+                    currentHour = currentHour,
+                    deepLinkFlow = deepLinkEvents
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        deepLinkEvents.value = intent
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_TAB = "extra_open_tab"
+        const val EXTRA_OPEN_TASK_DETAIL_ID = "extra_open_task_detail_id"
+        const val EXTRA_OPEN_FOCUS_TASK_ID = "extra_open_focus_task_id"
+    }
+}
+
+@Composable
+private fun GTaskRootApp(
+    app: ArcApplication,
+    currentHour: Int,
+    deepLinkFlow: MutableStateFlow<Intent?>
+) {
+    val p = LocalArcPalette.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val confetti = remember { ConfettiController() }
+
+    val settings by app.preferences.settings.collectAsState()
+    val tasks by app.repository.tasks.collectAsState()
+    val plans by app.repository.plans.collectAsState()
+    val sessions by app.repository.sessions.collectAsState()
+    val focusState by app.focusManager.state.collectAsState()
+    val pendingIntent by deepLinkFlow.collectAsState()
+
+    var currentTab by remember { mutableStateOf(MainTab.TODAY) }
+    var route by remember { mutableStateOf<AppRoute>(AppRoute.Tab(MainTab.TODAY)) }
+
+    fun toast(msg: String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    // Validated deep link handler
+    LaunchedEffect(pendingIntent, tasks.size) {
+        val i = pendingIntent ?: return@LaunchedEffect
+        deepLinkFlow.value = null
+        val focusTaskId = i.getLongExtra(MainActivity.EXTRA_OPEN_FOCUS_TASK_ID, -1L)
+        val detailTaskId = i.getLongExtra(MainActivity.EXTRA_OPEN_TASK_DETAIL_ID, -1L)
+        val openTab = i.getStringExtra(MainActivity.EXTRA_OPEN_TAB)
+
+        when {
+            focusTaskId > 0 -> {
+                val found = app.repository.getTaskByIdSync(focusTaskId)
+                if (found != null) {
+                    app.focusManager.updateDraft(
+                        title = found.title,
+                        subject = found.subject,
+                        taskId = found.id,
+                        silence = settings.focusSilenceNotifications,
+                        vibrate = settings.focusVibrateOnFlip
+                    )
+                    currentTab = MainTab.FOCUS
+                    route = AppRoute.Tab(MainTab.FOCUS)
+                }
+            }
+            detailTaskId > 0 -> {
+                if (app.repository.getTaskByIdSync(detailTaskId) != null) {
+                    route = AppRoute.TaskDetail(detailTaskId)
+                }
+            }
+            !openTab.isNullOrBlank() -> {
+                val target = runCatching { MainTab.valueOf(openTab) }.getOrNull()
+                if (target != null) {
+                    currentTab = target
+                    route = AppRoute.Tab(target)
+                }
+            }
+        }
+    }
+
+    val activePlan = remember(plans) { plans.firstOrNull { it.isActive } ?: plans.firstOrNull() }
+    val streakDays = remember(sessions, tasks) { app.repository.computeCurrentStreak(sessions, tasks) }
+    val bestStreak = remember(sessions, tasks) { app.repository.computeBestStreak(sessions, tasks) }
+    val monthlyTotals = remember(sessions) { app.repository.computeMonthlyTotals(sessions) }
+    val topSubjectSummary = remember(sessions) {
+        val top = sessions.groupBy { it.subject.ifBlank { "Focus" } }
+            .mapValues { (_, l) -> l.sumOf { it.durationSeconds } }
+            .maxByOrNull { it.value }
+        if (top != null) "${top.key} · ${formatDuration(top.value)}" else "Focus ready"
+    }
+
+    val isFullScreenFocus = (route is AppRoute.Tab && (route as AppRoute.Tab).tab == MainTab.FOCUS && focusState.phase != FocusPhase.SETUP)
+    val showBottomBar = route is AppRoute.Tab && !isFullScreenFocus
+
+    Box(Modifier.fillMaxSize().background(if (isFullScreenFocus) Color(0xFF08080D) else p.bg)) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = if (isFullScreenFocus) Color(0xFF08080D) else p.bg,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (showBottomBar) {
+                    ArcBottomBar(
+                        currentTab = currentTab,
+                        onSelect = { tab ->
+                            currentTab = tab
+                            route = AppRoute.Tab(tab)
+                        }
+                    )
+                }
+            }
+        ) { innerPadding ->
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .then(if (isFullScreenFocus) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)
+            ) {
+                AnimatedContent(
+                    targetState = route,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "route"
+                ) { activeRoute ->
+                    when (activeRoute) {
+                        is AppRoute.Tab -> when (activeRoute.tab) {
+                            MainTab.TODAY -> TodayScreen(
+                                currentHour = currentHour,
+                                tasks = tasks,
+                                activePlan = activePlan,
+                                streakDays = streakDays,
+                                topSubjectSummary = topSubjectSummary,
+                                onToggleTask = { task ->
+                                    scope.launch {
+                                        val updated = app.repository.toggleTaskDone(task.id)
+                                        if (updated != null) {
+                                            if (updated.isDone) {
+                                                confetti.pop()
+                                                app.alarmScheduler.cancelTaskAlarm(updated.id)
+                                            } else if (updated.alarmEnabled) {
+                                                app.alarmScheduler.scheduleTaskAlarm(updated)
+                                            }
+                                            ArcWidgetUpdater.refreshAll(app)
+                                        }
+                                    }
+                                },
+                                onOpenTask = { id -> route = AppRoute.TaskDetail(id) },
+                                onStartFocusTask = { t ->
+                                    app.focusManager.updateDraft(
+                                        title = t.title,
+                                        subject = t.subject,
+                                        taskId = t.id,
+                                        silence = settings.focusSilenceNotifications,
+                                        vibrate = settings.focusVibrateOnFlip
+                                    )
+                                    currentTab = MainTab.FOCUS
+                                    route = AppRoute.Tab(MainTab.FOCUS)
+                                },
+                                onAddTask = { newTask ->
+                                    scope.launch {
+                                        val id = app.repository.addTask(newTask)
+                                        val saved = newTask.copy(id = id)
+                                        if (saved.alarmEnabled) app.alarmScheduler.scheduleTaskAlarm(saved)
+                                        ArcWidgetUpdater.refreshAll(app)
+                                        toast("Task added")
+                                    }
+                                },
+                                onMoveOverdueToToday = {
+                                    scope.launch {
+                                        app.repository.moveOverdueTasksToToday()
+                                        ArcWidgetUpdater.refreshAll(app)
+                                        toast("Overdue tasks moved to today")
+                                    }
+                                },
+                                onOpenStreak = { route = AppRoute.Streak },
+                                onOpenSettings = { route = AppRoute.Settings }
+                            )
+
+                            MainTab.PLANS -> PlansScreen(
+                                plans = plans,
+                                onOpenPlan = { id -> route = AppRoute.PlanDetail(id) },
+                                onNewPlan = { route = AppRoute.NewPlan },
+                                onOpenSettings = { route = AppRoute.Settings }
+                            )
+
+                            MainTab.FOCUS -> {
+                                val todayEpoch = LocalDate.now().toEpochDay()
+                                FocusScreen(
+                                    focusState = focusState,
+                                    todayOpenTasks = tasks.filter { it.dueEpochDay == todayEpoch && !it.isDone },
+                                    todaySessions = sessions.filter { it.dateEpochDay == todayEpoch },
+                                    onUpdateDraft = { title, subj, taskId, silence, vib ->
+                                        app.focusManager.updateDraft(title, subj, taskId, silence, vib)
+                                    },
+                                    onArmSession = { app.focusManager.armSession() },
+                                    onManualFlipDown = { app.focusManager.onFaceDownDetected() },
+                                    onManualPickUp = { app.focusManager.onFaceUpDetected() },
+                                    onFinishAndSave = { markDone ->
+                                        scope.launch {
+                                            app.focusManager.finishAndSave(markDone)
+                                            if (markDone) confetti.pop()
+                                            ArcWidgetUpdater.refreshAll(app)
+                                            toast(if (markDone) "Focus saved & task marked done" else "Focus session saved")
+                                        }
+                                    },
+                                    onDiscard = {
+                                        app.focusManager.discardSession()
+                                        toast("Focus session discarded")
+                                    },
+                                    onOpenSettings = { route = AppRoute.Settings }
+                                )
+                            }
+
+                            MainTab.STATS -> StatsScreen(
+                                sessions = sessions,
+                                monthlyTotals = monthlyTotals,
+                                activePlan = activePlan,
+                                streakDays = streakDays,
+                                bestStreak = bestStreak,
+                                dailyGoalMinutes = settings.dailyStudyGoalMinutes,
+                                onOpenDay = { d -> route = AppRoute.DayBreakdown(d) },
+                                onOpenStreak = { route = AppRoute.Streak },
+                                onLogStudyTime = { title, subj, mins ->
+                                    scope.launch {
+                                        app.repository.logStudySession(title, subj, mins * 60)
+                                        ArcWidgetUpdater.refreshAll(app)
+                                        toast("Logged ${mins}m of $subj")
+                                    }
+                                },
+                                onOpenSettings = { route = AppRoute.Settings }
+                            )
+                        }
+
+                        is AppRoute.TaskDetail -> TaskDetailScreen(
+                            task = tasks.firstOrNull { it.id == activeRoute.taskId },
+                            defaultRingtoneTitle = settings.defaultRingtoneTitle,
+                            onBack = { route = AppRoute.Tab(currentTab) },
+                            onUpdate = { updated ->
+                                scope.launch {
+                                    app.repository.updateTask(updated)
+                                    if (updated.alarmEnabled && !updated.isDone) app.alarmScheduler.scheduleTaskAlarm(updated)
+                                    else app.alarmScheduler.cancelTaskAlarm(updated.id)
+                                    ArcWidgetUpdater.refreshAll(app)
+                                }
+                            },
+                            onToggleDone = { t ->
+                                scope.launch {
+                                    val next = app.repository.toggleTaskDone(t.id)
+                                    if (next?.isDone == true) confetti.pop()
+                                    ArcWidgetUpdater.refreshAll(app)
+                                }
+                            },
+                            onStartFocus = { t ->
+                                app.focusManager.updateDraft(t.title, t.subject, t.id, settings.focusSilenceNotifications, settings.focusVibrateOnFlip)
+                                currentTab = MainTab.FOCUS
+                                route = AppRoute.Tab(MainTab.FOCUS)
+                            },
+                            onDelete = { id ->
+                                scope.launch {
+                                    app.alarmScheduler.cancelTaskAlarm(id)
+                                    app.repository.deleteTask(id)
+                                    ArcWidgetUpdater.refreshAll(app)
+                                    toast("Task deleted")
+                                }
+                            }
+                        )
+
+                        is AppRoute.PlanDetail -> PlanDetailScreen(
+                            plan = plans.firstOrNull { it.id == activeRoute.planId },
+                            onBack = { route = AppRoute.Tab(MainTab.PLANS) },
+                            onSetActive = { id ->
+                                scope.launch {
+                                    app.repository.setActivePlan(id)
+                                    toast("Plan set as active")
+                                }
+                            },
+                            onDelete = { id ->
+                                scope.launch {
+                                    app.repository.deletePlan(id)
+                                    ArcWidgetUpdater.refreshAll(app)
+                                    toast("Plan deleted")
+                                }
+                            },
+                            onToggleGoal = { goalId, done ->
+                                scope.launch {
+                                    app.repository.toggleGoal(goalId, done)
+                                    if (done) confetti.pop()
+                                }
+                            },
+                            onToggleCheck = { checkId, done ->
+                                scope.launch {
+                                    app.repository.toggleCheck(checkId, done)
+                                    if (done) confetti.pop()
+                                }
+                            },
+                            onToast = ::toast
+                        )
+
+                        AppRoute.NewPlan -> NewPlanWizardScreen(
+                            app = app,
+                            onBack = { route = AppRoute.Tab(MainTab.PLANS) },
+                            onPlanCreated = {
+                                confetti.pop()
+                                ArcWidgetUpdater.refreshAll(app)
+                                currentTab = MainTab.TODAY
+                                route = AppRoute.Tab(MainTab.TODAY)
+                                toast("Study plan created & scheduled")
+                            },
+                            onToast = ::toast
+                        )
+
+                        is AppRoute.DayBreakdown -> DayBreakdownScreen(
+                            date = activeRoute.date,
+                            sessions = sessions,
+                            dailyGoalMinutes = settings.dailyStudyGoalMinutes,
+                            onChangeDate = { newDate -> route = AppRoute.DayBreakdown(newDate) },
+                            onBack = { route = AppRoute.Tab(MainTab.STATS) }
+                        )
+
+                        AppRoute.Streak -> StreakAndBadgesScreen(
+                            streakDays = streakDays,
+                            bestStreak = bestStreak,
+                            tasks = tasks,
+                            sessions = sessions,
+                            onBack = { route = AppRoute.Tab(currentTab) },
+                            onToast = ::toast
+                        )
+
+                        AppRoute.Settings -> SettingsScreen(
+                            app = app,
+                            settings = settings,
+                            onUpdateSettings = { transform ->
+                                app.preferences.update(transform)
+                                app.reminderScheduler.syncSchedule()
+                            },
+                            onApplyRingtoneToAll = { uri, title ->
+                                scope.launch {
+                                    app.repository.applyRingtoneToAllTasks(uri, title)
+                                    toast("Applied $title to all tasks")
+                                }
+                            },
+                            onSaveApiKey = { key -> app.preferences.saveEncryptedApiKey(key) },
+                            onClearApiKey = {
+                                app.preferences.clearEncryptedApiKey()
+                                toast("Encrypted API key cleared")
+                            },
+                            onClearAllData = {
+                                scope.launch {
+                                    app.preferences.clearEncryptedApiKey()
+                                    app.repository.clearAllLocalData()
+                                    ArcWidgetUpdater.refreshAll(app)
+                                    toast("All local data cleared")
+                                }
+                            },
+                            onBack = { route = AppRoute.Tab(currentTab) },
+                            onToast = ::toast
+                        )
+                    }
+                }
+            }
+        }
+
+        // Paper-pop confetti celebration overlay
+        ConfettiOverlay(controller = confetti)
+    }
+}
+
+@Composable
+private fun ArcBottomBar(
+    currentTab: MainTab,
+    onSelect: (MainTab) -> Unit
+) {
+    val p = LocalArcPalette.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(p.card)
+            .navigationBarsPadding()
+    ) {
+        HorizontalDivider(color = p.line)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceAround
+        ) {
+            val items: List<Pair<MainTab, ImageVector>> = listOf(
+                MainTab.TODAY to Icons.Outlined.CheckCircle,
+                MainTab.PLANS to Icons.Outlined.Map,
+                MainTab.FOCUS to Icons.Outlined.Timer,
+                MainTab.STATS to Icons.Outlined.BarChart
+            )
+            items.forEach { (tab, icon) ->
+                val active = tab == currentTab
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelect(tab) }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = tab.label,
+                        tint = if (active) p.acc else p.mute,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = tab.label,
+                        color = if (active) p.acc else p.mute,
+                        fontSize = 11.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}

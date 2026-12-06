@@ -1,0 +1,91 @@
+package com.arc.app.data
+
+import android.content.Context
+import com.arc.app.domain.ThemePreference
+import com.arc.app.domain.UserSettings
+import com.arc.app.security.SecureKeyStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
+    private val prefs = context.applicationContext.getSharedPreferences("arc_settings", Context.MODE_PRIVATE)
+    private val _settings = MutableStateFlow(load())
+    val settings: StateFlow<UserSettings> = _settings.asStateFlow()
+
+    init {
+        // Migrate & scrub any legacy plaintext api key if upgrading from v1
+        val legacyKey = prefs.getString("ai_api_key", null)
+        if (!legacyKey.isNullOrBlank()) {
+            keyStore.saveApiKey(legacyKey)
+            prefs.edit().remove("ai_api_key").apply()
+            _settings.value = load()
+        }
+    }
+
+    private fun load(): UserSettings {
+        val theme = runCatching {
+            ThemePreference.valueOf(prefs.getString("theme_pref", ThemePreference.LIVING_SKY.name) ?: ThemePreference.LIVING_SKY.name)
+        }.getOrDefault(ThemePreference.LIVING_SKY)
+
+        return UserSettings(
+            theme = theme,
+            combineTopicAndAssignment = prefs.getBoolean("combine_topic_assignment", true),
+            morningReminderEnabled = prefs.getBoolean("morning_reminder", true),
+            morningHour = prefs.getInt("morning_hour", 8),
+            morningMinute = prefs.getInt("morning_minute", 0),
+            eveningNudgeEnabled = prefs.getBoolean("evening_nudge", true),
+            eveningHour = prefs.getInt("evening_hour", 21),
+            eveningMinute = prefs.getInt("evening_minute", 0),
+            ringUpForDailyDigests = prefs.getBoolean("ring_up_daily_reminders", false),
+            defaultRingtoneUri = prefs.getString("default_ringtone_uri", "") ?: "",
+            defaultRingtoneTitle = prefs.getString("default_ringtone_title", "System Alarm") ?: "System Alarm",
+            dailyStudyGoalMinutes = prefs.getInt("daily_study_goal_minutes", 180).coerceIn(30, 960),
+            focusSilenceNotifications = prefs.getBoolean("focus_silence_dnd", true),
+            focusVibrateOnFlip = prefs.getBoolean("focus_vibrate_flip", true),
+            secureScreenRecents = prefs.getBoolean("secure_screen_recents", false),
+            privateLockScreenNotifications = prefs.getBoolean("private_lockscreen_notifs", true),
+            aiEndpointUrl = prefs.getString("ai_endpoint", "https://api.openai.com/v1/chat/completions")
+                ?: "https://api.openai.com/v1/chat/completions",
+            aiModelName = prefs.getString("ai_model", "gpt-4o-mini") ?: "gpt-4o-mini",
+            hasEncryptedApiKey = keyStore.hasApiKey()
+        )
+    }
+
+    fun update(transform: (UserSettings) -> UserSettings) {
+        val next = transform(_settings.value)
+        prefs.edit()
+            .putString("theme_pref", next.theme.name)
+            .putBoolean("combine_topic_assignment", next.combineTopicAndAssignment)
+            .putBoolean("morning_reminder", next.morningReminderEnabled)
+            .putInt("morning_hour", next.morningHour)
+            .putInt("morning_minute", next.morningMinute)
+            .putBoolean("evening_nudge", next.eveningNudgeEnabled)
+            .putInt("evening_hour", next.eveningHour)
+            .putInt("evening_minute", next.eveningMinute)
+            .putBoolean("ring_up_daily_reminders", next.ringUpForDailyDigests)
+            .putString("default_ringtone_uri", next.defaultRingtoneUri)
+            .putString("default_ringtone_title", next.defaultRingtoneTitle)
+            .putInt("daily_study_goal_minutes", next.dailyStudyGoalMinutes.coerceIn(30, 960))
+            .putBoolean("focus_silence_dnd", next.focusSilenceNotifications)
+            .putBoolean("focus_vibrate_flip", next.focusVibrateOnFlip)
+            .putBoolean("secure_screen_recents", next.secureScreenRecents)
+            .putBoolean("private_lockscreen_notifs", next.privateLockScreenNotifications)
+            .putString("ai_endpoint", next.aiEndpointUrl.trim())
+            .putString("ai_model", next.aiModelName.trim())
+            .apply()
+        _settings.value = next.copy(hasEncryptedApiKey = keyStore.hasApiKey())
+    }
+
+    fun saveEncryptedApiKey(plainKey: String) {
+        keyStore.saveApiKey(plainKey)
+        _settings.value = _settings.value.copy(hasEncryptedApiKey = keyStore.hasApiKey())
+    }
+
+    fun loadEncryptedApiKey(): String = keyStore.loadApiKey()
+
+    fun clearEncryptedApiKey() {
+        keyStore.clearApiKey()
+        _settings.value = _settings.value.copy(hasEncryptedApiKey = false)
+    }
+}
