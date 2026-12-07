@@ -10,6 +10,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -21,7 +22,10 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -29,8 +33,10 @@ import android.os.VibratorManager
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.arc.app.ArcApplication
 import com.arc.app.MainActivity
@@ -326,63 +332,85 @@ class FocusAudioCapController(private val context: Context) {
 }
 
 /**
- * Monitors accelerometer Z-axis + proximity sensor to reliably detect
- * face-down (screen resting on table) vs face-up (picked up).
+ * Monitors low-pass-filtered accelerometer (or gravity sensor) to reliably detect
+ * face-down (screen resting on a desk/pad) vs face-up (picked up).
+ * Avoids requiring the proximity sensor because raised case bezels, dark desks, and
+ * virtual/under-display proximity sensors frequently stay "far" and block flipping.
  */
 class FaceDownDetector(
     context: Context,
     private val onStateChanged: (isFaceDown: Boolean) -> Unit
 ) : SensorEventListener {
     private val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-    private val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-    private val prox = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+    private val gravitySensor = sm.getDefaultSensor(Sensor.TYPE_GRAVITY)
+    private val accelSensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var nearProximity = true // default true if device lacks proximity sensor
+    private var hasFilterInit = false
+    private var fx = 0f
+    private var fy = 0f
+    private var fz = 0f
+
     private var lastReported: Boolean? = null
     private var candidateDown: Boolean? = null
     private var candidateSince = 0L
 
     fun start() {
-        lastReported = null
-        candidateDown = null
-        nearProximity = (prox == null)
-        accel?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
-        prox?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        stop()
+        val sensor = gravitySensor ?: accelSensor ?: return
+        sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI, 0, mainHandler)
     }
 
     fun stop() {
         sm.unregisterListener(this)
+        hasFilterInit = false
+        fx = 0f
+        fy = 0f
+        fz = 0f
         lastReported = null
         candidateDown = null
+        candidateSince = 0L
     }
 
     override fun onSensorChanged(event: SensorEvent) {
-        when (event.sensor.type) {
-            Sensor.TYPE_PROXIMITY -> {
-                val maxRange = event.sensor.maximumRange.coerceAtLeast(1f)
-                nearProximity = event.values[0] < minOf(maxRange, 4f)
-            }
-            Sensor.TYPE_ACCELEROMETER -> {
-                val ax = kotlin.math.abs(event.values[0])
-                val ay = kotlin.math.abs(event.values[1])
-                val az = event.values[2]
-                val isDownNow = az < -7.6f && ax < 3.5f && ay < 3.5f && nearProximity
-                val isUpNow = az > -4.5f || !nearProximity
+        val rawX = event.values[0]
+        val rawY = event.values[1]
+        val rawZ = event.values[2]
 
-                val desired = when {
-                    isDownNow -> true
-                    isUpNow -> false
-                    else -> return
-                }
-                val now = System.currentTimeMillis()
-                if (desired != candidateDown) {
-                    candidateDown = desired
-                    candidateSince = now
-                } else if (now - candidateSince >= 450L && desired != lastReported) {
-                    lastReported = desired
-                    onStateChanged(desired)
-                }
-            }
+        if (event.sensor.type == Sensor.TYPE_GRAVITY || !hasFilterInit) {
+            fx = rawX
+            fy = rawY
+            fz = rawZ
+            hasFilterInit = true
+        } else {
+            // Smooth brief hand bumps when laying the phone on a desk
+            val alpha = 0.35f
+            fx += alpha * (rawX - fx)
+            fy += alpha * (rawY - fy)
+            fz += alpha * (rawZ - fz)
+        }
+
+        val ax = abs(fx)
+        val ay = abs(fy)
+        val az = fz
+
+        // Hysteresis prevents jitter: face-down <= -6.8 m/s² (tolerates tilted pads), face-up >= -3.5 m/s²
+        val isDownNow = az < -6.8f && ax < 5.2f && ay < 5.2f
+        val isUpNow = az > -3.5f
+
+        val desired = when {
+            isDownNow -> true
+            isUpNow -> false
+            else -> return
+        }
+
+        val now = SystemClock.elapsedRealtime()
+        if (desired != candidateDown) {
+            candidateDown = desired
+            candidateSince = now
+        } else if (now - candidateSince >= 350L && desired != lastReported) {
+            lastReported = desired
+            onStateChanged(desired)
         }
     }
 
@@ -396,6 +424,9 @@ class FocusSessionManager(private val app: ArcApplication) {
     private val haptics = HapticFlipController(app)
     val dnd = DndController(app)
     val audioCap = FocusAudioCapController(app)
+    private var detector: FaceDownDetector? = null
+    private var accumulatedRunningMs = 0L
+    private var activeSegmentStartElapsedMs: Long? = null
 
     fun updateDraft(
         title: String = _state.value.title,
@@ -418,9 +449,24 @@ class FocusSessionManager(private val app: ArcApplication) {
         )
     }
 
+    private fun ensureDetectorStarted() {
+        if (detector == null) {
+            detector = FaceDownDetector(app) { isDown ->
+                if (isDown) onFaceDownDetected() else onFaceUpDetected()
+            }.also { it.start() }
+        }
+    }
+
+    private fun computeCurrentElapsedSeconds(): Int {
+        val activeMs = activeSegmentStartElapsedMs?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0L) } ?: 0L
+        return ((accumulatedRunningMs + activeMs) / 1000L).toInt().coerceAtLeast(0)
+    }
+
     fun armSession() {
         val cur = _state.value
         val prefs = app.preferences.settings.value
+        accumulatedRunningMs = 0L
+        activeSegmentStartElapsedMs = null
         _state.value = cur.copy(
             phase = FocusPhase.WAITING,
             title = cur.title.trim().ifBlank { "Focus session" },
@@ -433,18 +479,24 @@ class FocusSessionManager(private val app: ArcApplication) {
             volumeCapPercent = cur.volumeCapPercent.coerceIn(20, 50),
             lastHapticEvent = ""
         )
-        val i = Intent(app, FocusSessionService::class.java).apply { action = FocusSessionService.ACTION_ARM }
-        ContextCompat.startForegroundService(app, i)
+        // Start flip sensor immediately on main thread so flipping works even before/without FGS
+        runCatching { ensureDetectorStarted() }
+        runCatching {
+            val i = Intent(app, FocusSessionService::class.java).apply { action = FocusSessionService.ACTION_ARM }
+            ContextCompat.startForegroundService(app, i)
+        }
     }
 
     fun onFaceDownDetected() {
         val cur = _state.value
         if (cur.phase == FocusPhase.WAITING || cur.phase == FocusPhase.PAUSED) {
-            val now = System.currentTimeMillis()
+            val nowWall = System.currentTimeMillis()
+            activeSegmentStartElapsedMs = SystemClock.elapsedRealtime()
             val lbl = cur.startedLabel.ifBlank { LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) }
             _state.value = cur.copy(
                 phase = FocusPhase.RUNNING,
-                startedAtMillis = if (cur.startedAtMillis == 0L) now else cur.startedAtMillis,
+                elapsedSeconds = computeCurrentElapsedSeconds(),
+                startedAtMillis = if (cur.startedAtMillis == 0L) nowWall else cur.startedAtMillis,
                 startedLabel = lbl,
                 lastHapticEvent = "Vibrated once · Face-down started"
             )
@@ -457,8 +509,13 @@ class FocusSessionManager(private val app: ArcApplication) {
     fun onFaceUpDetected() {
         val cur = _state.value
         if (cur.phase == FocusPhase.RUNNING) {
+            activeSegmentStartElapsedMs?.let { startEl ->
+                accumulatedRunningMs += (SystemClock.elapsedRealtime() - startEl).coerceAtLeast(0L)
+            }
+            activeSegmentStartElapsedMs = null
             _state.value = cur.copy(
                 phase = FocusPhase.PAUSED,
+                elapsedSeconds = (accumulatedRunningMs / 1000L).toInt().coerceAtLeast(0),
                 lastHapticEvent = "Vibrated twice · Face-up paused"
             )
             dnd.restoreDnd()
@@ -469,23 +526,32 @@ class FocusSessionManager(private val app: ArcApplication) {
     internal fun tickOneSecond() {
         val cur = _state.value
         if (cur.phase == FocusPhase.RUNNING) {
-            _state.value = cur.copy(elapsedSeconds = cur.elapsedSeconds + 1)
+            val secs = computeCurrentElapsedSeconds()
+            if (secs != cur.elapsedSeconds) {
+                _state.value = cur.copy(elapsedSeconds = secs)
+            }
         }
     }
 
     suspend fun finishAndSave(markTaskDone: Boolean) {
+        activeSegmentStartElapsedMs?.let { startEl ->
+            accumulatedRunningMs += (SystemClock.elapsedRealtime() - startEl).coerceAtLeast(0L)
+        }
+        activeSegmentStartElapsedMs = null
         val cur = _state.value
+        val finalSecs = maxOf(cur.elapsedSeconds, (accumulatedRunningMs / 1000L).toInt())
         stopServiceAndRestore()
-        if (cur.elapsedSeconds > 0) {
+        if (finalSecs > 0) {
             app.repository.logStudySession(
                 title = cur.title.ifBlank { "Focus session" },
                 subject = cur.subject.ifBlank { "Focus" },
-                durationSeconds = cur.elapsedSeconds,
+                durationSeconds = finalSecs,
                 taskId = cur.taskId,
                 markTaskDone = markTaskDone,
                 startMillis = if (cur.startedAtMillis > 0L) cur.startedAtMillis else System.currentTimeMillis()
             )
         }
+        accumulatedRunningMs = 0L
         _state.value = FocusUiState(
             silenceNotifications = app.preferences.settings.value.focusSilenceNotifications,
             vibrateOnFlip = app.preferences.settings.value.focusVibrateOnFlip,
@@ -495,6 +561,8 @@ class FocusSessionManager(private val app: ArcApplication) {
     }
 
     fun discardSession() {
+        accumulatedRunningMs = 0L
+        activeSegmentStartElapsedMs = null
         stopServiceAndRestore()
         _state.value = FocusUiState(
             silenceNotifications = app.preferences.settings.value.focusSilenceNotifications,
@@ -505,16 +573,18 @@ class FocusSessionManager(private val app: ArcApplication) {
     }
 
     private fun stopServiceAndRestore() {
+        detector?.stop()
+        detector = null
         dnd.restoreDnd()
         audioCap.restoreVolume()
-        app.stopService(Intent(app, FocusSessionService::class.java))
+        runCatching { app.stopService(Intent(app, FocusSessionService::class.java)) }
     }
 }
 
 class FocusSessionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var tickerJob: Job? = null
-    private var detector: FaceDownDetector? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -528,13 +598,26 @@ class FocusSessionService : Service() {
             return START_NOT_STICKY
         }
 
-        startForeground(NOTIF_ID, buildNotification(manager.state.value))
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            0
+        }
+        runCatching {
+            ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(manager.state.value), fgsType)
+        }
 
-        if (detector == null) {
-            detector = FaceDownDetector(this) { isDown ->
-                if (isDown) manager.onFaceDownDetected() else manager.onFaceUpDetected()
-                updateNotification(manager.state.value)
-            }.also { it.start() }
+        // Keep CPU & accelerometer awake while phone rests face-down with screen off
+        runCatching {
+            if (wakeLock == null) {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GTask:FocusSensorLock").apply {
+                    setReferenceCounted(false)
+                }
+            }
+            if (wakeLock?.isHeld != true) {
+                wakeLock?.acquire(6L * 60L * 60L * 1000L)
+            }
         }
 
         if (tickerJob == null) {
@@ -555,8 +638,10 @@ class FocusSessionService : Service() {
     }
 
     override fun onDestroy() {
-        detector?.stop()
-        detector = null
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        }
+        wakeLock = null
         tickerJob?.cancel()
         scope.cancel()
         (application as? ArcApplication)?.focusManager?.dnd?.restoreDnd()

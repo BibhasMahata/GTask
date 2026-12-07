@@ -4,7 +4,15 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.15 (Latest) — Updates Notification Corner
+## v2.15.1 (Patch) — Android Flip-to-Focus Sensor Fix
+### Android
+- **Fixed:** `FaceDownDetector` no longer gets blocked by `TYPE_PROXIMITY` staying "far" on raised phone cases, dark desks, or virtual/under-display proximity sensors.
+- **Changed:** Switched orientation detection to `TYPE_GRAVITY` / low-pass-filtered `TYPE_ACCELEROMETER` (`SENSOR_DELAY_UI`) with clean hysteresis (`az < -6.8` face-down, `az > -3.5` face-up) and 350ms settle debounce.
+- **Fixed:** Started the flip sensor immediately inside `FocusSessionManager.armSession()`, added `ServiceCompat.startForeground(..., FOREGROUND_SERVICE_TYPE_SPECIAL_USE)` + `PARTIAL_WAKE_LOCK` in `FocusSessionService`, and computed elapsed focus time using `SystemClock.elapsedRealtime()`.
+
+---
+
+## v2.15 — Updates Notification Corner
 ### Android
 - **Added:** Top-right **Updates Notification Corner** (`🔔` bell button + pulsing unread badge) right next to Settings across **Today**, **Plans**, **Focus**, and **Stats**.
 - **Added:** **What’s New** bottom sheet (`UpdatesNotificationBottomSheet`) with `All / New / Fixes / Security` filter chips, persistent read/unread tracking (`seen_update_ids` in `ArcPreferences`), **Mark all read**, and a direct **Full Changelog ↗** link.

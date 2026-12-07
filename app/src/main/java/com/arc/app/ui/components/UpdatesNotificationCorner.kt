@@ -74,6 +74,13 @@ data class AppUpdateNote(
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
     AppUpdateNote(
+        id = "2.15.1",
+        version = "v2.15.1",
+        kind = UpdateNoteKind.FIX,
+        title = "Flip-to-Focus Sensor Patch",
+        description = "Removed the proximity sensor block that prevented face-down detection with cases or dark desks, added gravity filtering, WakeLock support, and accurate elapsed timing."
+    ),
+    AppUpdateNote(
         id = "2.15",
         version = "v2.15",
         kind = UpdateNoteKind.NEW,
