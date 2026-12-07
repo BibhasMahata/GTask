@@ -1,10 +1,10 @@
-/* GTask Web App (PWA) v2.15.1 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.16 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.15.1';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.15.1';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.15.1/GTask-v2.15.1-release.apk';
+  const WEB_APP_VERSION = '2.16';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.16';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.16/GTask-v2.16-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const CHANGELOG_URL = 'https://github.com/BibhasMahata/GTask/blob/main/CHANGELOG.md';
