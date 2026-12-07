@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,6 +45,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -52,8 +54,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +77,10 @@ import com.arc.app.domain.AppIconOption
 import com.arc.app.domain.ThemePreference
 import com.arc.app.domain.UserSettings
 import com.arc.app.security.SafeUriLauncher
+import com.arc.app.service.AppUpdateInfo
+import com.arc.app.service.AppUpdater
 import com.arc.app.service.TaskRingService
+import kotlinx.coroutines.launch
 import com.arc.app.ui.components.ArcCard
 import com.arc.app.ui.components.HighContrastChip
 import com.arc.app.ui.components.SectionLabel
@@ -98,6 +105,13 @@ fun SettingsScreen(
 ) {
     val p = LocalArcPalette.current
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val installedVersion = remember { AppUpdater.currentVersionName(ctx) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var downloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableIntStateOf(0) }
+    var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var updateStatusMsg by remember { mutableStateOf("Installed v$installedVersion · Keeps all your tasks, plans & streaks") }
     var showAiSection by remember { mutableStateOf(false) }
     var aiEndpoint by remember(settings.aiEndpointUrl) { mutableStateOf(settings.aiEndpointUrl) }
     var aiModel by remember(settings.aiModelName) { mutableStateOf(settings.aiModelName) }
@@ -147,6 +161,130 @@ fun SettingsScreen(
                 .padding(horizontal = 18.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // IN-APP UPDATES (In-place upgrade preserving all local data)
+            SectionLabel("App Updates")
+            ArcCard(padding = 14.dp) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(Modifier.weight(1f).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.SystemUpdate, null, tint = p.acc, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                if (updateInfo?.hasUpdate == true) "GTask ${updateInfo!!.latestTag} ready" else "GTask v$installedVersion",
+                                color = p.ink,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(updateStatusMsg, color = p.mute, fontSize = 12.sp)
+                        }
+                    }
+                    Surface(
+                        color = if (updateInfo?.hasUpdate == true) p.accSoft else p.okSoft,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            if (updateInfo?.hasUpdate == true) "Update" else "v$installedVersion",
+                            color = if (updateInfo?.hasUpdate == true) p.acc else p.ok,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                if (downloadingUpdate) {
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
+                        color = p.acc,
+                        trackColor = p.line
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        enabled = !checkingUpdate && !downloadingUpdate,
+                        onClick = {
+                            checkingUpdate = true
+                            updateStatusMsg = "Checking GitHub Releases..."
+                            scope.launch {
+                                val res = AppUpdater.checkForUpdate(ctx)
+                                checkingUpdate = false
+                                res.onSuccess { info ->
+                                    updateInfo = info
+                                    updateStatusMsg = if (info.hasUpdate) {
+                                        "New ${info.latestTag} available — tap Update now (all data stays intact)"
+                                    } else {
+                                        "You're on the latest version (v${info.currentVersion})"
+                                    }
+                                }.onFailure { err ->
+                                    updateStatusMsg = "Could not check updates (${err.message ?: "offline"})"
+                                    onToast("Update check failed — check internet connection")
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line)
+                    ) {
+                        Text(
+                            if (checkingUpdate) "Checking..." else "Check for updates",
+                            color = p.ink,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    if (updateInfo?.hasUpdate == true && !updateInfo?.apkDownloadUrl.isNullOrBlank()) {
+                        Button(
+                            enabled = !downloadingUpdate,
+                            onClick = {
+                                if (!AppUpdater.canRequestPackageInstalls(ctx)) {
+                                    onToast("Allow 'Install unknown apps' for GTask, then tap Update now again")
+                                    AppUpdater.installPermissionIntent(ctx)?.let { runCatching { ctx.startActivity(it) } }
+                                    return@Button
+                                }
+                                val info = updateInfo ?: return@Button
+                                val url = info.apkDownloadUrl ?: return@Button
+                                downloadingUpdate = true
+                                downloadProgress = 0
+                                updateStatusMsg = "Downloading ${info.latestTag}..."
+                                scope.launch {
+                                    val res = AppUpdater.downloadApk(ctx, url, info.latestTag) { pct ->
+                                        downloadProgress = pct
+                                        updateStatusMsg = "Downloading ${info.latestTag} · $pct%"
+                                    }
+                                    downloadingUpdate = false
+                                    res.onSuccess { apkFile ->
+                                        updateStatusMsg = "Ready — tap Update in Android installer (keeps all data)"
+                                        val launched = AppUpdater.launchInPlaceInstaller(ctx, apkFile)
+                                        if (!launched) onToast("Could not launch Android installer")
+                                    }.onFailure { err ->
+                                        updateStatusMsg = "Download failed (${err.message ?: "network error"})"
+                                        onToast("Update download failed")
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = p.acc)
+                        ) {
+                            Text(
+                                if (downloadingUpdate) "${downloadProgress}%" else "Update now",
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
             // LOOK — all 15 live themes (11 core + 4 exclusive streak-unlock themes)
             SectionLabel("Look · 15 live themes")
             val themes = ThemePreference.entries

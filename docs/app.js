@@ -2,8 +2,10 @@
 (() => {
   'use strict';
 
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.6';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.6/GTask-v2.6-release.apk';
+  const WEB_APP_VERSION = '2.7';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.7';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.7/GTask-v2.7-release.apk';
+  const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const STORAGE_KEY = 'gtask_pwa_state_v4';
   const IDB_NAME = 'gtask_crypto_vault';
@@ -2474,16 +2476,17 @@
         </div>
       </div>
 
-      <!-- Get Android App Banner -->
+      <!-- App Updates & Android Companion Banner -->
       <div class="arc-card" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;background:var(--accSoft);border-color:var(--acc)">
-        <div>
-          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.6</div>
-          <div style="font-size:17px;font-weight:800;margin-top:2px">Want physical hardware face-down sensors &amp; home-screen widgets?</div>
-          <div style="font-size:13px;color:var(--mute);margin-top:2px">Download the latest signed Android APK published on GitHub Releases.</div>
+        <div style="flex:1;min-width:240px">
+          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">GTASK v${WEB_APP_VERSION} · IN-PLACE UPDATES (KEEPS ALL DATA)</div>
+          <div style="font-size:16.5px;font-weight:800;margin-top:2px">Update directly in-place without losing tasks, plans, or streaks</div>
+          <div id="web-update-status" style="font-size:13px;color:var(--mute);margin-top:2px">${esc(UI.updateStatus || 'Web App & Android APK stay synced — local storage & vault stay 100% untouched on update.')}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <a href="${APK_DIRECT_URL}" class="btn-pri">${IC.dl}<span>Download APK (v2.6)</span></a>
-          <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer" class="btn-ghost">View GitHub Repo ↗</a>
+          <button data-action="check-web-update" class="btn-pri">↻ Check &amp; Update Web App</button>
+          <a href="${APK_DIRECT_URL}" class="btn-ghost">${IC.dl}<span>Android APK (v${WEB_APP_VERSION})</span></a>
+          <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer" class="btn-ghost">GitHub ↗</a>
         </div>
       </div>
 
@@ -3368,6 +3371,51 @@
           setTimeout(() => URL.revokeObjectURL(url), 3000);
           toast('Saved PNG pass (attach it to your post)');
         }, 'image/png');
+        break;
+      }
+
+      case 'check-web-update': {
+        UI.updateStatus = 'Checking for latest GTask update (your local data will stay untouched)...';
+        render();
+        (async () => {
+          try {
+            // 1. Check latest GitHub release tag (non-blocking if offline)
+            let latestTag = '';
+            try {
+              const res = await fetch(LATEST_RELEASE_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+              if (res.ok) {
+                const rel = await res.json();
+                latestTag = String(rel.tag_name || '').trim();
+              }
+            } catch {}
+
+            // 2. Refresh Service Worker & clear HTTP asset caches ONLY (never touches localStorage or IndexedDB!)
+            if ('serviceWorker' in navigator) {
+              const reg = await navigator.serviceWorker.getRegistration();
+              if (reg) {
+                await reg.update().catch(() => {});
+                if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              }
+            }
+            if ('caches' in window) {
+              const keys = await caches.keys();
+              await Promise.all(keys.map(k => caches.delete(k)));
+            }
+
+            // Ensure current user state is saved before refreshing assets
+            saveState();
+            UI.updateStatus = latestTag
+              ? `Refreshed to latest (${latestTag}) — reloading with all your data preserved...`
+              : 'Refreshed app assets — reloading with all your data preserved...';
+            render();
+            toast('Updating GTask Web App (all data preserved)...');
+            setTimeout(() => window.location.reload(), 650);
+          } catch {
+            UI.updateStatus = 'Could not reach update server — you are still safe offline.';
+            render();
+            toast('Update check failed — check your internet connection');
+          }
+        })();
         break;
       }
 
