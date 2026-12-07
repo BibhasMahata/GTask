@@ -1,13 +1,16 @@
-const CACHE_NAME = 'gtask-pwa-v2.3';
+const CACHE_NAME = 'gtask-pwa-v2.4';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './manifest.webmanifest',
-  './assets/favicon.svg',
   './assets/icon-192.png',
   './assets/icon-512.png',
+  './assets/icon-oled-192.png',
+  './assets/icon-oled-512.png',
+  './assets/icon-sky-192.png',
+  './assets/icon-sky-512.png',
   './assets/badge_14.png',
   './assets/badge_28.png',
   './assets/badge_60.png',

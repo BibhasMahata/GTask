@@ -42,8 +42,14 @@ enum class ThemePreference(val title: String, val kind: String, val swBg: Long, 
     SYNTHWAVE_NEON("Synthwave Pulse", "Neon", 0xFF170B26, 0xFFFF3DBB)
 }
 
+enum class AppIconOption(val title: String, val subtitle: String, val requiredStreakDays: Int) {
+    OLED_DEFAULT("Obsidian OLED", "Default icon", 0),
+    LIVING_SKY("Living Sky Horizon", "Unlocks at 90-day streak", 90)
+}
+
 data class UserSettings(
     val theme: ThemePreference = ThemePreference.LIVING_SKY,
+    val appIcon: AppIconOption = AppIconOption.OLED_DEFAULT,
     val combineTopicAndAssignment: Boolean = true,
     val morningReminderEnabled: Boolean = true,
     val morningHour: Int = 8,

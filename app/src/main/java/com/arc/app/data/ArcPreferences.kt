@@ -1,6 +1,7 @@
 package com.arc.app.data
 
 import android.content.Context
+import com.arc.app.domain.AppIconOption
 import com.arc.app.domain.ThemePreference
 import com.arc.app.domain.UserSettings
 import com.arc.app.security.SecureKeyStore
@@ -27,9 +28,13 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
         val theme = runCatching {
             ThemePreference.valueOf(prefs.getString("theme_pref", ThemePreference.LIVING_SKY.name) ?: ThemePreference.LIVING_SKY.name)
         }.getOrDefault(ThemePreference.LIVING_SKY)
+        val appIcon = runCatching {
+            AppIconOption.valueOf(prefs.getString("app_icon_pref", AppIconOption.OLED_DEFAULT.name) ?: AppIconOption.OLED_DEFAULT.name)
+        }.getOrDefault(AppIconOption.OLED_DEFAULT)
 
         return UserSettings(
             theme = theme,
+            appIcon = appIcon,
             combineTopicAndAssignment = prefs.getBoolean("combine_topic_assignment", true),
             morningReminderEnabled = prefs.getBoolean("morning_reminder", true),
             morningHour = prefs.getInt("morning_hour", 8),
@@ -56,6 +61,7 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
         val next = transform(_settings.value)
         prefs.edit()
             .putString("theme_pref", next.theme.name)
+            .putString("app_icon_pref", next.appIcon.name)
             .putBoolean("combine_topic_assignment", next.combineTopicAndAssignment)
             .putBoolean("morning_reminder", next.morningReminderEnabled)
             .putInt("morning_hour", next.morningHour)

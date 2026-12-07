@@ -1,6 +1,8 @@
 package com.arc.app
 
 import android.Manifest
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -59,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.arc.app.domain.AppIconOption
 import com.arc.app.domain.MainTab
 import com.arc.app.service.FocusPhase
 import com.arc.app.ui.components.ConfettiController
@@ -513,9 +516,20 @@ private fun GTaskRootApp(
                         AppRoute.Settings -> SettingsScreen(
                             app = app,
                             settings = settings,
+                            bestStreak = maxOf(bestStreak, streakDays),
                             onUpdateSettings = { transform ->
                                 app.preferences.update(transform)
                                 app.reminderScheduler.syncSchedule()
+                            },
+                            onSelectAppIcon = { option ->
+                                val unlocked = maxOf(bestStreak, streakDays) >= option.requiredStreakDays
+                                if (!unlocked) {
+                                    toast("Complete a 90-day (3-month) streak to unlock ${option.title}")
+                                } else {
+                                    app.preferences.update { it.copy(appIcon = option) }
+                                    applyLauncherIcon(app, option)
+                                    toast("App icon set to ${option.title} (launcher refreshes shortly)")
+                                }
                             },
                             onApplyRingtoneToAll = { uri, title ->
                                 scope.launch {
@@ -547,6 +561,29 @@ private fun GTaskRootApp(
 
         // Paper-pop confetti celebration overlay
         ConfettiOverlay(controller = confetti)
+    }
+}
+
+private fun applyLauncherIcon(context: Context, option: AppIconOption) {
+    runCatching {
+        val pm = context.packageManager
+        val pkg = context.packageName
+        val defaultAlias = ComponentName(pkg, "$pkg.MainActivityDefault")
+        val skyAlias = ComponentName(pkg, "$pkg.MainActivitySky")
+        val targetEnable = if (option == AppIconOption.LIVING_SKY) skyAlias else defaultAlias
+        val targetDisable = if (option == AppIconOption.LIVING_SKY) defaultAlias else skyAlias
+
+        // Enable new launcher alias before disabling old one so launcher never loses the app
+        pm.setComponentEnabledSetting(
+            targetEnable,
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP
+        )
+        pm.setComponentEnabledSetting(
+            targetDisable,
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP
+        )
     }
 }
 

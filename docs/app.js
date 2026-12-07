@@ -2,8 +2,8 @@
 (() => {
   'use strict';
 
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.3';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.3/GTask-v2.3-release.apk';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.4';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.4/GTask-v2.4-release.apk';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const STORAGE_KEY = 'gtask_pwa_state_v3';
   const IDB_NAME = 'gtask_crypto_vault';
@@ -1133,20 +1133,29 @@
   }
 
   /* ==================== SCREEN RENDERERS ==================== */
+  function getActiveIconPath() {
+    const best = Math.max(computeBestStreak(), computeCurrentStreak());
+    const useSky = DB.settings.appIcon === 'sky' && best >= 90;
+    const href = useSky ? './assets/icon-sky-192.png' : './assets/icon-oled-192.png';
+    const fav = $('app-favicon');
+    if (fav && fav.getAttribute('href') !== href) fav.setAttribute('href', href);
+    const touch = $('app-touch-icon');
+    if (touch && touch.getAttribute('href') !== href) touch.setAttribute('href', href);
+    return href;
+  }
+
   function renderSidebar(streakDays) {
     const hr = getEffectiveHour();
     const sky = skyPhase(hr);
     const openTodayCount = DB.tasks.filter(t => t.dueDay === toDayKey() && !t.done).length;
     const activeKey = UI.sub === 'streak' ? 'streak' : UI.sub === 'settings' ? 'settings' : (!UI.sub ? UI.tab : '');
+    const iconSrc = getActiveIconPath();
 
     return `
       <div>
         <div class="brand-row">
-          <div class="brand-mark">
-            <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
-              <circle cx="32" cy="32" r="22" stroke="#E08A1E" stroke-width="4.5"/>
-              <path d="M21 33.5L28.5 41L44 24.5" stroke="#FFF4D6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
+          <div class="brand-mark" style="padding:0;overflow:hidden">
+            <img src="${iconSrc}" alt="GTask" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block" />
           </div>
           <div>
             <div class="brand-title">GTask</div>
@@ -2333,12 +2342,12 @@
       <!-- Get Android App Banner -->
       <div class="arc-card" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;background:var(--accSoft);border-color:var(--acc)">
         <div>
-          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.3</div>
+          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.4</div>
           <div style="font-size:17px;font-weight:800;margin-top:2px">Want physical hardware face-down sensors &amp; home-screen widgets?</div>
-          <div style="font-size:13px;color:var(--mute);margin-top:2px">Download the R8-minified 4.29 MB Android APK signed &amp; published on GitHub Releases.</div>
+          <div style="font-size:13px;color:var(--mute);margin-top:2px">Download the latest signed Android APK published on GitHub Releases.</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <a href="${APK_DIRECT_URL}" class="btn-pri">${IC.dl}<span>Download APK (4.29 MB)</span></a>
+          <a href="${APK_DIRECT_URL}" class="btn-pri">${IC.dl}<span>Download APK (v2.4)</span></a>
           <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer" class="btn-ghost">View GitHub Repo ↗</a>
         </div>
       </div>
@@ -2373,6 +2382,34 @@
               </div>
             ` : ''}
           </div>
+
+          <!-- App Icon (Default OLED + 3-Month / 90-Day Streak Unlockable Living Sky) -->
+          ${(() => {
+            const best = Math.max(computeBestStreak(), computeCurrentStreak());
+            const skyUnlocked = best >= 90;
+            const curIcon = (s.appIcon === 'sky' && skyUnlocked) ? 'sky' : 'oled';
+            const opts = [
+              { id: 'oled', title: 'Obsidian OLED', img: './assets/icon-oled-192.png', unlocked: true, status: curIcon === 'oled' ? 'Active' : 'Tap to use' },
+              { id: 'sky', title: 'Living Sky Horizon', img: './assets/icon-sky-192.png', unlocked: skyUnlocked, status: curIcon === 'sky' ? 'Active' : (skyUnlocked ? 'Tap to use' : `${Math.min(best, 90)} / 90d streak`) }
+            ];
+            return `
+              <div class="arc-card">
+                <div class="section-label" style="margin-top:0">App Icon · 3-Month Streak Unlock</div>
+                <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+                  ${opts.map(o => {
+                    const sel = curIcon === o.id;
+                    return `
+                      <button data-action="set-app-icon" data-icon="${o.id}" style="padding:12px;border-radius:14px;background:var(--bg);border:${sel ? '2px solid var(--acc)' : '1px solid var(--line)'};display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center">
+                        <img src="${o.img}" alt="${esc(o.title)}" style="width:52px;height:52px;border-radius:13px;object-fit:cover;opacity:${o.unlocked ? 1 : 0.5}" />
+                        <span style="font-size:13px;font-weight:700">${esc(o.title)}</span>
+                        <span style="font-size:11px;font-weight:${sel ? 700 : 500};color:${sel ? 'var(--acc)' : (o.unlocked ? 'var(--ok)' : 'var(--mute)')}">${esc(o.status)}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            `;
+          })()}
 
           <!-- Daily Goal & Alarms -->
           <div class="arc-card" style="display:flex;flex-direction:column;gap:12px">
@@ -3201,6 +3238,20 @@
         saveState();
         render();
         break;
+
+      case 'set-app-icon': {
+        const iconId = el.dataset.icon === 'sky' ? 'sky' : 'oled';
+        const best = Math.max(computeBestStreak(), computeCurrentStreak());
+        if (iconId === 'sky' && best < 90) {
+          toast('Complete a 90-day (3-month) streak to unlock Living Sky Horizon');
+          break;
+        }
+        DB.settings.appIcon = iconId;
+        saveState();
+        render();
+        toast(`App icon set to ${iconId === 'sky' ? 'Living Sky Horizon' : 'Obsidian OLED'}`);
+        break;
+      }
 
       case 'reset-sim-hour':
         DB.settings.simHour = null;
