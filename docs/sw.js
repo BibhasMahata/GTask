@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gtask-pwa-v2.4';
+const CACHE_NAME = 'gtask-pwa-v2.5';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -37,16 +37,15 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  // Network-first so updates (clean data, new logos, fixes) always load immediately when online,
+  // with instant offline fallback to the cache.
   event.respondWith(
-    caches.match(req).then(cached => {
-      const fetchPromise = fetch(req).then(networkRes => {
-        if (networkRes && networkRes.status === 200 && networkRes.type === 'basic') {
-          const clone = networkRes.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(req, clone));
-        }
-        return networkRes;
-      }).catch(() => cached);
-      return cached || fetchPromise;
-    })
+    fetch(req).then(networkRes => {
+      if (networkRes && networkRes.status === 200 && networkRes.type === 'basic') {
+        const clone = networkRes.clone();
+        caches.open(CACHE_NAME).then(cache => cache.put(req, clone));
+      }
+      return networkRes;
+    }).catch(() => caches.match(req))
   );
 });
