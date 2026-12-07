@@ -2,8 +2,8 @@
 (() => {
   'use strict';
 
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.0';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.0/GTask-v2.0-release.apk';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.1';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.1/GTask-v2.1-release.apk';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const STORAGE_KEY = 'gtask_pwa_state_v2';
   const IDB_NAME = 'gtask_crypto_vault';
@@ -1286,11 +1286,11 @@
         ` : ''}
         <a href="${APK_RELEASE_URL}" target="_blank" rel="noopener noreferrer" class="apk-card">
           <div style="display:flex;align-items:center;justify-content:space-between">
-            <span style="font-size:12.5px;font-weight:800;color:var(--acc)">ANDROID APP · v2.0</span>
+            <span style="font-size:12.5px;font-weight:800;color:var(--acc)">ANDROID APP · v2.1</span>
             ${IC.dl}
           </div>
           <div style="font-size:13px;font-weight:600">Download Hardened APK</div>
-          <div style="font-size:11.5px;color:var(--mute)">3.85 MB · Offline face-down sensor &amp; Keystore AES-256</div>
+          <div style="font-size:11.5px;color:var(--mute)">4.29 MB · Offline face-down sensor &amp; Keystore AES-256</div>
         </a>
       </div>
     `;
@@ -2433,12 +2433,12 @@
       <!-- Get Android App Banner -->
       <div class="arc-card" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;background:var(--accSoft);border-color:var(--acc)">
         <div>
-          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.0</div>
+          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.1</div>
           <div style="font-size:17px;font-weight:800;margin-top:2px">Want physical hardware face-down sensors &amp; home-screen widgets?</div>
-          <div style="font-size:13px;color:var(--mute);margin-top:2px">Download the R8-minified 3.85 MB Android APK signed &amp; published on GitHub Releases.</div>
+          <div style="font-size:13px;color:var(--mute);margin-top:2px">Download the R8-minified 4.29 MB Android APK signed &amp; published on GitHub Releases.</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <a href="${APK_DIRECT_URL}" class="btn-pri">${IC.dl}<span>Download APK (3.85 MB)</span></a>
+          <a href="${APK_DIRECT_URL}" class="btn-pri">${IC.dl}<span>Download APK (4.29 MB)</span></a>
           <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer" class="btn-ghost">View GitHub Repo ↗</a>
         </div>
       </div>

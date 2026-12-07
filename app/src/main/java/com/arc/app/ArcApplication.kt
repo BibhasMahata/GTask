@@ -35,7 +35,7 @@ class ArcApplication : Application() {
         aiParserClient = Tier2AiParserClient()
         reminderScheduler = ReminderScheduler(this)
 
-        reminderScheduler.syncSchedule()
+        runCatching { reminderScheduler.syncSchedule() }
         StreakCardExporter.cleanupStaleExports(this)
     }
 }

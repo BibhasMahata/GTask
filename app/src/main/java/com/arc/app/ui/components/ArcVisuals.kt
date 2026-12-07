@@ -199,7 +199,7 @@ fun AnimatedSkyBadge(hour: Int, modifier: Modifier = Modifier) {
                     drawCircle(sunColor, radius = size.minDimension * 0.21f, center = c)
                 }
                 hour in 17..19 -> { // Evening sunset
-                    drawCircle(Color(0xFFFFF3C4).copy(alpha = twinkle), 2.dp.toPx(), Offset(size.width * 0.78f, size.height * 0.24f))
+                    drawCircle(Color(0xFFFFF3C4).copy(alpha = twinkle.coerceIn(0f, 1f)), 2.dp.toPx(), Offset(size.width * 0.78f, size.height * 0.24f))
                     drawCircle(Color(0xFFFF7B54), radius = size.minDimension * 0.23f, center = Offset(c.x, c.y + 3.dp.toPx() + bob))
                     drawLine(Color(0xFF3D2C5E), Offset(4f, c.y + 6.5.dp.toPx()), Offset(size.width - 4f, c.y + 6.5.dp.toPx()), 2.2.dp.toPx(), StrokeCap.Round)
                 }
@@ -211,8 +211,8 @@ fun AnimatedSkyBadge(hour: Int, modifier: Modifier = Modifier) {
                         drawCircle(moonColor, size.minDimension * 0.27f, c)
                         drawCircle(maskColor, size.minDimension * 0.23f, Offset(c.x + 5.dp.toPx(), c.y - 3.dp.toPx()))
                     }
-                    drawCircle(moonColor.copy(alpha = twinkle), 1.8.dp.toPx(), Offset(size.width * 0.78f, size.height * 0.25f))
-                    drawCircle(moonColor.copy(alpha = 1.25f - twinkle), 1.3.dp.toPx(), Offset(size.width * 0.22f, size.height * 0.28f))
+                    drawCircle(moonColor.copy(alpha = twinkle.coerceIn(0f, 1f)), 1.8.dp.toPx(), Offset(size.width * 0.78f, size.height * 0.25f))
+                    drawCircle(moonColor.copy(alpha = (1.25f - twinkle).coerceIn(0f, 1f)), 1.3.dp.toPx(), Offset(size.width * 0.22f, size.height * 0.28f))
                 }
             }
         }
