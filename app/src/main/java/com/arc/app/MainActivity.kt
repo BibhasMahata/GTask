@@ -378,8 +378,9 @@ private fun GTaskRootApp(
                                     focusState = focusState,
                                     todayOpenTasks = tasks.filter { it.dueEpochDay == todayEpoch && !it.isDone },
                                     todaySessions = sessions.filter { it.dateEpochDay == todayEpoch },
-                                    onUpdateDraft = { title, subj, taskId, silence, vib ->
-                                        app.focusManager.updateDraft(title, subj, taskId, silence, vib)
+                                    onUpdateDraft = { title, subj, taskId, silence, vib, capVol, capPct ->
+                                        app.focusManager.updateDraft(title, subj, taskId, silence, vib, capVol, capPct)
+                                        app.preferences.update { it.copy(focusCapVolume = capVol, focusVolumeCapPercent = capPct) }
                                     },
                                     onArmSession = { app.focusManager.armSession() },
                                     onManualFlipDown = { app.focusManager.onFaceDownDetected() },
@@ -395,6 +396,11 @@ private fun GTaskRootApp(
                                     onDiscard = {
                                         app.focusManager.discardSession()
                                         toast("Focus session discarded")
+                                    },
+                                    onMediaKey = { code -> app.focusManager.audioCap.sendMediaKey(code) },
+                                    onLaunchMusicApp = { pkg, label ->
+                                        val ok = app.focusManager.audioCap.launchMusicApp(pkg)
+                                        if (!ok) toast("$label is not installed on this device")
                                     },
                                     onOpenSettings = { route = AppRoute.Settings }
                                 )

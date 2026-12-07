@@ -2,9 +2,9 @@
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.8';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.8';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.8/GTask-v2.8-release.apk';
+  const WEB_APP_VERSION = '2.9';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.9';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.9/GTask-v2.9-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const STORAGE_KEY = 'gtask_pwa_state_v4';
@@ -553,8 +553,273 @@
       startedMs: 0,
       silence: true,
       vibrate: true
+    },
+    music: {
+      visible: false,
+      mode: 'ambient',
+      playing: false,
+      capPercent: 35,
+      trackIdx: 0,
+      title: 'Warm Brown Noise · Focus Soundscape',
+      artUrl: '',
+      ytUrlInput: '',
+      ytVideoId: '',
+      ytListId: ''
     }
   };
+
+  /* ==================== FOCUS MUSIC ENGINE (YOUTUBE + AMBIENT, 30-40% CAP) ==================== */
+  const AMBIENT_TRACKS = [
+    { id: 'brown', title: 'Warm Brown Noise · Deep Focus', sub: 'Offline Soundscape' },
+    { id: 'rain',  title: 'Midnight Rain · Calm Study',    sub: 'Offline Soundscape' },
+    { id: 'drone', title: 'Velvet Lo-Fi Drone · Flow',     sub: 'Offline Soundscape' }
+  ];
+  let ambientNodes = null;
+  let ytPlayer = null;
+  let ytApiLoaded = false;
+
+  function stopAmbientAudio() {
+    if (ambientNodes) {
+      try { ambientNodes.stop(); } catch {}
+      ambientNodes = null;
+    }
+  }
+
+  function startAmbientAudio(trackId, capPercent) {
+    stopAmbientAudio();
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const gainVal = Math.min(0.4, Math.max(0.05, (capPercent / 100) * 0.42));
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.001, ctx.currentTime);
+    master.gain.linearRampToValueAtTime(gainVal, ctx.currentTime + 0.35);
+    master.connect(ctx.destination);
+
+    const stopList = [];
+    if (trackId === 'drone') {
+      [110, 164.81, 220].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const f = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = i === 1 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        f.type = 'lowpass';
+        f.frequency.setValueAtTime(340, ctx.currentTime);
+        g.gain.setValueAtTime(i === 0 ? 0.45 : 0.25, ctx.currentTime);
+        osc.connect(f); f.connect(g); g.connect(master);
+        osc.start();
+        stopList.push(() => { try { osc.stop(); } catch {} });
+      });
+    } else {
+      const bufSize = ctx.sampleRate * 3;
+      const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < bufSize; i++) {
+        const white = Math.random() * 2 - 1;
+        if (trackId === 'brown') {
+          lastOut = (lastOut + 0.02 * white) / 1.02;
+          data[i] = lastOut * 3.2;
+        } else {
+          lastOut = 0.85 * lastOut + 0.15 * white;
+          data[i] = lastOut * 1.4;
+        }
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = trackId === 'brown' ? 'lowpass' : 'bandpass';
+      filter.frequency.setValueAtTime(trackId === 'brown' ? 280 : 900, ctx.currentTime);
+      if (trackId !== 'brown') filter.Q.setValueAtTime(0.6, ctx.currentTime);
+      src.connect(filter);
+      filter.connect(master);
+      src.start();
+      stopList.push(() => { try { src.stop(); } catch {} });
+    }
+
+    ambientNodes = {
+      master,
+      setCap(pct) {
+        const nextGain = Math.min(0.4, Math.max(0.05, (pct / 100) * 0.42));
+        master.gain.setTargetAtTime(nextGain, ctx.currentTime, 0.08);
+      },
+      stop() {
+        stopList.forEach(fn => fn());
+        try { master.disconnect(); } catch {}
+      }
+    };
+  }
+
+  function parseYouTubeUrl(raw) {
+    try {
+      const u = new URL(String(raw || '').trim());
+      const h = u.hostname.toLowerCase();
+      if (!/^(www\.|m\.|music\.)?(youtube\.com|youtu\.be)$/.test(h)) return null;
+      let videoId = '';
+      const listId = (u.searchParams.get('list') || '').replace(/[^A-Za-z0-9_-]/g, '');
+      if (h.includes('youtu.be')) {
+        videoId = u.pathname.replace(/^\//, '').split('/')[0].replace(/[^A-Za-z0-9_-]/g, '');
+      } else {
+        videoId = (u.searchParams.get('v') || '').replace(/[^A-Za-z0-9_-]/g, '');
+      }
+      if (!videoId && !listId) return null;
+      return { videoId, listId };
+    } catch {
+      return null;
+    }
+  }
+
+  function ensureYouTubeApi(cb) {
+    if (window.YT && window.YT.Player) { cb(); return; }
+    window.onYouTubeIframeAPIReady = () => cb();
+    if (!ytApiLoaded) {
+      ytApiLoaded = true;
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      s.async = true;
+      document.head.appendChild(s);
+    }
+  }
+
+  function playYouTubeInIsland(videoId, listId) {
+    stopAmbientAudio();
+    UI.music.mode = 'youtube';
+    UI.music.visible = true;
+    UI.music.playing = true;
+    UI.music.ytVideoId = videoId;
+    UI.music.ytListId = listId;
+    UI.music.artUrl = videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '';
+    UI.music.title = listId ? 'YouTube Study Playlist · Capped Audio' : 'YouTube Focus Track · Capped Audio';
+    renderMusicIsland();
+
+    ensureYouTubeApi(() => {
+      const host = $('yt-hidden-host');
+      if (!host) return;
+      const cap = Math.min(40, Math.max(20, UI.music.capPercent));
+      if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+        if (listId) ytPlayer.loadPlaylist({ list: listId, listType: 'playlist' });
+        else ytPlayer.loadVideoById(videoId);
+        ytPlayer.setVolume(cap);
+        return;
+      }
+      host.innerHTML = '<div id="yt-player-mount"></div>';
+      const playerVars = { autoplay: 1, controls: 0, modestbranding: 1, rel: 0 };
+      if (listId) { playerVars.listType = 'playlist'; playerVars.list = listId; }
+      ytPlayer = new window.YT.Player('yt-player-mount', {
+        height: '1',
+        width: '1',
+        videoId: videoId || undefined,
+        playerVars,
+        events: {
+          onReady: e => {
+            e.target.setVolume(cap);
+            e.target.playVideo();
+            syncYtMetadata(e.target);
+          },
+          onStateChange: e => {
+            e.target.setVolume(Math.min(40, Math.max(20, UI.music.capPercent)));
+            UI.music.playing = (e.data === window.YT.PlayerState.PLAYING);
+            syncYtMetadata(e.target);
+            renderMusicIsland();
+          }
+        }
+      });
+    });
+  }
+
+  function syncYtMetadata(player) {
+    try {
+      const data = player.getVideoData && player.getVideoData();
+      if (data && data.title) {
+        UI.music.title = data.author ? `${data.title} — ${data.author}` : data.title;
+      }
+      if (data && data.video_id) {
+        UI.music.artUrl = `https://i.ytimg.com/vi/${data.video_id}/hqdefault.jpg`;
+      }
+    } catch {}
+  }
+
+  function playAmbientInIsland(idx) {
+    if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
+      try { ytPlayer.pauseVideo(); } catch {}
+    }
+    const i = ((idx % AMBIENT_TRACKS.length) + AMBIENT_TRACKS.length) % AMBIENT_TRACKS.length;
+    const tr = AMBIENT_TRACKS[i];
+    UI.music.mode = 'ambient';
+    UI.music.trackIdx = i;
+    UI.music.visible = true;
+    UI.music.playing = true;
+    UI.music.title = tr.title;
+    UI.music.artUrl = '';
+    startAmbientAudio(tr.id, UI.music.capPercent);
+    renderMusicIsland();
+  }
+
+  function renderMusicIsland() {
+    const layer = $('music-island-layer');
+    if (!layer) return;
+    const m = UI.music;
+    if (!m.visible) {
+      layer.classList.add('hidden');
+      layer.innerHTML = '';
+      return;
+    }
+    layer.classList.remove('hidden');
+    const playIcon = m.playing
+      ? '<svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>'
+      : '<svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
+
+    layer.innerHTML = `
+      <div class="music-island ${m.playing ? '' : 'paused'}">
+        <div class="island-art ${m.playing ? 'spinning' : ''}">
+          ${m.artUrl
+            ? `<img src="${esc(m.artUrl)}" alt="Album art" />`
+            : `<svg width="24" height="24" fill="none" stroke="#fff" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`}
+        </div>
+        <div class="island-body">
+          <div class="island-top">
+            <div class="island-marquee-wrap">
+              <span class="island-marquee">${esc(m.title)}</span>
+            </div>
+            <span class="island-cap-badge">Max ${m.capPercent}%</span>
+          </div>
+          <div class="island-controls">
+            <button data-action="music-prev" class="island-btn" aria-label="Previous">
+              <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+            </button>
+            <button data-action="music-toggle" class="island-btn" aria-label="${m.playing ? 'Pause' : 'Play'}">
+              ${playIcon}
+            </button>
+            <button data-action="music-next" class="island-btn" aria-label="Next">
+              <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+            </button>
+          </div>
+        </div>
+        <button data-action="music-close" class="island-close" aria-label="Close music player">✕</button>
+        <svg class="island-wave-svg" viewBox="0 0 260 28" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="iw1" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#F59E0B" stop-opacity="0"/>
+              <stop offset="30%" stop-color="#F97316" stop-opacity="0.85"/>
+              <stop offset="55%" stop-color="#FDBA74" stop-opacity="0.95"/>
+              <stop offset="80%" stop-color="#F59E0B" stop-opacity="0.8"/>
+              <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="iw2" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#FED7AA" stop-opacity="0"/>
+              <stop offset="45%" stop-color="#FECACA" stop-opacity="0.88"/>
+              <stop offset="70%" stop-color="#FB923C" stop-opacity="0.78"/>
+              <stop offset="100%" stop-color="#FB923C" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <path class="island-w1" d="M10 28 Q 55 12, 95 20 T 175 14 T 250 28 Z" fill="url(#iw1)" />
+          <path class="island-w2" d="M24 28 Q 78 6, 130 18 T 236 28 Z" fill="url(#iw2)" />
+          <path class="island-w3" d="M40 28 Q 95 16, 145 8 T 220 28 Z" fill="url(#iw1)" opacity="0.72" />
+        </svg>
+      </div>
+    `;
+  }
 
   /* ==================== ANALYTICS & STREAK COMPUTATIONS ==================== */
   function getActiveDaySet() {
@@ -1970,6 +2235,29 @@
               No preset countdown. Time counts up cleanly so you see how long you genuinely stayed in flow.
             </div>
           </div>
+
+          <!-- Focus Music & 30-40% Volume Cap Card -->
+          <div class="arc-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <div class="section-label" style="margin:0">Focus Music · Floating Island</div>
+              <span class="pill" style="background:var(--accSoft);color:var(--acc)">Capped ≤ ${UI.music.capPercent}%</span>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:10px">
+              <input id="focus-yt-url" class="inp" value="${esc(UI.music.ytUrlInput)}" placeholder="Paste YouTube or YT Music track / playlist link..." style="flex:1" />
+              <button data-action="play-yt-music" class="btn-pri" style="white-space:nowrap">Play</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+              ${AMBIENT_TRACKS.map((tr, i) => `
+                <button data-action="play-ambient" data-idx="${i}" class="chip ${UI.music.visible && UI.music.mode === 'ambient' && UI.music.trackIdx === i ? 'on' : ''}">${esc(tr.title.split(' · ')[0])}</button>
+              `).join('')}
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="font-size:12px;color:var(--mute);margin-right:4px">Volume cap:</span>
+              ${[30, 35, 40].map(pct => `
+                <button data-action="set-music-cap" data-pct="${pct}" class="chip ${UI.music.capPercent === pct ? 'on' : ''}" style="padding:4px 10px;font-size:11.5px">Max ${pct}%</button>
+              `).join('')}
+            </div>
+          </div>
         </div>
 
         <div class="arc-card">
@@ -2899,6 +3187,7 @@
     renderFocusOverlayOnly();
     renderModalLayer(streakDays);
     renderAlarmOverlay();
+    renderMusicIsland();
     bindSwipeGestures();
   }
 
@@ -3097,6 +3386,82 @@
       case 'toggle-focus-vibrate':
         UI.focus.vibrate = !UI.focus.vibrate;
         render();
+        break;
+
+      case 'play-yt-music': {
+        const raw = ($('focus-yt-url')?.value || '').trim();
+        UI.music.ytUrlInput = raw;
+        const parsed = parseYouTubeUrl(raw);
+        if (!parsed) {
+          toast('Paste a valid YouTube or YouTube Music video/playlist URL');
+          break;
+        }
+        playYouTubeInIsland(parsed.videoId, parsed.listId);
+        toast(`Playing in Focus Island (capped at ${UI.music.capPercent}%)`);
+        break;
+      }
+
+      case 'play-ambient':
+        playAmbientInIsland(Number(el.dataset.idx) || 0);
+        render();
+        break;
+
+      case 'set-music-cap': {
+        const pct = Math.min(40, Math.max(20, Number(el.dataset.pct) || 35));
+        UI.music.capPercent = pct;
+        if (ambientNodes) ambientNodes.setCap(pct);
+        if (ytPlayer && typeof ytPlayer.setVolume === 'function') {
+          try { ytPlayer.setVolume(pct); } catch {}
+        }
+        render();
+        toast(`Focus music volume capped at ${pct}%`);
+        break;
+      }
+
+      case 'music-toggle':
+        if (UI.music.mode === 'youtube' && ytPlayer) {
+          try {
+            if (UI.music.playing) ytPlayer.pauseVideo();
+            else { ytPlayer.setVolume(UI.music.capPercent); ytPlayer.playVideo(); }
+            UI.music.playing = !UI.music.playing;
+          } catch {}
+        } else if (UI.music.mode === 'ambient') {
+          if (UI.music.playing) {
+            stopAmbientAudio();
+            UI.music.playing = false;
+          } else {
+            const tr = AMBIENT_TRACKS[UI.music.trackIdx] || AMBIENT_TRACKS[0];
+            startAmbientAudio(tr.id, UI.music.capPercent);
+            UI.music.playing = true;
+          }
+        }
+        renderMusicIsland();
+        break;
+
+      case 'music-prev':
+        if (UI.music.mode === 'youtube' && ytPlayer && typeof ytPlayer.previousVideo === 'function') {
+          try { ytPlayer.previousVideo(); } catch {}
+        } else {
+          playAmbientInIsland(UI.music.trackIdx - 1);
+        }
+        break;
+
+      case 'music-next':
+        if (UI.music.mode === 'youtube' && ytPlayer && typeof ytPlayer.nextVideo === 'function') {
+          try { ytPlayer.nextVideo(); } catch {}
+        } else {
+          playAmbientInIsland(UI.music.trackIdx + 1);
+        }
+        break;
+
+      case 'music-close':
+        stopAmbientAudio();
+        if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
+          try { ytPlayer.pauseVideo(); } catch {}
+        }
+        UI.music.visible = false;
+        UI.music.playing = false;
+        renderMusicIsland();
         break;
 
       case 'arm-focus':

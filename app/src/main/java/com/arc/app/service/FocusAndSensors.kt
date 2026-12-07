@@ -5,17 +5,23 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.KeyEvent
+import kotlin.math.roundToInt
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.arc.app.ArcApplication
@@ -46,6 +52,8 @@ data class FocusUiState(
     val startedLabel: String = "",
     val silenceNotifications: Boolean = true,
     val vibrateOnFlip: Boolean = true,
+    val capMusicVolume: Boolean = true,
+    val volumeCapPercent: Int = 35,
     val lastHapticEvent: String = ""
 )
 
@@ -98,6 +106,86 @@ class DndController(private val context: Context) {
             previousFilter = null
         }
     }
+}
+
+/**
+ * Caps Android STREAM_MUSIC volume to 30-40% while Focus Mode is active,
+ * monitors accidental volume bumps, restores original volume on finish,
+ * and dispatches native media keys to Spotify / YouTube Music / any active player.
+ */
+class FocusAudioCapController(private val context: Context) {
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var previousVolume: Int? = null
+    private var activeMaxIndex: Int? = null
+    private var receiverRegistered = false
+
+    private val volumeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            val cap = activeMaxIndex ?: return
+            runCatching {
+                val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                if (cur > cap) {
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, cap, 0)
+                }
+            }
+        }
+    }
+
+    fun enableCap(percent: Int) {
+        runCatching {
+            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (previousVolume == null) previousVolume = curVol
+            val clampedPct = percent.coerceIn(20, 50)
+            val capIndex = (maxVol * (clampedPct / 100f)).roundToInt().coerceIn(1, maxVol)
+            activeMaxIndex = capIndex
+            if (curVol > capIndex) {
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, capIndex, 0)
+            }
+            if (!receiverRegistered) {
+                val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.registerReceiver(volumeReceiver, filter, Context.RECEIVER_EXPORTED)
+                } else {
+                    @Suppress("UnspecifiedRegisterReceiverFlag")
+                    context.registerReceiver(volumeReceiver, filter)
+                }
+                receiverRegistered = true
+            }
+        }
+    }
+
+    fun restoreVolume() {
+        runCatching {
+            if (receiverRegistered) {
+                context.unregisterReceiver(volumeReceiver)
+                receiverRegistered = false
+            }
+            activeMaxIndex = null
+            previousVolume?.let { prev ->
+                val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, prev.coerceIn(0, maxVol), 0)
+            }
+            previousVolume = null
+        }
+    }
+
+    fun sendMediaKey(keyCode: Int) {
+        runCatching {
+            val now = SystemClock.uptimeMillis()
+            audioManager.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+            audioManager.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+        }
+    }
+
+    fun isMusicActive(): Boolean = runCatching { audioManager.isMusicActive }.getOrDefault(false)
+
+    fun launchMusicApp(packageName: String): Boolean = runCatching {
+        val launch = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(launch)
+        true
+    }.getOrDefault(false)
 }
 
 /**
@@ -170,13 +258,16 @@ class FocusSessionManager(private val app: ArcApplication) {
 
     private val haptics = HapticFlipController(app)
     val dnd = DndController(app)
+    val audioCap = FocusAudioCapController(app)
 
     fun updateDraft(
         title: String = _state.value.title,
         subject: String = _state.value.subject,
         taskId: Long? = _state.value.taskId,
         silence: Boolean = _state.value.silenceNotifications,
-        vibrate: Boolean = _state.value.vibrateOnFlip
+        vibrate: Boolean = _state.value.vibrateOnFlip,
+        capVolume: Boolean = _state.value.capMusicVolume,
+        capPercent: Int = _state.value.volumeCapPercent
     ) {
         if (_state.value.phase != FocusPhase.SETUP) return
         _state.value = _state.value.copy(
@@ -184,7 +275,9 @@ class FocusSessionManager(private val app: ArcApplication) {
             subject = subject,
             taskId = taskId,
             silenceNotifications = silence,
-            vibrateOnFlip = vibrate
+            vibrateOnFlip = vibrate,
+            capMusicVolume = capVolume,
+            volumeCapPercent = capPercent.coerceIn(20, 50)
         )
     }
 
@@ -199,6 +292,8 @@ class FocusSessionManager(private val app: ArcApplication) {
             startedLabel = "",
             silenceNotifications = cur.silenceNotifications && prefs.focusSilenceNotifications,
             vibrateOnFlip = cur.vibrateOnFlip,
+            capMusicVolume = cur.capMusicVolume,
+            volumeCapPercent = cur.volumeCapPercent.coerceIn(20, 50),
             lastHapticEvent = ""
         )
         val i = Intent(app, FocusSessionService::class.java).apply { action = FocusSessionService.ACTION_ARM }
@@ -217,6 +312,7 @@ class FocusSessionManager(private val app: ArcApplication) {
                 lastHapticEvent = "Vibrated once · Face-down started"
             )
             if (cur.silenceNotifications) dnd.enableFocusDnd()
+            if (cur.capMusicVolume) audioCap.enableCap(cur.volumeCapPercent)
             if (cur.vibrateOnFlip) haptics.buzzFaceDown()
         }
     }
@@ -255,7 +351,9 @@ class FocusSessionManager(private val app: ArcApplication) {
         }
         _state.value = FocusUiState(
             silenceNotifications = app.preferences.settings.value.focusSilenceNotifications,
-            vibrateOnFlip = app.preferences.settings.value.focusVibrateOnFlip
+            vibrateOnFlip = app.preferences.settings.value.focusVibrateOnFlip,
+            capMusicVolume = app.preferences.settings.value.focusCapVolume,
+            volumeCapPercent = app.preferences.settings.value.focusVolumeCapPercent
         )
     }
 
@@ -263,12 +361,15 @@ class FocusSessionManager(private val app: ArcApplication) {
         stopServiceAndRestore()
         _state.value = FocusUiState(
             silenceNotifications = app.preferences.settings.value.focusSilenceNotifications,
-            vibrateOnFlip = app.preferences.settings.value.focusVibrateOnFlip
+            vibrateOnFlip = app.preferences.settings.value.focusVibrateOnFlip,
+            capMusicVolume = app.preferences.settings.value.focusCapVolume,
+            volumeCapPercent = app.preferences.settings.value.focusVolumeCapPercent
         )
     }
 
     private fun stopServiceAndRestore() {
         dnd.restoreDnd()
+        audioCap.restoreVolume()
         app.stopService(Intent(app, FocusSessionService::class.java))
     }
 }

@@ -83,6 +83,8 @@ data class UserSettings(
     val dailyStudyGoalMinutes: Int = 180,
     val focusSilenceNotifications: Boolean = true,
     val focusVibrateOnFlip: Boolean = true,
+    val focusCapVolume: Boolean = true,
+    val focusVolumeCapPercent: Int = 35,
     val secureScreenRecents: Boolean = false,
     val privateLockScreenNotifications: Boolean = true,
     val aiEndpointUrl: String = "https://api.openai.com/v1/chat/completions",

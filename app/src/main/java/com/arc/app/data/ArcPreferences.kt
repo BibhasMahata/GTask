@@ -48,6 +48,8 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             dailyStudyGoalMinutes = prefs.getInt("daily_study_goal_minutes", 180).coerceIn(30, 960),
             focusSilenceNotifications = prefs.getBoolean("focus_silence_dnd", true),
             focusVibrateOnFlip = prefs.getBoolean("focus_vibrate_flip", true),
+            focusCapVolume = prefs.getBoolean("focus_cap_volume", true),
+            focusVolumeCapPercent = prefs.getInt("focus_volume_cap_pct", 35).coerceIn(20, 50),
             secureScreenRecents = prefs.getBoolean("secure_screen_recents", false),
             privateLockScreenNotifications = prefs.getBoolean("private_lockscreen_notifs", true),
             aiEndpointUrl = prefs.getString("ai_endpoint", "https://api.openai.com/v1/chat/completions")
@@ -75,6 +77,8 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             .putInt("daily_study_goal_minutes", next.dailyStudyGoalMinutes.coerceIn(30, 960))
             .putBoolean("focus_silence_dnd", next.focusSilenceNotifications)
             .putBoolean("focus_vibrate_flip", next.focusVibrateOnFlip)
+            .putBoolean("focus_cap_volume", next.focusCapVolume)
+            .putInt("focus_volume_cap_pct", next.focusVolumeCapPercent.coerceIn(20, 50))
             .putBoolean("secure_screen_recents", next.secureScreenRecents)
             .putBoolean("private_lockscreen_notifs", next.privateLockScreenNotifications)
             .putString("ai_endpoint", next.aiEndpointUrl.trim())

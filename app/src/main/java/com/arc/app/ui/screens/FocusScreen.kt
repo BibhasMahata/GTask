@@ -1,13 +1,17 @@
 package com.arc.app.ui.screens
 
+import android.view.KeyEvent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,11 +24,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -32,17 +43,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -72,12 +89,14 @@ fun FocusScreen(
     focusState: FocusUiState,
     todayOpenTasks: List<ArcTask>,
     todaySessions: List<StudySession>,
-    onUpdateDraft: (title: String, subject: String, taskId: Long?, silence: Boolean, vibrate: Boolean) -> Unit,
+    onUpdateDraft: (title: String, subject: String, taskId: Long?, silence: Boolean, vibrate: Boolean, capVol: Boolean, capPct: Int) -> Unit,
     onArmSession: () -> Unit,
     onManualFlipDown: () -> Unit,
     onManualPickUp: () -> Unit,
     onFinishAndSave: (markDone: Boolean) -> Unit,
     onDiscard: () -> Unit,
+    onMediaKey: (Int) -> Unit,
+    onLaunchMusicApp: (pkg: String, label: String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     if (focusState.phase == FocusPhase.SETUP) {
@@ -87,6 +106,7 @@ fun FocusScreen(
             todaySessions = todaySessions,
             onUpdateDraft = onUpdateDraft,
             onArmSession = onArmSession,
+            onLaunchMusicApp = onLaunchMusicApp,
             onOpenSettings = onOpenSettings
         )
     } else {
@@ -95,7 +115,9 @@ fun FocusScreen(
             onManualFlipDown = onManualFlipDown,
             onManualPickUp = onManualPickUp,
             onFinishAndSave = onFinishAndSave,
-            onDiscard = onDiscard
+            onDiscard = onDiscard,
+            onMediaKey = onMediaKey,
+            onLaunchMusicApp = onLaunchMusicApp
         )
     }
 }
@@ -105,8 +127,9 @@ private fun FocusSetupView(
     state: FocusUiState,
     todayOpenTasks: List<ArcTask>,
     todaySessions: List<StudySession>,
-    onUpdateDraft: (String, String, Long?, Boolean, Boolean) -> Unit,
+    onUpdateDraft: (String, String, Long?, Boolean, Boolean, Boolean, Int) -> Unit,
     onArmSession: () -> Unit,
+    onLaunchMusicApp: (String, String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val p = LocalArcPalette.current
@@ -131,7 +154,7 @@ private fun FocusSetupView(
         SectionLabel("What are you going to do?")
         OutlinedTextField(
             value = state.title,
-            onValueChange = { onUpdateDraft(it, "Focus", null, state.silenceNotifications, state.vibrateOnFlip) },
+            onValueChange = { onUpdateDraft(it, "Focus", null, state.silenceNotifications, state.vibrateOnFlip, state.capMusicVolume, state.volumeCapPercent) },
             placeholder = { Text("e.g. Finish chapter 3 notes") },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
@@ -145,7 +168,7 @@ private fun FocusSetupView(
                     HighContrastChip(
                         text = t.title,
                         selected = state.taskId == t.id,
-                        onClick = { onUpdateDraft(t.title, t.subject, t.id, state.silenceNotifications, state.vibrateOnFlip) }
+                        onClick = { onUpdateDraft(t.title, t.subject, t.id, state.silenceNotifications, state.vibrateOnFlip, state.capMusicVolume, state.volumeCapPercent) }
                     )
                 }
             }
@@ -160,7 +183,7 @@ private fun FocusSetupView(
                 }
                 Switch(
                     checked = state.silenceNotifications,
-                    onCheckedChange = { onUpdateDraft(state.title, state.subject, state.taskId, it, state.vibrateOnFlip) }
+                    onCheckedChange = { onUpdateDraft(state.title, state.subject, state.taskId, it, state.vibrateOnFlip, state.capMusicVolume, state.volumeCapPercent) }
                 )
             }
             HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 4.dp))
@@ -171,8 +194,47 @@ private fun FocusSetupView(
                 }
                 Switch(
                     checked = state.vibrateOnFlip,
-                    onCheckedChange = { onUpdateDraft(state.title, state.subject, state.taskId, state.silenceNotifications, it) }
+                    onCheckedChange = { onUpdateDraft(state.title, state.subject, state.taskId, state.silenceNotifications, it, state.capMusicVolume, state.volumeCapPercent) }
                 )
+            }
+            HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 4.dp))
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Focus music volume cap", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                    Text("Caps Spotify / YT Music at ${state.volumeCapPercent}% & restores after", color = p.mute, fontSize = 12.sp)
+                }
+                Switch(
+                    checked = state.capMusicVolume,
+                    onCheckedChange = { onUpdateDraft(state.title, state.subject, state.taskId, state.silenceNotifications, state.vibrateOnFlip, it, state.volumeCapPercent) }
+                )
+            }
+            if (state.capMusicVolume) {
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(30, 35, 40).forEach { pct ->
+                        HighContrastChip(
+                            text = "Max $pct%",
+                            selected = state.volumeCapPercent == pct,
+                            onClick = { onUpdateDraft(state.title, state.subject, state.taskId, state.silenceNotifications, state.vibrateOnFlip, true, pct) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { onLaunchMusicApp("com.spotify.music", "Spotify") },
+                    modifier = Modifier.weight(1f).height(40.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, p.line)
+                ) { Text("Spotify ↗", color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
+                OutlinedButton(
+                    onClick = { onLaunchMusicApp("com.google.android.apps.youtube.music", "YouTube Music") },
+                    modifier = Modifier.weight(1f).height(40.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, p.line)
+                ) { Text("YT Music ↗", color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
 
@@ -224,7 +286,9 @@ private fun FocusOledDialView(
     onManualFlipDown: () -> Unit,
     onManualPickUp: () -> Unit,
     onFinishAndSave: (Boolean) -> Unit,
-    onDiscard: () -> Unit
+    onDiscard: () -> Unit,
+    onMediaKey: (Int) -> Unit,
+    onLaunchMusicApp: (String, String) -> Unit
 ) {
     val p = LocalArcPalette.current
     val isPaused = state.phase == FocusPhase.PAUSED
@@ -261,6 +325,15 @@ private fun FocusOledDialView(
             Text("WORKING ON", color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
             Text(state.title.ifBlank { "Focus session" }, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(14.dp))
+            // Dynamic Island Frosted Glass Focus Music Pill (controls Spotify / YT Music with volume cap)
+            DynamicFocusMusicPill(
+                capEnabled = state.capMusicVolume,
+                capPercent = state.volumeCapPercent,
+                isFocusRunning = state.phase == FocusPhase.RUNNING,
+                onMediaKey = onMediaKey,
+                onOpenSpotify = { onLaunchMusicApp("com.spotify.music", "Spotify") }
+            )
         }
 
         // Ambient circular dial
@@ -364,6 +437,120 @@ private fun FocusOledDialView(
                     TextButton(onClick = onDiscard) { Text("Discard session", color = Color.White.copy(alpha = 0.55f)) }
                 }
                 FocusPhase.SETUP -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun DynamicFocusMusicPill(
+    capEnabled: Boolean,
+    capPercent: Int,
+    isFocusRunning: Boolean,
+    onMediaKey: (Int) -> Unit,
+    onOpenSpotify: () -> Unit
+) {
+    var playing by remember { mutableStateOf(true) }
+    val inf = rememberInfiniteTransition(label = "musicWave")
+    val wavePhase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
+        label = "wave"
+    )
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth(0.92f)
+            .height(74.dp),
+        shape = RoundedCornerShape(999.dp),
+        color = Color(0xCC24201B),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            // Animated glowing warm amber/peach audio wave ribbons along the bottom edge
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val ampScale = if (playing && isFocusRunning) 1f else 0.35f
+                val layers = listOf(
+                    Triple(Color(0xFFF59E0B).copy(alpha = 0.72f), 11f * ampScale, 0f),
+                    Triple(Color(0xFFFDBA74).copy(alpha = 0.62f), 9f * ampScale, 1.4f),
+                    Triple(Color(0xFFFB923C).copy(alpha = 0.55f), 8f * ampScale, 2.7f)
+                )
+                layers.forEach { (col, amp, offset) ->
+                    val path = Path()
+                    val startX = w * 0.16f
+                    val endX = w * 0.84f
+                    path.moveTo(startX, h)
+                    val steps = 36
+                    for (i in 0..steps) {
+                        val t = i / steps.toFloat()
+                        val x = startX + (endX - startX) * t
+                        val env = sin(t * PI).toFloat() // taper smoothly to 0 at edges
+                        val yOff = (sin(t * 9.0 + wavePhase + offset).toFloat() * 0.5f + 0.5f) * amp * env
+                        path.lineTo(x, h - yOff - 1.5f)
+                    }
+                    path.lineTo(endX, h)
+                    path.close()
+                    drawPath(path, color = col)
+                }
+            }
+
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Circular album/music badge (tappable to open music app)
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFF9A3412))))
+                        .clickable { onOpenSpotify() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.MusicNote, "Music", tint = Color.White, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        if (capEnabled) "Focus Audio · Capped at $capPercent%" else "Focus Audio · Media Controls",
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { onMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Outlined.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                        IconButton(
+                            onClick = {
+                                playing = !playing
+                                onMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                            },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                "Play or pause",
+                                tint = Color.White,
+                                modifier = Modifier.size(25.dp)
+                            )
+                        }
+                        IconButton(onClick = { onMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Outlined.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
             }
         }
     }
