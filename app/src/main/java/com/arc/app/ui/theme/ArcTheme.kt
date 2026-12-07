@@ -114,6 +114,26 @@ fun resolvePalette(pref: ThemePreference, hour: Int, systemDark: Boolean): ArcPa
         line = Color(0xFF3A2159), acc = Color(0xFFFF3DBB), accSoft = Color(0xFF3D1640),
         ok = Color(0xFF4ADE80), okSoft = Color(0xFF173324), warn = Color(0xFFFBBF24), warnSoft = Color(0xFF3B2C16), isDark = true
     )
+    ThemePreference.CRIMSON_EMBER -> ArcPalette(
+        bg = Color(0xFF14090C), card = Color(0xFF211015), ink = Color(0xFFFFEEF1), mute = Color(0xFFC2959F),
+        line = Color(0xFF3A1D26), acc = Color(0xFFF43F5E), accSoft = Color(0xFF3F1522),
+        ok = Color(0xFF4ADE80), okSoft = Color(0xFF173124), warn = Color(0xFFFB923C), warnSoft = Color(0xFF3D2214), isDark = true
+    )
+    ThemePreference.SOLSTICE_GOLD -> ArcPalette(
+        bg = Color(0xFF110F0A), card = Color(0xFF1D1911), ink = Color(0xFFFFFAEB), mute = Color(0xFFB8AD92),
+        line = Color(0xFF332C1D), acc = Color(0xFFEAB308), accSoft = Color(0xFF382D11),
+        ok = Color(0xFF52C483), okSoft = Color(0xFF193224), warn = Color(0xFFF59E0B), warnSoft = Color(0xFF3A2912), isDark = true
+    )
+    ThemePreference.AURORA_PRISM -> ArcPalette(
+        bg = Color(0xFF0A0F1A), card = Color(0xFF121B2E), ink = Color(0xFFEEF7FF), mute = Color(0xFF8CA3C0),
+        line = Color(0xFF21314F), acc = Color(0xFF2DD4BF), accSoft = Color(0xFF12363A),
+        ok = Color(0xFF34D399), okSoft = Color(0xFF133329), warn = Color(0xFFA855F7), warnSoft = Color(0xFF2B1C45), isDark = true
+    )
+    ThemePreference.ETERNAL_DIAMOND -> ArcPalette(
+        bg = Color(0xFF070D1C), card = Color(0xFF101A33), ink = Color(0xFFF0F9FF), mute = Color(0xFF8EA9CC),
+        line = Color(0xFF20335A), acc = Color(0xFF38BDF8), accSoft = Color(0xFF12324F),
+        ok = Color(0xFF4ADE80), okSoft = Color(0xFF133126), warn = Color(0xFF818CF8), warnSoft = Color(0xFF212654), isDark = true
+    )
 }
 
 @Composable

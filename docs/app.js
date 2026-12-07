@@ -2,8 +2,8 @@
 (() => {
   'use strict';
 
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.5';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.5/GTask-v2.5-release.apk';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.6';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.6/GTask-v2.6-release.apk';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const STORAGE_KEY = 'gtask_pwa_state_v4';
   const IDB_NAME = 'gtask_crypto_vault';
@@ -89,8 +89,21 @@
     'Midnight Indigo': { sw: ['#1C2033', '#8E9BFF'], kind: 'Dark', p: { bg: '#141827', card: '#1E2338', ink: '#EEF0FF', mute: '#9AA2C2', line: '#2D3452', acc: '#8E9BFF', accSoft: '#282F54', ok: '#5CC98C', okSoft: '#1D362B', warn: '#F2C14E', warnSoft: '#362E1B', dark: true } },
     'Obsidian Gold':   { sw: ['#000000', '#D9B66B'], kind: 'AMOLED', p: { bg: '#000000', card: '#121212', ink: '#F5F1E8', mute: '#9A948A', line: '#242424', acc: '#D9B66B', accSoft: '#2B2415', ok: '#58B37D', okSoft: '#162B1F', warn: '#E5B55C', warnSoft: '#2E2514', dark: true } },
     'Cyber Neon':      { sw: ['#05070C', '#18E6F2'], kind: 'Neon', p: { bg: '#05070C', card: '#0E1320', ink: '#E8FDFF', mute: '#7EA2B0', line: '#1C293B', acc: '#06B6D4', accSoft: '#102C36', ok: '#39E58C', okSoft: '#103022', warn: '#FFD166', warnSoft: '#332A14', dark: true } },
-    'Synthwave Pulse': { sw: ['#170B26', '#FF3DBB'], kind: 'Neon', p: { bg: '#170B26', card: '#231238', ink: '#FCEEFF', mute: '#B394C9', line: '#3A2159', acc: '#FF3DBB', accSoft: '#3D1640', ok: '#4ADE80', okSoft: '#173324', warn: '#FBBF24', warnSoft: '#3B2C16', dark: true } }
+    'Synthwave Pulse': { sw: ['#170B26', '#FF3DBB'], kind: 'Neon', p: { bg: '#170B26', card: '#231238', ink: '#FCEEFF', mute: '#B394C9', line: '#3A2159', acc: '#FF3DBB', accSoft: '#3D1640', ok: '#4ADE80', okSoft: '#173324', warn: '#FBBF24', warnSoft: '#3B2C16', dark: true } },
+    'Crimson Ember':   { sw: ['#16090D', '#F43F5E'], kind: '5m Streak', reqDays: 150, p: { bg: '#14090C', card: '#211015', ink: '#FFEEF1', mute: '#C2959F', line: '#3A1D26', acc: '#F43F5E', accSoft: '#3F1522', ok: '#4ADE80', okSoft: '#173124', warn: '#FB923C', warnSoft: '#3D2214', dark: true } },
+    'Solstice Gold':   { sw: ['#12100B', '#EAB308'], kind: '6m Streak', reqDays: 180, p: { bg: '#110F0A', card: '#1D1911', ink: '#FFFAEB', mute: '#B8AD92', line: '#332C1D', acc: '#EAB308', accSoft: '#382D11', ok: '#52C483', okSoft: '#193224', warn: '#F59E0B', warnSoft: '#3A2912', dark: true } },
+    'Aurora Prism':    { sw: ['#0B0F1A', '#2DD4BF'], kind: '9m Streak', reqDays: 270, p: { bg: '#0A0F1A', card: '#121B2E', ink: '#EEF7FF', mute: '#8CA3C0', line: '#21314F', acc: '#2DD4BF', accSoft: '#12363A', ok: '#34D399', okSoft: '#133329', warn: '#A855F7', warnSoft: '#2B1C45', dark: true } },
+    'Eternal Diamond': { sw: ['#080E1E', '#38BDF8'], kind: '1y Streak', reqDays: 365, p: { bg: '#070D1C', card: '#101A33', ink: '#F0F9FF', mute: '#8EA9CC', line: '#20335A', acc: '#38BDF8', accSoft: '#12324F', ok: '#4ADE80', okSoft: '#133126', warn: '#818CF8', warnSoft: '#212654', dark: true } }
   };
+
+  const APP_ICONS = [
+    { id: 'oled',     title: 'Obsidian OLED',   reqDays: 0,   img: './assets/icon-oled-192.png',     pairedTheme: null },
+    { id: 'sky',      title: 'Living Sky',      reqDays: 90,  img: './assets/icon-sky-192.png',      pairedTheme: 'Living Sky' },
+    { id: 'crimson',  title: 'Crimson Ember',   reqDays: 150, img: './assets/icon-crimson-192.png',  pairedTheme: 'Crimson Ember' },
+    { id: 'solstice', title: 'Solstice Gold',   reqDays: 180, img: './assets/icon-solstice-192.png', pairedTheme: 'Solstice Gold' },
+    { id: 'aurora',   title: 'Aurora Prism',    reqDays: 270, img: './assets/icon-aurora-192.png',   pairedTheme: 'Aurora Prism' },
+    { id: 'eternal',  title: 'Eternal Diamond', reqDays: 365, img: './assets/icon-eternal-192.png',  pairedTheme: 'Eternal Diamond' }
+  ];
 
   function skyPalette(hr) {
     if (hr >= 5 && hr < 7)   return { bg: '#FFF3EA', card: '#FFFFFF', ink: '#32211A', mute: '#8C6A5C', line: '#F2DDD0', acc: '#D96B27', accSoft: '#FDE3D2', ok: '#3E7C59', okSoft: '#E2F0E6', warn: '#B7791F', warnSoft: '#FBEFD9', dark: false };
@@ -143,20 +156,28 @@
       cards: [['#BAE6FD','#3B82F6','#1E3A8A','#0B1120'], ['#A5F3FC','#0284C7','#1E40AF','#0C1938'], ['#C7D2FE','#2563EB','#172554','#070D21']],
       q1: 'Sixty days of focus. What felt hard at first is now who you are.', q2: 'Deep work compounds silently until it is undeniable.', q3: 'Two months forged in calm, daily focus.' },
     { days: 90,  label: '3 Months',     short: '3 Months', badge: 'Quarter Master', tier: 'Emerald Crest', c1: '#34D399', c2: '#047857', trim: '#A7F3D0',
-      rewardIcon: './assets/icon-sky-192.png', rewardTitle: 'Living Sky Horizon Logo',
+      rewardIconId: 'sky', rewardIcon: './assets/icon-sky-192.png', rewardTitle: 'Living Sky Horizon Logo',
       rewardDesc: 'Unlocks the Living Sky Horizon alternate app logo across GTask — sidebar, browser tab icon, and Android launcher.',
       cards: [['#A7F3D0','#10B981','#065F46','#022C22'], ['#D9F99D','#059669','#0F766E','#042F2E'], ['#6EE7B7','#047857','#064E3B','#021D17']],
       q1: 'A whole season of daily progress. Small hours built something real.', q2: 'Ninety days turns ambition into craft.', q3: 'One full quarter — steady as roots.' },
     { days: 150, label: '5 Months',     short: '5 Months', badge: 'Blaze Runner',   tier: 'Crimson Star',  c1: '#FB7185', c2: '#BE123C', trim: '#FECDD3',
+      rewardIconId: 'crimson', rewardIcon: './assets/icon-crimson-192.png', rewardTitle: 'Crimson Ember Logo + Theme', rewardTheme: 'Crimson Ember',
+      rewardDesc: 'Unlocks the molten Crimson Ember app logo and its exclusive obsidian-burgundy theme across Web & Android.',
       cards: [['#FECDD3','#F43F5E','#9F1239','#4C0519'], ['#FED7AA','#E11D48','#881337','#360717'], ['#FDA4AF','#BE123C','#6B0F2B','#260410']],
       q1: 'Five months unbroken. Few people stay this committed.', q2: 'Momentum this strong pulls the future toward you.', q3: '150 straight days of relentless craft.' },
     { days: 180, label: 'Half a Year',  short: '6 Months', badge: 'Solstice Crown', tier: 'Gold Crown',    c1: '#FACC15', c2: '#A16207', trim: '#FEF08A', img: './assets/badge_180.png',
+      rewardIconId: 'solstice', rewardIcon: './assets/icon-solstice-192.png', rewardTitle: 'Solstice Gold Logo + Theme', rewardTheme: 'Solstice Gold',
+      rewardDesc: 'Unlocks the brushed 24k Solstice Gold app logo and its exclusive velvet-charcoal & gold theme.',
       cards: [['#FEF9C3','#EAB308','#A16207','#422006'], ['#FDE68A','#D97706','#854D0E','#331B04'], ['#FDE047','#CA8A04','#713F12','#261403']],
       q1: 'Half a year of showing up every single day. That is rare.', q2: '180 sunrises, zero broken chains.', q3: 'Crowned by daily discipline, not luck.' },
     { days: 270, label: '9 Months',     short: '9 Months', badge: 'Aurora Sentinel',tier: 'Violet Prism',  c1: '#C084FC', c2: '#6D28D9', trim: '#E9D5FF',
+      rewardIconId: 'aurora', rewardIcon: './assets/icon-aurora-192.png', rewardTitle: 'Aurora Prism Logo + Theme', rewardTheme: 'Aurora Prism',
+      rewardDesc: 'Unlocks the iridescent Aurora Prism app logo and its exclusive arctic twilight teal-violet theme.',
       cards: [['#E9D5FF','#A855F7','#6B21A8','#2E1065'], ['#F5D0FE','#9333EA','#581C87','#1E0938'], ['#DDD6FE','#7C3AED','#4C1D95','#1B0A3A']],
       q1: 'Nine months strong — your discipline lights the whole path.', q2: 'Three quarters of a year, completely unbroken.', q3: 'Rare patience builds extraordinary results.' },
     { days: 365, label: '1 Full Year',  short: '1 Year',   badge: 'Eternal Sun',    tier: 'Diamond Halo',  c1: '#38BDF8', c2: '#4F46E5', trim: '#E0F2FE',
+      rewardIconId: 'eternal', rewardIcon: './assets/icon-eternal-192.png', rewardTitle: 'Eternal Diamond Logo + Theme', rewardTheme: 'Eternal Diamond',
+      rewardDesc: 'Unlocks the flagship diamond-faceted Eternal Sun app logo and its exclusive celestial sapphire theme.',
       cards: [['#E0F2FE','#38BDF8','#6366F1','#1E1B4B'], ['#CCFBF1','#0EA5E9','#4338CA','#17153B'], ['#BAE6FD','#6366F1','#312E81','#0D0C26']],
       q1: '365 days without breaking the chain. Mastery in motion.', q2: 'Every season conquered. A full orbit of focus.', q3: 'One whole year of becoming who you promised to be.' }
   ];
@@ -1203,8 +1224,9 @@
   /* ==================== SCREEN RENDERERS ==================== */
   function getActiveIconPath() {
     const best = Math.max(computeBestStreak(), computeCurrentStreak());
-    const useSky = DB.settings.appIcon === 'sky' && best >= 90;
-    const href = useSky ? './assets/icon-sky-192.png' : './assets/icon-oled-192.png';
+    const chosen = APP_ICONS.find(x => x.id === DB.settings.appIcon) || APP_ICONS[0];
+    const active = best >= chosen.reqDays ? chosen : APP_ICONS[0];
+    const href = active.img;
     const fav = $('app-favicon');
     if (fav && fav.getAttribute('href') !== href) fav.setAttribute('href', href);
     const touch = $('app-touch-icon');
@@ -2375,24 +2397,34 @@
             ${m.rewardIcon ? (() => {
               const best = Math.max(computeBestStreak(), streakDays);
               const iconUnlocked = best >= m.days;
-              const usingSky = DB.settings.appIcon === 'sky' && iconUnlocked;
+              const usingThis = DB.settings.appIcon === m.rewardIconId && iconUnlocked;
+              const themeMeta = m.rewardTheme ? THEMES[m.rewardTheme] : null;
               return `
                 <div class="arc-card" style="margin-bottom:14px;border-color:${iconUnlocked ? 'var(--ok)' : 'var(--acc)'};background:var(--accSoft)">
                   <div style="display:flex;align-items:center;gap:14px">
                     <img src="${m.rewardIcon}" alt="${esc(m.rewardTitle)}" style="width:62px;height:62px;border-radius:16px;object-fit:cover;flex-shrink:0;box-shadow:0 8px 20px rgba(0,0,0,.28)" />
                     <div style="flex:1;min-width:0">
                       <div style="font-size:10.5px;font-weight:800;letter-spacing:.07em;color:${iconUnlocked ? 'var(--ok)' : 'var(--acc)'}">
-                        ${iconUnlocked ? 'UNLOCKED REWARD' : '3-MONTH CHALLENGE REWARD PREVIEW'}
+                        ${iconUnlocked ? 'UNLOCKED REWARD' : `${esc(m.short.toUpperCase())} REWARD PREVIEW`}
                       </div>
                       <div style="font-size:15.5px;font-weight:800;margin-top:2px">${esc(m.rewardTitle)}</div>
                       <div style="font-size:12px;color:var(--mute);margin-top:3px;line-height:1.4">${esc(m.rewardDesc)}</div>
                     </div>
                   </div>
+                  ${themeMeta ? `
+                    <div style="margin-top:10px;padding:8px 12px;border-radius:10px;background:${themeMeta.sw[0]};border:1px solid ${themeMeta.sw[1]}88;display:flex;align-items:center;justify-content:space-between">
+                      <span style="display:flex;align-items:center;gap:8px;color:#fff;font-size:12px;font-weight:700">
+                        <span style="width:12px;height:12px;border-radius:999px;background:${themeMeta.sw[1]}"></span>
+                        Exclusive Theme · ${esc(m.rewardTheme)}
+                      </span>
+                      <span style="font-size:11px;font-weight:800;color:${themeMeta.sw[1]}">${iconUnlocked ? 'Unlocked' : 'Locked'}</span>
+                    </div>
+                  ` : ''}
                   <div style="margin-top:12px">
                     ${iconUnlocked ? `
                       <div style="display:flex;gap:8px;flex-wrap:wrap">
-                        <button data-action="set-app-icon" data-icon="${usingSky ? 'oled' : 'sky'}" class="${usingSky ? 'btn-ghost' : 'btn-pri'}" style="flex:1">
-                          ${usingSky ? 'Using Living Sky · Switch back to Obsidian OLED' : 'Use Living Sky Horizon Logo Everywhere'}
+                        <button data-action="set-app-icon" data-icon="${usingThis ? 'oled' : m.rewardIconId}" class="${usingThis ? 'btn-ghost' : 'btn-pri'}" style="flex:1">
+                          ${usingThis ? 'Active · Switch back to Obsidian OLED' : `Use ${esc(m.rewardTitle)} Everywhere`}
                         </button>
                       </div>
                     ` : `
@@ -2416,7 +2448,7 @@
                     ${medallionHtml(x, 56, !ok)}
                     <div style="font-size:12.5px;font-weight:800;margin-top:8px">${esc(x.short)}</div>
                     <div style="font-size:11px;color:${ok ? 'var(--acc)' : 'var(--mute)'};font-weight:600">${esc(x.badge)}</div>
-                    ${x.rewardIcon ? `<div style="margin-top:4px;font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:var(--accSoft);color:var(--acc)">★ Logo Reward</div>` : ''}
+                    ${x.rewardIcon ? `<div style="margin-top:4px;font-size:9px;font-weight:800;padding:2px 7px;border-radius:999px;background:var(--accSoft);color:var(--acc)">${x.rewardTheme ? '★ Icon+Theme' : '★ Logo'}</div>` : ''}
                   </button>
                 `;
               }).join('')}
@@ -2445,34 +2477,39 @@
       <!-- Get Android App Banner -->
       <div class="arc-card" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;background:var(--accSoft);border-color:var(--acc)">
         <div>
-          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.5</div>
+          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.6</div>
           <div style="font-size:17px;font-weight:800;margin-top:2px">Want physical hardware face-down sensors &amp; home-screen widgets?</div>
           <div style="font-size:13px;color:var(--mute);margin-top:2px">Download the latest signed Android APK published on GitHub Releases.</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <a href="${APK_DIRECT_URL}" class="btn-pri">${IC.dl}<span>Download APK (v2.5)</span></a>
+          <a href="${APK_DIRECT_URL}" class="btn-pri">${IC.dl}<span>Download APK (v2.6)</span></a>
           <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer" class="btn-ghost">View GitHub Repo ↗</a>
         </div>
       </div>
 
       <div class="grid-2" style="align-items:start">
         <div style="display:flex;flex-direction:column;gap:14px">
-          <!-- 11 Live Themes -->
+          <!-- 15 Live Themes (11 core + 4 streak-unlock exclusive themes) -->
           <div class="arc-card">
-            <div class="section-label" style="margin-top:0">Look · 11 Live Themes</div>
+            <div class="section-label" style="margin-top:0">Look · 15 Live Themes</div>
             <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
-              ${Object.entries(THEMES).map(([name, meta]) => {
-                const on = s.theme === name;
-                return `
-                  <button data-action="set-theme" data-theme="${esc(name)}" style="text-align:left;padding:10px;border-radius:13px;background:var(--bg);border:${on ? '2px solid var(--acc)' : '1px solid var(--line)'};display:flex;align-items:center;gap:9px">
-                    <span style="width:28px;height:28px;border-radius:999px;flex-shrink:0;border:1px solid var(--line);background:linear-gradient(135deg,${meta.sw[0]} 50%,${meta.sw[1]} 50%)"></span>
-                    <span style="min-width:0">
-                      <span style="display:block;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(name)}</span>
-                      <span style="display:block;font-size:11px;color:${on ? 'var(--acc)' : 'var(--mute)'}">${esc(meta.kind)}</span>
-                    </span>
-                  </button>
-                `;
-              }).join('')}
+              ${(() => {
+                const best = Math.max(computeBestStreak(), computeCurrentStreak());
+                return Object.entries(THEMES).map(([name, meta]) => {
+                  const req = meta.reqDays || 0;
+                  const unlocked = best >= req;
+                  const on = s.theme === name && unlocked;
+                  return `
+                    <button data-action="set-theme" data-theme="${esc(name)}" style="text-align:left;padding:10px;border-radius:13px;background:var(--bg);border:${on ? '2px solid var(--acc)' : '1px solid var(--line)'};display:flex;align-items:center;gap:9px;opacity:${unlocked ? 1 : 0.62}">
+                      <span style="width:28px;height:28px;border-radius:999px;flex-shrink:0;border:1px solid var(--line);background:linear-gradient(135deg,${meta.sw[0]} 50%,${meta.sw[1]} 50%);display:flex;align-items:center;justify-content:center;font-size:11px">${unlocked ? '' : '🔒'}</span>
+                      <span style="min-width:0">
+                        <span style="display:block;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(name)}</span>
+                        <span style="display:block;font-size:11px;color:${on ? 'var(--acc)' : 'var(--mute)'}">${unlocked ? esc(meta.kind) : `${Math.min(best, req)}/${req}d streak`}</span>
+                      </span>
+                    </button>
+                  `;
+                }).join('');
+              })()}
             </div>
 
             ${s.theme === 'Living Sky' ? `
@@ -2486,26 +2523,24 @@
             ` : ''}
           </div>
 
-          <!-- App Icon (Default OLED + 3-Month / 90-Day Streak Unlockable Living Sky) -->
+          <!-- App Icons (Default OLED + 5 Streak-Unlockable Icons & Paired Themes) -->
           ${(() => {
             const best = Math.max(computeBestStreak(), computeCurrentStreak());
-            const skyUnlocked = best >= 90;
-            const curIcon = (s.appIcon === 'sky' && skyUnlocked) ? 'sky' : 'oled';
-            const opts = [
-              { id: 'oled', title: 'Obsidian OLED', img: './assets/icon-oled-192.png', unlocked: true, status: curIcon === 'oled' ? 'Active' : 'Tap to use' },
-              { id: 'sky', title: 'Living Sky Horizon', img: './assets/icon-sky-192.png', unlocked: skyUnlocked, status: curIcon === 'sky' ? 'Active' : (skyUnlocked ? 'Tap to use' : `${Math.min(best, 90)} / 90d streak`) }
-            ];
+            const chosen = APP_ICONS.find(x => x.id === s.appIcon) || APP_ICONS[0];
+            const curIcon = best >= chosen.reqDays ? chosen.id : 'oled';
             return `
               <div class="arc-card">
-                <div class="section-label" style="margin-top:0">App Icon · 3-Month Streak Unlock</div>
+                <div class="section-label" style="margin-top:0">App Icons · Streak Unlocks</div>
                 <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-                  ${opts.map(o => {
+                  ${APP_ICONS.map(o => {
+                    const unlocked = best >= o.reqDays;
                     const sel = curIcon === o.id;
+                    const status = sel ? 'Active' : (unlocked ? 'Tap to apply' : `${Math.min(best, o.reqDays)} / ${o.reqDays}d`);
                     return `
                       <button data-action="set-app-icon" data-icon="${o.id}" style="padding:12px;border-radius:14px;background:var(--bg);border:${sel ? '2px solid var(--acc)' : '1px solid var(--line)'};display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center">
-                        <img src="${o.img}" alt="${esc(o.title)}" style="width:52px;height:52px;border-radius:13px;object-fit:cover;opacity:${o.unlocked ? 1 : 0.5}" />
+                        <img src="${o.img}" alt="${esc(o.title)}" style="width:52px;height:52px;border-radius:13px;object-fit:cover;opacity:${unlocked ? 1 : 0.5}" />
                         <span style="font-size:13px;font-weight:700">${esc(o.title)}</span>
-                        <span style="font-size:11px;font-weight:${sel ? 700 : 500};color:${sel ? 'var(--acc)' : (o.unlocked ? 'var(--ok)' : 'var(--mute)')}">${esc(o.status)}</span>
+                        <span style="font-size:11px;font-weight:${sel ? 700 : 500};color:${sel ? 'var(--acc)' : (unlocked ? 'var(--ok)' : 'var(--mute)')}">${esc(status)}</span>
                       </button>
                     `;
                   }).join('')}
@@ -3336,23 +3371,35 @@
         break;
       }
 
-      case 'set-theme':
-        DB.settings.theme = el.dataset.theme;
+      case 'set-theme': {
+        const themeName = el.dataset.theme;
+        const meta = THEMES[themeName];
+        const req = (meta && meta.reqDays) || 0;
+        const best = Math.max(computeBestStreak(), computeCurrentStreak());
+        if (best < req) {
+          toast(`Complete a ${req}-day streak to unlock ${themeName} theme`);
+          break;
+        }
+        DB.settings.theme = themeName;
         saveState();
         render();
         break;
+      }
 
       case 'set-app-icon': {
-        const iconId = el.dataset.icon === 'sky' ? 'sky' : 'oled';
+        const opt = APP_ICONS.find(x => x.id === el.dataset.icon) || APP_ICONS[0];
         const best = Math.max(computeBestStreak(), computeCurrentStreak());
-        if (iconId === 'sky' && best < 90) {
-          toast('Complete a 90-day (3-month) streak to unlock Living Sky Horizon');
+        if (best < opt.reqDays) {
+          toast(`Complete a ${opt.reqDays}-day streak to unlock ${opt.title}`);
           break;
         }
-        DB.settings.appIcon = iconId;
+        DB.settings.appIcon = opt.id;
+        if (opt.pairedTheme && THEMES[opt.pairedTheme]) {
+          DB.settings.theme = opt.pairedTheme;
+        }
         saveState();
         render();
-        toast(`App icon set to ${iconId === 'sky' ? 'Living Sky Horizon' : 'Obsidian OLED'}`);
+        toast(`Applied ${opt.title} logo${opt.pairedTheme ? ` + ${opt.pairedTheme} theme` : ''}`);
         break;
       }
 

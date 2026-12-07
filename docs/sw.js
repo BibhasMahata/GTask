@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gtask-pwa-v2.6';
+const CACHE_NAME = 'gtask-pwa-v2.7';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,14 @@ const CORE_ASSETS = [
   './assets/icon-oled-512.png',
   './assets/icon-sky-192.png',
   './assets/icon-sky-512.png',
+  './assets/icon-crimson-192.png',
+  './assets/icon-crimson-512.png',
+  './assets/icon-solstice-192.png',
+  './assets/icon-solstice-512.png',
+  './assets/icon-aurora-192.png',
+  './assets/icon-aurora-512.png',
+  './assets/icon-eternal-192.png',
+  './assets/icon-eternal-512.png',
   './assets/badge_14.png',
   './assets/badge_28.png',
   './assets/badge_60.png',

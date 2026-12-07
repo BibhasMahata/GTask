@@ -28,7 +28,13 @@ enum class RecurrenceRule(val label: String) {
     WEEKDAYS("Weekdays")
 }
 
-enum class ThemePreference(val title: String, val kind: String, val swBg: Long, val swAcc: Long) {
+enum class ThemePreference(
+    val title: String,
+    val kind: String,
+    val swBg: Long,
+    val swAcc: Long,
+    val requiredStreakDays: Int = 0
+) {
     LIVING_SKY("Living Sky", "Sun & moon", 0xFFFFD27D, 0xFF1E253D),
     LIGHT("Warm Paper", "Light", 0xFFFBF7F0, 0xFFC2562F),
     SYSTEM("Warm Paper Auto", "Follows system", 0xFFFBF7F0, 0xFF2A2420),
@@ -39,12 +45,26 @@ enum class ThemePreference(val title: String, val kind: String, val swBg: Long, 
     MIDNIGHT_INDIGO("Midnight Indigo", "Dark", 0xFF1C2033, 0xFF8E9BFF),
     AMOLED_OBSIDIAN("Obsidian Gold", "AMOLED", 0xFF000000, 0xFFD9B66B),
     CYBER_NEON("Cyber Neon", "Neon", 0xFF05070C, 0xFF18E6F2),
-    SYNTHWAVE_NEON("Synthwave Pulse", "Neon", 0xFF170B26, 0xFFFF3DBB)
+    SYNTHWAVE_NEON("Synthwave Pulse", "Neon", 0xFF170B26, 0xFFFF3DBB),
+    CRIMSON_EMBER("Crimson Ember", "5m Streak", 0xFF16090D, 0xFFF43F5E, 150),
+    SOLSTICE_GOLD("Solstice Gold", "6m Streak", 0xFF12100B, 0xFFEAB308, 180),
+    AURORA_PRISM("Aurora Prism", "9m Streak", 0xFF0B0F1A, 0xFF2DD4BF, 270),
+    ETERNAL_DIAMOND("Eternal Diamond", "1y Streak", 0xFF080E1E, 0xFF38BDF8, 365)
 }
 
-enum class AppIconOption(val title: String, val subtitle: String, val requiredStreakDays: Int) {
-    OLED_DEFAULT("Obsidian OLED", "Default icon", 0),
-    LIVING_SKY("Living Sky Horizon", "Unlocks at 90-day streak", 90)
+enum class AppIconOption(
+    val title: String,
+    val subtitle: String,
+    val requiredStreakDays: Int,
+    val aliasClassName: String,
+    val pairedTheme: ThemePreference? = null
+) {
+    OLED_DEFAULT("Obsidian OLED", "Default icon", 0, "MainActivityDefault", null),
+    LIVING_SKY("Living Sky", "90d streak", 90, "MainActivitySky", ThemePreference.LIVING_SKY),
+    CRIMSON_EMBER("Crimson Ember", "150d · +Theme", 150, "MainActivityCrimson", ThemePreference.CRIMSON_EMBER),
+    SOLSTICE_GOLD("Solstice Gold", "180d · +Theme", 180, "MainActivitySolstice", ThemePreference.SOLSTICE_GOLD),
+    AURORA_PRISM("Aurora Prism", "270d · +Theme", 270, "MainActivityAurora", ThemePreference.AURORA_PRISM),
+    ETERNAL_DIAMOND("Eternal Diamond", "365d · +Theme", 365, "MainActivityEternal", ThemePreference.ETERNAL_DIAMOND)
 }
 
 data class UserSettings(

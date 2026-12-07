@@ -64,6 +64,66 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- 5-Month (150-Day) Streak Unlockable App Icon (Crimson Ember) -->
+        <activity-alias
+            android:name=".MainActivityCrimson"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_crimson"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_crimson"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 6-Month (180-Day) Streak Unlockable App Icon (Solstice Gold) -->
+        <activity-alias
+            android:name=".MainActivitySolstice"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_solstice"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_solstice"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 9-Month (270-Day) Streak Unlockable App Icon (Aurora Prism) -->
+        <activity-alias
+            android:name=".MainActivityAurora"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_aurora"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_aurora"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 1-Year (365-Day) Streak Unlockable App Icon (Eternal Diamond) -->
+        <activity-alias
+            android:name=".MainActivityEternal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_eternal"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_eternal"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name=".service.TaskRingActivity"
             android:excludeFromRecents="true"

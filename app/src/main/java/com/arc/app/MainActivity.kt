@@ -513,11 +513,17 @@ private fun GTaskRootApp(
                             onSelectAppIcon = { option ->
                                 val unlocked = maxOf(bestStreak, streakDays) >= option.requiredStreakDays
                                 if (!unlocked) {
-                                    toast("Complete a 90-day (3-month) streak to unlock ${option.title}")
+                                    toast("Complete a ${option.requiredStreakDays}-day streak to unlock ${option.title}")
                                 } else {
-                                    app.preferences.update { it.copy(appIcon = option) }
+                                    app.preferences.update { cur ->
+                                        cur.copy(
+                                            appIcon = option,
+                                            theme = option.pairedTheme ?: cur.theme
+                                        )
+                                    }
                                     applyLauncherIcon(app, option)
-                                    toast("App icon set to ${option.title} (launcher refreshes shortly)")
+                                    val themeNote = option.pairedTheme?.let { " + ${it.title} theme" } ?: ""
+                                    toast("Applied ${option.title} icon$themeNote")
                                 }
                             },
                             onBack = { route = AppRoute.Tab(currentTab) },
@@ -535,11 +541,17 @@ private fun GTaskRootApp(
                             onSelectAppIcon = { option ->
                                 val unlocked = maxOf(bestStreak, streakDays) >= option.requiredStreakDays
                                 if (!unlocked) {
-                                    toast("Complete a 90-day (3-month) streak to unlock ${option.title}")
+                                    toast("Complete a ${option.requiredStreakDays}-day streak to unlock ${option.title}")
                                 } else {
-                                    app.preferences.update { it.copy(appIcon = option) }
+                                    app.preferences.update { cur ->
+                                        cur.copy(
+                                            appIcon = option,
+                                            theme = option.pairedTheme ?: cur.theme
+                                        )
+                                    }
                                     applyLauncherIcon(app, option)
-                                    toast("App icon set to ${option.title} (launcher refreshes shortly)")
+                                    val themeNote = option.pairedTheme?.let { " + ${it.title} theme" } ?: ""
+                                    toast("Applied ${option.title} icon$themeNote")
                                 }
                             },
                             onApplyRingtoneToAll = { uri, title ->
@@ -579,22 +591,23 @@ private fun applyLauncherIcon(context: Context, option: AppIconOption) {
     runCatching {
         val pm = context.packageManager
         val pkg = context.packageName
-        val defaultAlias = ComponentName(pkg, "$pkg.MainActivityDefault")
-        val skyAlias = ComponentName(pkg, "$pkg.MainActivitySky")
-        val targetEnable = if (option == AppIconOption.LIVING_SKY) skyAlias else defaultAlias
-        val targetDisable = if (option == AppIconOption.LIVING_SKY) defaultAlias else skyAlias
+        val targetEnable = ComponentName(pkg, "$pkg.${option.aliasClassName}")
 
-        // Enable new launcher alias before disabling old one so launcher never loses the app
+        // Enable target launcher alias first so Android always has an active launcher entry
         pm.setComponentEnabledSetting(
             targetEnable,
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
             PackageManager.DONT_KILL_APP
         )
-        pm.setComponentEnabledSetting(
-            targetDisable,
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            PackageManager.DONT_KILL_APP
-        )
+        AppIconOption.entries.forEach { other ->
+            if (other != option) {
+                pm.setComponentEnabledSetting(
+                    ComponentName(pkg, "$pkg.${other.aliasClassName}"),
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+        }
     }
 }
 

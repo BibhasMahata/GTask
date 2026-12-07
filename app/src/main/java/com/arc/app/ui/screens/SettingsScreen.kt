@@ -147,24 +147,31 @@ fun SettingsScreen(
                 .padding(horizontal = 18.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // LOOK — all 11 live themes
-            SectionLabel("Look · 11 live themes")
+            // LOOK — all 15 live themes (11 core + 4 exclusive streak-unlock themes)
+            SectionLabel("Look · 15 live themes")
             val themes = ThemePreference.entries
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 themes.chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         pair.forEach { t ->
-                            val selected = settings.theme == t
+                            val unlocked = bestStreak >= t.requiredStreakDays
+                            val selected = settings.theme == t && unlocked
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .clickable { onUpdateSettings { it.copy(theme = t) } },
+                                    .clickable {
+                                        if (unlocked) {
+                                            onUpdateSettings { it.copy(theme = t) }
+                                        } else {
+                                            onToast("Complete a ${t.requiredStreakDays}-day streak to unlock ${t.title} theme")
+                                        }
+                                    },
                                 shape = RoundedCornerShape(14.dp),
                                 color = p.card,
                                 border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) p.acc else p.line)
                             ) {
-                                Row(Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.padding(11.dp).alpha(if (unlocked) 1f else 0.62f), verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         Modifier
                                             .size(30.dp)
@@ -173,12 +180,21 @@ fun SettingsScreen(
                                             .border(1.dp, p.line, CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Box(Modifier.size(13.dp).clip(CircleShape).background(Color(t.swAcc)))
+                                        if (unlocked) {
+                                            Box(Modifier.size(13.dp).clip(CircleShape).background(Color(t.swAcc)))
+                                        } else {
+                                            Icon(Icons.Outlined.Lock, null, tint = Color(t.swAcc), modifier = Modifier.size(14.dp))
+                                        }
                                     }
                                     Spacer(Modifier.width(9.dp))
                                     Column {
                                         Text(t.title, color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                        Text(t.kind, color = if (selected) p.acc else p.mute, fontSize = 11.sp, maxLines = 1)
+                                        Text(
+                                            if (unlocked) t.kind else "${bestStreak.coerceAtMost(t.requiredStreakDays)}/${t.requiredStreakDays}d",
+                                            color = if (selected) p.acc else p.mute,
+                                            fontSize = 11.sp,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                             }
@@ -188,87 +204,95 @@ fun SettingsScreen(
                 }
             }
 
-            // APP ICON (Default OLED + 3-Month / 90-Day Streak Unlockable Living Sky)
-            SectionLabel("App Icon · 3-Month Streak Unlock")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AppIconOption.entries.forEach { option ->
-                    val unlocked = bestStreak >= option.requiredStreakDays
-                    val selected = settings.appIcon == option && unlocked
-                    val previewRes = if (option == AppIconOption.LIVING_SKY) {
-                        R.drawable.ic_logo_sky_preview
-                    } else {
-                        R.drawable.ic_logo_oled_preview
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onSelectAppIcon(option) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = p.card,
-                        border = BorderStroke(
-                            if (selected) 2.dp else 1.dp,
-                            if (selected) p.acc else p.line
-                        )
-                    ) {
-                        Column(
-                            Modifier.padding(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(contentAlignment = Alignment.BottomEnd) {
-                                Image(
-                                    painter = painterResource(previewRes),
-                                    contentDescription = option.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .alpha(if (unlocked) 1f else 0.55f)
+            // APP ICON (Default OLED + 5 Streak-Unlockable Icons & Paired Themes)
+            SectionLabel("App Icons · Streak Unlocks")
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppIconOption.entries.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { option ->
+                            val unlocked = bestStreak >= option.requiredStreakDays
+                            val selected = settings.appIcon == option && unlocked
+                            val previewRes = when (option) {
+                                AppIconOption.OLED_DEFAULT -> R.drawable.ic_logo_oled_preview
+                                AppIconOption.LIVING_SKY -> R.drawable.ic_logo_sky_preview
+                                AppIconOption.CRIMSON_EMBER -> R.drawable.ic_logo_crimson_preview
+                                AppIconOption.SOLSTICE_GOLD -> R.drawable.ic_logo_solstice_preview
+                                AppIconOption.AURORA_PRISM -> R.drawable.ic_logo_aurora_preview
+                                AppIconOption.ETERNAL_DIAMOND -> R.drawable.ic_logo_eternal_preview
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { onSelectAppIcon(option) },
+                                shape = RoundedCornerShape(16.dp),
+                                color = p.card,
+                                border = BorderStroke(
+                                    if (selected) 2.dp else 1.dp,
+                                    if (selected) p.acc else p.line
                                 )
-                                if (!unlocked) {
-                                    Surface(
-                                        color = p.card,
-                                        shape = CircleShape,
-                                        border = BorderStroke(1.dp, p.line),
-                                        modifier = Modifier.size(22.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                Icons.Outlined.Lock,
-                                                contentDescription = "Locked",
-                                                tint = p.acc,
-                                                modifier = Modifier.size(13.dp)
-                                            )
+                            ) {
+                                Column(
+                                    Modifier.padding(12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(contentAlignment = Alignment.BottomEnd) {
+                                        Image(
+                                            painter = painterResource(previewRes),
+                                            contentDescription = option.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .alpha(if (unlocked) 1f else 0.55f)
+                                        )
+                                        if (!unlocked) {
+                                            Surface(
+                                                color = p.card,
+                                                shape = CircleShape,
+                                                border = BorderStroke(1.dp, p.line),
+                                                modifier = Modifier.size(22.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        Icons.Outlined.Lock,
+                                                        contentDescription = "Locked",
+                                                        tint = p.acc,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        option.title,
+                                        color = p.ink,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    val statusText = when {
+                                        selected -> "Active"
+                                        unlocked -> "Tap to apply"
+                                        else -> "${bestStreak.coerceAtMost(option.requiredStreakDays)} / ${option.requiredStreakDays}d"
+                                    }
+                                    Text(
+                                        statusText,
+                                        color = when {
+                                            selected -> p.acc
+                                            unlocked -> p.ok
+                                            else -> p.mute
+                                        },
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                option.title,
-                                color = p.ink,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            val statusText = when {
-                                selected -> "Active"
-                                unlocked -> "Tap to use"
-                                else -> "${bestStreak.coerceAtMost(90)} / 90d streak"
-                            }
-                            Text(
-                                statusText,
-                                color = when {
-                                    selected -> p.acc
-                                    unlocked -> p.ok
-                                    else -> p.mute
-                                },
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
                         }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }

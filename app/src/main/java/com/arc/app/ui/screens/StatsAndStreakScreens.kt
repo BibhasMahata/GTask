@@ -1125,66 +1125,105 @@ fun StreakAndBadgesScreen(
                 }
             }
 
-            // 3-Month (90-Day) Logo Reward Preview Card (visible whenever 90-day badge is tapped, even before unlocking!)
-            if (selectedMilestone.days == 90) {
+            // Milestone Icon & Exclusive Theme Reward Preview Card (visible for 90d, 150d, 180d, 270d, 365d even while locked!)
+            val milestoneRewardOption = remember(selectedMilestone.days) {
+                AppIconOption.entries.firstOrNull { it.requiredStreakDays == selectedMilestone.days && it.requiredStreakDays > 0 }
+            }
+            if (milestoneRewardOption != null) {
+                val reqDays = milestoneRewardOption.requiredStreakDays
                 val effectiveBest = maxOf(bestStreak, streakDays)
-                val iconUnlocked = effectiveBest >= 90
-                val usingSky = currentAppIcon == AppIconOption.LIVING_SKY && iconUnlocked
+                val rewardUnlocked = effectiveBest >= reqDays
+                val usingThis = currentAppIcon == milestoneRewardOption && rewardUnlocked
+                val previewRes = when (milestoneRewardOption) {
+                    AppIconOption.LIVING_SKY -> R.drawable.ic_logo_sky_preview
+                    AppIconOption.CRIMSON_EMBER -> R.drawable.ic_logo_crimson_preview
+                    AppIconOption.SOLSTICE_GOLD -> R.drawable.ic_logo_solstice_preview
+                    AppIconOption.AURORA_PRISM -> R.drawable.ic_logo_aurora_preview
+                    AppIconOption.ETERNAL_DIAMOND -> R.drawable.ic_logo_eternal_preview
+                    AppIconOption.OLED_DEFAULT -> R.drawable.ic_logo_oled_preview
+                }
+                val hasExclusiveTheme = milestoneRewardOption.pairedTheme != null && milestoneRewardOption.pairedTheme.requiredStreakDays > 0
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
                     color = p.accSoft,
-                    border = BorderStroke(1.5.dp, if (iconUnlocked) p.ok else p.acc)
+                    border = BorderStroke(1.5.dp, if (rewardUnlocked) p.ok else p.acc)
                 ) {
                     Column(Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Image(
-                                painter = painterResource(R.drawable.ic_logo_sky_preview),
-                                contentDescription = "Living Sky Horizon Logo",
+                                painter = painterResource(previewRes),
+                                contentDescription = milestoneRewardOption.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(60.dp)
+                                    .size(62.dp)
                                     .clip(RoundedCornerShape(15.dp))
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    if (iconUnlocked) "UNLOCKED REWARD" else "3-MONTH CHALLENGE REWARD PREVIEW",
-                                    color = if (iconUnlocked) p.ok else p.acc,
+                                    if (rewardUnlocked) "UNLOCKED REWARD" else "${selectedMilestone.shortLabel.uppercase()} REWARD PREVIEW",
+                                    color = if (rewardUnlocked) p.ok else p.acc,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 0.7.sp
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    "Living Sky Horizon Logo",
+                                    if (hasExclusiveTheme) "${milestoneRewardOption.title} Logo + Theme" else "${milestoneRewardOption.title} Logo",
                                     color = p.ink,
                                     fontSize = 15.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    "Complete a 90-day streak to unlock this alternate GTask app logo across your phone.",
+                                    if (hasExclusiveTheme)
+                                        "Complete a $reqDays-day streak to unlock the ${milestoneRewardOption.title} app logo and its exclusive matching theme."
+                                    else
+                                        "Complete a $reqDays-day streak to unlock this alternate GTask app logo across your phone.",
                                     color = p.mute,
                                     fontSize = 12.sp,
                                     lineHeight = 16.sp
                                 )
                             }
                         }
+                        if (hasExclusiveTheme && milestoneRewardOption.pairedTheme != null) {
+                            val pt = milestoneRewardOption.pairedTheme
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(pt.swBg))
+                                    .border(1.dp, Color(pt.swAcc).copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(14.dp).clip(CircleShape).background(Color(pt.swAcc)))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Exclusive Theme · ${pt.title}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Text(if (rewardUnlocked) "Unlocked" else "Locked", color = Color(pt.swAcc), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                         Spacer(Modifier.height(12.dp))
-                        if (iconUnlocked) {
+                        if (rewardUnlocked) {
                             Button(
                                 onClick = {
-                                    onSelectAppIcon(if (usingSky) AppIconOption.OLED_DEFAULT else AppIconOption.LIVING_SKY)
+                                    onSelectAppIcon(if (usingThis) AppIconOption.OLED_DEFAULT else milestoneRewardOption)
                                 },
                                 modifier = Modifier.fillMaxWidth().height(44.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (usingSky) p.card else p.acc,
-                                    contentColor = if (usingSky) p.ink else Color.White
+                                    containerColor = if (usingThis) p.card else p.acc,
+                                    contentColor = if (usingThis) p.ink else Color.White
                                 )
                             ) {
                                 Text(
-                                    if (usingSky) "Using Living Sky · Switch to Obsidian OLED" else "Use Living Sky Horizon Logo",
+                                    if (usingThis) "Active · Switch back to Obsidian OLED"
+                                    else if (hasExclusiveTheme) "Use ${milestoneRewardOption.title} Logo & Theme"
+                                    else "Use ${milestoneRewardOption.title} Logo",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -1192,10 +1231,10 @@ fun StreakAndBadgesScreen(
                         } else {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Progress to unlock", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text("${effectiveBest.coerceAtMost(90)} / 90 days", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("${effectiveBest.coerceAtMost(reqDays)} / $reqDays days", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.height(6.dp))
-                            WavyProgressBar(progress = (effectiveBest.toFloat() / 90f).coerceIn(0f, 1f), color = p.acc)
+                            WavyProgressBar(progress = (effectiveBest.toFloat() / reqDays.toFloat()).coerceIn(0f, 1f), color = p.acc)
                         }
                     }
                 }
@@ -1210,6 +1249,7 @@ fun StreakAndBadgesScreen(
                         rowItems.forEach { m ->
                             val isUnlocked = streakDays >= m.days
                             val isSelected = selectedMilestone.days == m.days
+                            val rewardBadge = AppIconOption.entries.firstOrNull { it.requiredStreakDays == m.days && it.requiredStreakDays > 0 }
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
@@ -1233,16 +1273,16 @@ fun StreakAndBadgesScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (m.days == 90) {
+                                    if (rewardBadge != null) {
                                         Spacer(Modifier.height(4.dp))
                                         Surface(color = p.accSoft, shape = RoundedCornerShape(999.dp)) {
                                             Text(
-                                                "★ Logo",
+                                                if (rewardBadge.requiredStreakDays >= 150) "★ Icon+Theme" else "★ Logo",
                                                 color = p.acc,
-                                                fontSize = 9.5.sp,
+                                                fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
