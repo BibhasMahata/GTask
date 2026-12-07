@@ -875,6 +875,16 @@
     if (mountedBefore && layer.dataset.sig === sig) return;
     layer.dataset.sig = sig;
     layer.innerHTML = html;
+    // CSP blocks inline onerror, so attach a listener: broken thumbnail -> fall back to the music-note art
+    const artImg = layer.querySelector('.island-art img');
+    if (artImg) {
+      artImg.addEventListener('error', () => {
+        const holder = artImg.parentElement;
+        artImg.remove();
+        if (holder) holder.innerHTML = '<svg width="18" height="18" fill="none" stroke="#fff" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+        UI.music.artUrl = '';
+      }, { once: true });
+    }
   }
 
   /* ==================== ANALYTICS & STREAK COMPUTATIONS ==================== */
