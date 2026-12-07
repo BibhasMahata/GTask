@@ -332,7 +332,7 @@ fun SettingsScreen(
             SectionLabel("Privacy & Security")
             ArcCard(padding = 14.dp) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.VerifiedUser, null, tint = p.ok, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Column {
@@ -341,7 +341,15 @@ fun SettingsScreen(
                         }
                     }
                     Surface(color = p.okSoft, shape = RoundedCornerShape(999.dp)) {
-                        Text("Active", color = p.ok, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                        Text(
+                            "Active",
+                            color = p.ok,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
                     }
                 }
                 HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))

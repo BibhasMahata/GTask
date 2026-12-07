@@ -2,8 +2,8 @@
 (() => {
   'use strict';
 
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.2';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.2/GTask-v2.2-release.apk';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.3';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.3/GTask-v2.3-release.apk';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const STORAGE_KEY = 'gtask_pwa_state_v3';
   const IDB_NAME = 'gtask_crypto_vault';
@@ -1186,7 +1186,7 @@
         ` : ''}
         <a href="${APK_RELEASE_URL}" target="_blank" rel="noopener noreferrer" class="apk-card">
           <div style="display:flex;align-items:center;justify-content:space-between">
-            <span style="font-size:12.5px;font-weight:800;color:var(--acc)">ANDROID APP · v2.2</span>
+            <span style="font-size:12.5px;font-weight:800;color:var(--acc)">ANDROID APP · v2.3</span>
             ${IC.dl}
           </div>
           <div style="font-size:13px;font-weight:600">Download Hardened APK</div>
@@ -2333,7 +2333,7 @@
       <!-- Get Android App Banner -->
       <div class="arc-card" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;background:var(--accSoft);border-color:var(--acc)">
         <div>
-          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.2</div>
+          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.3</div>
           <div style="font-size:17px;font-weight:800;margin-top:2px">Want physical hardware face-down sensors &amp; home-screen widgets?</div>
           <div style="font-size:13px;color:var(--mute);margin-top:2px">Download the R8-minified 4.29 MB Android APK signed &amp; published on GitHub Releases.</div>
         </div>
