@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,14 +57,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arc.app.ArcApplication
+import com.arc.app.R
+import com.arc.app.domain.AppIconOption
 import com.arc.app.domain.ThemePreference
 import com.arc.app.domain.UserSettings
 import com.arc.app.security.SafeUriLauncher
@@ -80,7 +86,9 @@ import com.arc.app.widget.TaskReminderWidgetProvider
 fun SettingsScreen(
     app: ArcApplication,
     settings: UserSettings,
+    bestStreak: Int,
     onUpdateSettings: ((UserSettings) -> UserSettings) -> Unit,
+    onSelectAppIcon: (AppIconOption) -> Unit,
     onApplyRingtoneToAll: (uri: String, title: String) -> Unit,
     onSaveApiKey: (String) -> Unit,
     onClearApiKey: () -> Unit,
@@ -176,6 +184,91 @@ fun SettingsScreen(
                             }
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // APP ICON (Default OLED + 3-Month / 90-Day Streak Unlockable Living Sky)
+            SectionLabel("App Icon · 3-Month Streak Unlock")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppIconOption.entries.forEach { option ->
+                    val unlocked = bestStreak >= option.requiredStreakDays
+                    val selected = settings.appIcon == option && unlocked
+                    val previewRes = if (option == AppIconOption.LIVING_SKY) {
+                        R.drawable.ic_logo_sky_preview
+                    } else {
+                        R.drawable.ic_logo_oled_preview
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onSelectAppIcon(option) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = p.card,
+                        border = BorderStroke(
+                            if (selected) 2.dp else 1.dp,
+                            if (selected) p.acc else p.line
+                        )
+                    ) {
+                        Column(
+                            Modifier.padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(contentAlignment = Alignment.BottomEnd) {
+                                Image(
+                                    painter = painterResource(previewRes),
+                                    contentDescription = option.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .alpha(if (unlocked) 1f else 0.55f)
+                                )
+                                if (!unlocked) {
+                                    Surface(
+                                        color = p.card,
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.dp, p.line),
+                                        modifier = Modifier.size(22.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                Icons.Outlined.Lock,
+                                                contentDescription = "Locked",
+                                                tint = p.acc,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                option.title,
+                                color = p.ink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            val statusText = when {
+                                selected -> "Active"
+                                unlocked -> "Tap to use"
+                                else -> "${bestStreak.coerceAtMost(90)} / 90d streak"
+                            }
+                            Text(
+                                statusText,
+                                color = when {
+                                    selected -> p.acc
+                                    unlocked -> p.ok
+                                    else -> p.mute
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
