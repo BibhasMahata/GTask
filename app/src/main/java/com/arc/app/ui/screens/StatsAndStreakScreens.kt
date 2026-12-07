@@ -602,9 +602,9 @@ private fun LogStudyTimeSheetContent(
 ) {
     val p = LocalArcPalette.current
     var title by remember { mutableStateOf("") }
-    var subject by remember { mutableStateOf("Algorithms") }
+    var subject by remember { mutableStateOf("Study") }
     var minsText by remember { mutableStateOf("45") }
-    val presets = listOf("Algorithms", "Maths", "Reading", "Focus", "Project")
+    val presets = listOf("Study", "Work", "Reading", "Project", "Personal")
 
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
@@ -884,7 +884,7 @@ fun StreakAndBadgesScreen(
         totalSecs / activeDays
     }
     val doneTaskCount = remember(tasks) { tasks.count { it.isDone } }
-    val subjectCount = remember(sessions) { sessions.map { it.subject }.distinct().size.coerceAtLeast(1) }
+    val subjectCount = remember(sessions) { sessions.map { it.subject }.distinct().size }
 
     data class PassCardData(
         val edition: String,
@@ -898,8 +898,8 @@ fun StreakAndBadgesScreen(
             PassCardData(
                 edition = "FOCUS EDITION",
                 s1Lbl = "LONGEST ACTIVITY",
-                s1Val = topSubjectEntry?.key ?: "Algorithms",
-                s1Sub = formatDuration(topSubjectEntry?.value ?: 3600),
+                s1Val = topSubjectEntry?.key ?: "No sessions yet",
+                s1Sub = formatDuration(topSubjectEntry?.value ?: 0),
                 s2Lbl = "TOTAL FOCUSED",
                 s2Val = "${(totalSecs / 3600f).roundToInt()}h",
                 s2Sub = "${sessions.size} deep blocks",
@@ -908,7 +908,7 @@ fun StreakAndBadgesScreen(
             PassCardData(
                 edition = "RHYTHM EDITION",
                 s1Lbl = "BEST DAY",
-                s1Val = formatDuration(bestDayEntry?.value ?: 5400),
+                s1Val = formatDuration(bestDayEntry?.value ?: 0),
                 s1Sub = "Peak focus block",
                 s2Lbl = "DAILY AVERAGE",
                 s2Val = formatDuration(avgDailySecs),

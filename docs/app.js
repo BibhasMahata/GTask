@@ -2,10 +2,10 @@
 (() => {
   'use strict';
 
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.1';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.1/GTask-v2.1-release.apk';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.2';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.2/GTask-v2.2-release.apk';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
-  const STORAGE_KEY = 'gtask_pwa_state_v2';
+  const STORAGE_KEY = 'gtask_pwa_state_v3';
   const IDB_NAME = 'gtask_crypto_vault';
 
   /* ==================== SAFE HELPERS & DATES ==================== */
@@ -248,20 +248,8 @@
     </div>`;
   }
 
-  /* ==================== STARTER SEED & PERSISTENT STATE ==================== */
+  /* ==================== CLEAN EMPTY STATE & PERSISTENT STORAGE ==================== */
   function createSeedState() {
-    const today = toDayKey();
-    const mkMillis = (dKey, h, m) => {
-      const dt = parseDayKey(dKey);
-      dt.setHours(h, m, 0, 0);
-      return dt.getTime();
-    };
-    const now = new Date();
-    const prevMonth = offset => {
-      const d = new Date(now.getFullYear(), now.getMonth() - offset, 15, 10, 0, 0);
-      return { key: toDayKey(d), ms: d.getTime() };
-    };
-
     return {
       settings: {
         theme: 'Living Sky',
@@ -277,104 +265,16 @@
         aiModel: 'gpt-4o-mini',
         hasEncryptedKey: false
       },
-      plans: [
-        {
-          id: 101,
-          title: 'AI Roadmap',
-          sourceLabel: 'Starter plan',
-          startDay: addDays(today, -6),
-          active: true,
-          keepSundaysFree: true,
-          months: [
-            {
-              id: 201,
-              title: 'Month 1 · Foundations',
-              objective: 'Master core data structures and linear algebra',
-              goals: [
-                { id: 301, title: 'Solve 30 array & two-pointer problems', done: true },
-                { id: 302, title: 'Finish linear algebra refresher notes', done: false },
-                { id: 303, title: 'Implement hash map from scratch', done: false }
-              ],
-              checks: [
-                { id: 401, question: 'Can I explain how hash map collision resolution works?', done: true },
-                { id: 402, question: 'Can I multiply two matrices and interpret eigenvalues?', done: false }
-              ],
-              resources: [
-                { title: 'NeetCode Roadmap', url: 'https://neetcode.io/roadmap' },
-                { title: '3Blue1Brown · Linear Algebra', url: 'https://www.3blue1brown.com/topics/linear-algebra' }
-              ],
-              weeks: [
-                {
-                  id: 501,
-                  title: 'Week 1 · Data structures',
-                  days: [
-                    { id: 601, dayIndex: 1, topic: 'Arrays & Hashing', practice: '3 easy problems', done: true },
-                    { id: 602, dayIndex: 2, topic: 'Two-pointer practice set', practice: 'Solve 5 pattern problems', done: false },
-                    { id: 603, dayIndex: 3, topic: 'Sliding window', practice: '2 medium problems', done: false },
-                    { id: 604, dayIndex: 4, topic: 'Stacks & Monotonic Queue', practice: 'Valid parentheses + daily temps', done: false }
-                  ]
-                },
-                {
-                  id: 502,
-                  title: 'Week 2 · Linear Algebra & Probability',
-                  days: [
-                    { id: 605, dayIndex: 1, topic: 'Vectors, dot product & projections', practice: 'Exercise set 1–8', done: false },
-                    { id: 606, dayIndex: 2, topic: 'Conditional probability & Bayes', practice: 'Short quiz', done: false }
-                  ]
-                }
-              ]
-            },
-            {
-              id: 202,
-              title: 'Month 2 · Machine Learning Core',
-              objective: 'Train, regularize, and evaluate classical ML models',
-              goals: [{ id: 304, title: 'Build gradient descent notebook from scratch', done: false }],
-              checks: [{ id: 403, question: 'Can I diagnose bias vs variance from learning curves?', done: false }],
-              resources: [{ title: 'CS229 Lecture Notes', url: 'https://cs229.stanford.edu/' }],
-              weeks: [
-                {
-                  id: 503,
-                  title: 'Week 1 · Supervised Learning',
-                  days: [
-                    { id: 607, dayIndex: 1, topic: 'Linear & Logistic Regression', practice: 'NumPy notebook', done: false },
-                    { id: 608, dayIndex: 2, topic: 'Gradient Descent & Regularization', practice: 'L1/L2 experiment', done: false }
-                  ]
-                }
-              ]
-            }
-          ]
-        }
-      ],
-      tasks: [
-        { id: 1, title: 'Arrays & Hashing', subject: 'Algorithms', planId: 101, planName: 'AI Roadmap', kindLabel: 'Topic', dueDay: today, time: '10:00', done: true, plannedMins: 45, focusedMins: 45, repeat: 'None', alarm: false, notes: 'Read chapter 2 and solve 3 easy problems.', origin: 'Month 1 · Week 1 · Day 1' },
-        { id: 2, title: 'Two-pointer practice set', subject: 'Algorithms', planId: 101, planName: 'AI Roadmap', kindLabel: 'Practice', dueDay: today, time: '14:00', done: false, plannedMins: 60, focusedMins: 0, repeat: 'None', alarm: true, notes: 'Solve 5 problems from the practice sheet.', origin: 'Month 1 · Week 1 · Day 2' },
-        { id: 3, title: 'Buy groceries & coffee beans', subject: 'Personal', planId: null, planName: null, kindLabel: null, dueDay: today, time: '18:00', done: false, plannedMins: 0, focusedMins: 0, repeat: 'Weekly', alarm: false, notes: '', origin: '' },
-        { id: 4, title: 'Linear algebra recap', subject: 'Maths', planId: 101, planName: 'AI Roadmap', kindLabel: 'Topic', dueDay: addDays(today, -1), time: '', done: false, plannedMins: 30, focusedMins: 0, repeat: 'None', alarm: false, notes: 'Vectors, dot product, matrix multiply.', origin: 'Month 1 · Week 2 · Day 1' },
-        { id: 5, title: 'Sliding window patterns', subject: 'Algorithms', planId: 101, planName: 'AI Roadmap', kindLabel: 'Topic', dueDay: addDays(today, 1), time: '10:00', done: false, plannedMins: 45, focusedMins: 0, repeat: 'None', alarm: false, notes: 'Fixed and variable window templates.', origin: 'Month 1 · Week 1 · Day 3' }
-      ],
-      sessions: [
-        { id: 901, title: 'Arrays & Hashing', subject: 'Algorithms', dayKey: today, startMs: mkMillis(today, 8, 10), secs: 45 * 60 },
-        { id: 902, title: 'Technical Reading', subject: 'Reading', dayKey: today, startMs: mkMillis(today, 13, 0), secs: 35 * 60 },
-        { id: 903, title: 'Weekly Recap & Quiz', subject: 'Algorithms', dayKey: addDays(today, -1), startMs: mkMillis(addDays(today, -1), 10, 0), secs: 65 * 60 },
-        { id: 904, title: 'Sliding Window Prep', subject: 'Algorithms', dayKey: addDays(today, -2), startMs: mkMillis(addDays(today, -2), 9, 15), secs: 85 * 60 },
-        { id: 905, title: 'Vectors & Matrices', subject: 'Maths', dayKey: addDays(today, -2), startMs: mkMillis(addDays(today, -2), 15, 0), secs: 55 * 60 },
-        { id: 906, title: 'Two-Pointer Patterns', subject: 'Algorithms', dayKey: addDays(today, -3), startMs: mkMillis(addDays(today, -3), 8, 0), secs: 100 * 60 },
-        { id: 907, title: 'Probability Basics', subject: 'Maths', dayKey: addDays(today, -3), startMs: mkMillis(addDays(today, -3), 14, 0), secs: 70 * 60 },
-        { id: 908, title: 'Matrix Review', subject: 'Maths', dayKey: addDays(today, -4), startMs: mkMillis(addDays(today, -4), 20, 0), secs: 35 * 60 },
-        { id: 909, title: 'Hash Maps Deep Dive', subject: 'Algorithms', dayKey: addDays(today, -5), startMs: mkMillis(addDays(today, -5), 8, 30), secs: 115 * 60 },
-        { id: 910, title: 'Core Foundations', subject: 'Algorithms', dayKey: addDays(today, -6), startMs: mkMillis(addDays(today, -6), 9, 0), secs: 90 * 60 },
-        // Historical monthly archive for Monthly Comparison trend graph
-        { id: 911, title: 'Monthly Study Archive', subject: 'Algorithms', dayKey: prevMonth(1).key, startMs: prevMonth(1).ms, secs: 52 * 3600 },
-        { id: 912, title: 'Monthly Study Archive', subject: 'Maths', dayKey: prevMonth(2).key, startMs: prevMonth(2).ms, secs: 44 * 3600 },
-        { id: 913, title: 'Monthly Study Archive', subject: 'Algorithms', dayKey: prevMonth(3).key, startMs: prevMonth(3).ms, secs: 33 * 3600 },
-        { id: 914, title: 'Monthly Study Archive', subject: 'Reading', dayKey: prevMonth(4).key, startMs: prevMonth(4).ms, secs: 38 * 3600 },
-        { id: 915, title: 'Monthly Study Archive', subject: 'Algorithms', dayKey: prevMonth(5).key, startMs: prevMonth(5).ms, secs: 29 * 3600 }
-      ]
+      plans: [],
+      tasks: [],
+      sessions: []
     };
   }
 
   function loadState() {
     try {
+      // Remove legacy pre-seeded v2 cache so users start with a clean slate
+      localStorage.removeItem('gtask_pwa_state_v2');
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return createSeedState();
       const parsed = JSON.parse(raw);
@@ -1043,29 +943,29 @@
       subjMap.set(sb, (subjMap.get(sb) || 0) + (s.secs || 0));
       dayMap.set(s.dayKey, (dayMap.get(s.dayKey) || 0) + (s.secs || 0));
     });
-    let topSubj = 'Algorithms', topSubjSecs = 3600;
-    subjMap.forEach((v, k) => { if (v > topSubjSecs || topSubj === 'Algorithms') { topSubj = k; topSubjSecs = v; } });
+    let topSubj = 'No sessions yet', topSubjSecs = 0;
+    subjMap.forEach((v, k) => { if (v > topSubjSecs) { topSubj = k; topSubjSecs = v; } });
     let bestDaySecs = 0;
     dayMap.forEach(v => { if (v > bestDaySecs) bestDaySecs = v; });
-    const avgSecs = Math.round(totalSecs / Math.max(1, dayMap.size));
+    const avgSecs = dayMap.size ? Math.round(totalSecs / dayMap.size) : 0;
     const doneCount = DB.tasks.filter(t => t.done).length;
 
     if (slot === 0) return {
       tag: 'FOCUS', edition: 'FOCUS EDITION',
       s1L: 'LONGEST ACTIVITY', s1V: topSubj, s1S: fmtDur(topSubjSecs),
-      s2L: 'TOTAL FOCUSED', s2V: `${Math.max(1, Math.round(totalSecs / 3600))}h`, s2S: `${DB.sessions.length} deep blocks`,
+      s2L: 'TOTAL FOCUSED', s2V: `${Math.round(totalSecs / 3600)}h`, s2S: `${DB.sessions.length} deep blocks`,
       quote: m.q1, streakDays
     };
     if (slot === 1) return {
       tag: 'RHYTHM', edition: 'RHYTHM EDITION',
-      s1L: 'BEST DAY', s1V: fmtDur(bestDaySecs || 5400), s1S: 'Peak focus block',
-      s2L: 'DAILY AVERAGE', s2V: fmtDur(avgSecs || 3600), s2S: `Best streak ${bestStreak}d`,
+      s1L: 'BEST DAY', s1V: fmtDur(bestDaySecs), s1S: 'Peak focus block',
+      s2L: 'DAILY AVERAGE', s2V: fmtDur(avgSecs), s2S: `Best streak ${bestStreak}d`,
       quote: m.q2, streakDays
     };
     return {
       tag: 'MASTERY', edition: 'MASTERY EDITION',
       s1L: 'TASKS DONE', s1V: `${doneCount} tasks`, s1S: 'Completed cleanly',
-      s2L: 'SUBJECTS', s2V: `${Math.max(1, subjMap.size)} active`, s2S: `${m.tier} tier`,
+      s2L: 'SUBJECTS', s2V: `${subjMap.size} active`, s2S: `${m.tier} tier`,
       quote: m.q3, streakDays
     };
   }
@@ -1286,7 +1186,7 @@
         ` : ''}
         <a href="${APK_RELEASE_URL}" target="_blank" rel="noopener noreferrer" class="apk-card">
           <div style="display:flex;align-items:center;justify-content:space-between">
-            <span style="font-size:12.5px;font-weight:800;color:var(--acc)">ANDROID APP · v2.1</span>
+            <span style="font-size:12.5px;font-weight:800;color:var(--acc)">ANDROID APP · v2.2</span>
             ${IC.dl}
           </div>
           <div style="font-size:13px;font-weight:600">Download Hardened APK</div>
@@ -2433,7 +2333,7 @@
       <!-- Get Android App Banner -->
       <div class="arc-card" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;background:var(--accSoft);border-color:var(--acc)">
         <div>
-          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.1</div>
+          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.2</div>
           <div style="font-size:17px;font-weight:800;margin-top:2px">Want physical hardware face-down sensors &amp; home-screen widgets?</div>
           <div style="font-size:13px;color:var(--mute);margin-top:2px">Download the R8-minified 4.29 MB Android APK signed &amp; published on GitHub Releases.</div>
         </div>
@@ -2516,7 +2416,6 @@
               <button data-action="import-json" class="btn-ghost" style="flex:1">Import JSON backup</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button data-action="restore-starter" class="btn-ghost" style="flex:1">Restore sample data</button>
               <button data-action="confirm-clear" class="btn-ghost" style="flex:1;color:var(--warn)">Clear all local data</button>
             </div>
           </div>
@@ -2585,7 +2484,7 @@
           <div style="display:flex;flex-direction:column;gap:10px">
             <input id="lt-title" class="inp" placeholder="What did you work on?" />
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-              <input id="lt-subject" class="inp" value="Algorithms" placeholder="Subject" />
+              <input id="lt-subject" class="inp" value="Study" placeholder="Subject" />
               <input type="number" id="lt-mins" class="inp" value="45" min="1" max="720" placeholder="Minutes" />
             </div>
             <div style="display:flex;gap:8px;margin-top:4px">

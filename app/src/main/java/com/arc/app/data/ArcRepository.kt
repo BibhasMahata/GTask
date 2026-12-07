@@ -31,7 +31,7 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 
-private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v2.db", null, 1) {
+private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v3.db", null, 1) {
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.setForeignKeyConstraintsEnabled(true)
@@ -155,7 +155,6 @@ class ArcRepository(context: Context) {
     val sessions: StateFlow<List<StudySession>> = _sessions.asStateFlow()
 
     init {
-        runCatching { seedStarterIfEmpty() }
         runCatching { reloadAll() }
     }
 
@@ -610,80 +609,6 @@ class ArcRepository(context: Context) {
             }
         }
         return plans
-    }
-
-    private fun seedStarterIfEmpty() {
-        val db = helper.writableDatabase
-        val count = db.rawQuery("SELECT COUNT(*) FROM tasks", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
-        if (count > 0) return
-
-        val today = LocalDate.now()
-        val zone = ZoneId.systemDefault()
-        fun millisAt(d: LocalDate, h: Int, m: Int): Long = d.atTime(LocalTime.of(h, m)).atZone(zone).toInstant().toEpochMilli()
-
-        db.beginTransaction()
-        try {
-            val planId = db.insert("roadmap_plans", null, ContentValues().apply {
-                put("title", "AI Roadmap")
-                put("source_label", "Starter plan")
-                put("start_epoch_day", today.minusDays(6).toEpochDay())
-                put("is_active", 1)
-                put("keep_sundays_free", 1)
-            })
-            val m1 = db.insert("plan_months", null, ContentValues().apply {
-                put("plan_id", planId); put("month_number", 1); put("title", "Month 1 · Foundations"); put("objective", "Master core data structures and linear algebra")
-            })
-            val w1 = db.insert("plan_weeks", null, ContentValues().apply { put("month_id", m1); put("week_number", 1); put("title", "Week 1 · Data structures") })
-            db.insert("plan_days", null, ContentValues().apply { put("week_id", w1); put("day_index", 1); put("topic", "Arrays & Hashing"); put("practice", "3 easy problems"); put("done", 1) })
-            db.insert("plan_days", null, ContentValues().apply { put("week_id", w1); put("day_index", 2); put("topic", "Two-pointer practice set"); put("practice", "Solve 5 pattern problems"); put("done", 0) })
-            db.insert("plan_days", null, ContentValues().apply { put("week_id", w1); put("day_index", 3); put("topic", "Sliding window"); put("practice", "2 medium problems"); put("done", 0) })
-            db.insert("plan_goals", null, ContentValues().apply { put("month_id", m1); put("title", "Solve 30 array problems"); put("done", 1) })
-            db.insert("plan_goals", null, ContentValues().apply { put("month_id", m1); put("title", "Finish maths refresher notes"); put("done", 0) })
-            db.insert("plan_checks", null, ContentValues().apply { put("month_id", m1); put("question", "Can I explain how a hash map resolves collisions?"); put("done", 0) })
-            db.insert("plan_resources", null, ContentValues().apply { put("month_id", m1); put("title", "NeetCode Roadmap"); put("url", "https://neetcode.io/roadmap") })
-            db.insert("plan_resources", null, ContentValues().apply { put("month_id", m1); put("title", "3Blue1Brown · Linear Algebra"); put("url", "https://www.3blue1brown.com/topics/linear-algebra") })
-
-            val starterTasks = listOf(
-                ArcTask(title = "Arrays & Hashing", subject = "Algorithms", planId = planId, planName = "AI Roadmap", kindLabel = "Topic", notes = "Read chapter 2 and solve 3 easy problems.", dueEpochDay = today.toEpochDay(), timeLabel = "10:00", status = TaskStatus.DONE, plannedMinutes = 45, focusedMinutes = 45, planOriginText = "Month 1 · Week 1 · Day 1"),
-                ArcTask(title = "Two-pointer practice set", subject = "Algorithms", planId = planId, planName = "AI Roadmap", kindLabel = "Practice", notes = "Solve 5 problems from the practice sheet.", dueEpochDay = today.toEpochDay(), timeLabel = "14:00", plannedMinutes = 60, alarmEnabled = true, alarmHour = 14, alarmMinute = 0, planOriginText = "Month 1 · Week 1 · Day 2"),
-                ArcTask(title = "Buy groceries", subject = "Home", dueEpochDay = today.toEpochDay(), timeLabel = "18:00", recurrence = RecurrenceRule.WEEKLY),
-                ArcTask(title = "Linear algebra recap", subject = "Maths", planId = planId, planName = "AI Roadmap", kindLabel = "Topic", notes = "Vectors, dot product, matrix multiply.", dueEpochDay = today.minusDays(1).toEpochDay(), plannedMinutes = 30, planOriginText = "Month 1 · Week 2 · Day 1"),
-                ArcTask(title = "Sliding window", subject = "Algorithms", planId = planId, planName = "AI Roadmap", kindLabel = "Topic", dueEpochDay = today.plusDays(1).toEpochDay(), timeLabel = "10:00", plannedMinutes = 45, planOriginText = "Month 1 · Week 1 · Day 3")
-            )
-            starterTasks.forEach { db.insert("tasks", null, it.toValues()) }
-
-            // Seed 7-day streak + past monthly points so Stats, Hourly Breakdown, Monthly Line Graph, and 1-Week Pass work right away
-            val recentSessions = listOf(
-                StudySession(title = "Arrays & Hashing", subject = "Algorithms", dateEpochDay = today.toEpochDay(), startMillis = millisAt(today, 8, 10), durationSeconds = 45 * 60),
-                StudySession(title = "Technical Reading", subject = "Reading", dateEpochDay = today.toEpochDay(), startMillis = millisAt(today, 13, 0), durationSeconds = 35 * 60),
-                StudySession(title = "Weekly Recap", subject = "Algorithms", dateEpochDay = today.minusDays(1).toEpochDay(), startMillis = millisAt(today.minusDays(1), 10, 0), durationSeconds = 60 * 60),
-                StudySession(title = "Sliding Window", subject = "Algorithms", dateEpochDay = today.minusDays(2).toEpochDay(), startMillis = millisAt(today.minusDays(2), 9, 15), durationSeconds = 90 * 60),
-                StudySession(title = "Vectors & Matrices", subject = "Maths", dateEpochDay = today.minusDays(2).toEpochDay(), startMillis = millisAt(today.minusDays(2), 15, 0), durationSeconds = 60 * 60),
-                StudySession(title = "Two-Pointer Patterns", subject = "Algorithms", dateEpochDay = today.minusDays(3).toEpochDay(), startMillis = millisAt(today.minusDays(3), 8, 0), durationSeconds = 105 * 60),
-                StudySession(title = "Probability Basics", subject = "Maths", dateEpochDay = today.minusDays(3).toEpochDay(), startMillis = millisAt(today.minusDays(3), 14, 0), durationSeconds = 75 * 60),
-                StudySession(title = "Matrix Review", subject = "Maths", dateEpochDay = today.minusDays(4).toEpochDay(), startMillis = millisAt(today.minusDays(4), 20, 10), durationSeconds = 30 * 60),
-                StudySession(title = "Hash Maps", subject = "Algorithms", dateEpochDay = today.minusDays(5).toEpochDay(), startMillis = millisAt(today.minusDays(5), 8, 30), durationSeconds = 120 * 60),
-                StudySession(title = "Core Foundations", subject = "Algorithms", dateEpochDay = today.minusDays(6).toEpochDay(), startMillis = millisAt(today.minusDays(6), 9, 0), durationSeconds = 90 * 60),
-                // Prior months so Monthly Comparison line graph shows real multi-month trend
-                StudySession(title = "Monthly Study Archive", subject = "Algorithms", dateEpochDay = today.minusMonths(1).withDayOfMonth(15).toEpochDay(), startMillis = millisAt(today.minusMonths(1).withDayOfMonth(15), 10, 0), durationSeconds = 52 * 3600),
-                StudySession(title = "Monthly Study Archive", subject = "Maths", dateEpochDay = today.minusMonths(2).withDayOfMonth(15).toEpochDay(), startMillis = millisAt(today.minusMonths(2).withDayOfMonth(15), 10, 0), durationSeconds = 44 * 3600),
-                StudySession(title = "Monthly Study Archive", subject = "Algorithms", dateEpochDay = today.minusMonths(3).withDayOfMonth(15).toEpochDay(), startMillis = millisAt(today.minusMonths(3).withDayOfMonth(15), 10, 0), durationSeconds = 32 * 3600),
-                StudySession(title = "Monthly Study Archive", subject = "Reading", dateEpochDay = today.minusMonths(4).withDayOfMonth(15).toEpochDay(), startMillis = millisAt(today.minusMonths(4).withDayOfMonth(15), 10, 0), durationSeconds = 36 * 3600)
-            )
-            recentSessions.forEach { s ->
-                db.insert("study_sessions", null, ContentValues().apply {
-                    putNull("task_id")
-                    put("title", s.title)
-                    put("subject", s.subject)
-                    put("date_epoch_day", s.dateEpochDay)
-                    put("start_millis", s.startMillis)
-                    put("duration_seconds", s.durationSeconds)
-                })
-            }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
     }
 
     private fun ArcTask.toValues(): ContentValues = ContentValues().apply {
