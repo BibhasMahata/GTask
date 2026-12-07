@@ -2,10 +2,10 @@
 (() => {
   'use strict';
 
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.4';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.4/GTask-v2.4-release.apk';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.5';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.5/GTask-v2.5-release.apk';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
-  const STORAGE_KEY = 'gtask_pwa_state_v3';
+  const STORAGE_KEY = 'gtask_pwa_state_v4';
   const IDB_NAME = 'gtask_crypto_vault';
 
   /* ==================== SAFE HELPERS & DATES ==================== */
@@ -143,6 +143,8 @@
       cards: [['#BAE6FD','#3B82F6','#1E3A8A','#0B1120'], ['#A5F3FC','#0284C7','#1E40AF','#0C1938'], ['#C7D2FE','#2563EB','#172554','#070D21']],
       q1: 'Sixty days of focus. What felt hard at first is now who you are.', q2: 'Deep work compounds silently until it is undeniable.', q3: 'Two months forged in calm, daily focus.' },
     { days: 90,  label: '3 Months',     short: '3 Months', badge: 'Quarter Master', tier: 'Emerald Crest', c1: '#34D399', c2: '#047857', trim: '#A7F3D0',
+      rewardIcon: './assets/icon-sky-192.png', rewardTitle: 'Living Sky Horizon Logo',
+      rewardDesc: 'Unlocks the Living Sky Horizon alternate app logo across GTask — sidebar, browser tab icon, and Android launcher.',
       cards: [['#A7F3D0','#10B981','#065F46','#022C22'], ['#D9F99D','#059669','#0F766E','#042F2E'], ['#6EE7B7','#047857','#064E3B','#021D17']],
       q1: 'A whole season of daily progress. Small hours built something real.', q2: 'Ninety days turns ambition into craft.', q3: 'One full quarter — steady as roots.' },
     { days: 150, label: '5 Months',     short: '5 Months', badge: 'Blaze Runner',   tier: 'Crimson Star',  c1: '#FB7185', c2: '#BE123C', trim: '#FECDD3',
@@ -253,6 +255,7 @@
     return {
       settings: {
         theme: 'Living Sky',
+        appIcon: 'oled',
         simHour: null,
         dailyGoalMins: 180,
         combineOneTask: true,
@@ -273,8 +276,10 @@
 
   function loadState() {
     try {
-      // Remove legacy pre-seeded v2 cache so users start with a clean slate
+      // Remove any legacy pre-seeded caches so every user starts completely clean (0-day streak)
+      localStorage.removeItem('gtask_pwa_state_v1');
       localStorage.removeItem('gtask_pwa_state_v2');
+      localStorage.removeItem('gtask_pwa_state_v3');
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return createSeedState();
       const parsed = JSON.parse(raw);
@@ -2304,7 +2309,41 @@
           ` : ''}
 
           <div>
-            <div class="section-label" style="margin-top:0">All 9 Timepiece Crests · Tap to preview</div>
+            ${m.rewardIcon ? (() => {
+              const best = Math.max(computeBestStreak(), streakDays);
+              const iconUnlocked = best >= m.days;
+              const usingSky = DB.settings.appIcon === 'sky' && iconUnlocked;
+              return `
+                <div class="arc-card" style="margin-bottom:14px;border-color:${iconUnlocked ? 'var(--ok)' : 'var(--acc)'};background:var(--accSoft)">
+                  <div style="display:flex;align-items:center;gap:14px">
+                    <img src="${m.rewardIcon}" alt="${esc(m.rewardTitle)}" style="width:62px;height:62px;border-radius:16px;object-fit:cover;flex-shrink:0;box-shadow:0 8px 20px rgba(0,0,0,.28)" />
+                    <div style="flex:1;min-width:0">
+                      <div style="font-size:10.5px;font-weight:800;letter-spacing:.07em;color:${iconUnlocked ? 'var(--ok)' : 'var(--acc)'}">
+                        ${iconUnlocked ? 'UNLOCKED REWARD' : '3-MONTH CHALLENGE REWARD PREVIEW'}
+                      </div>
+                      <div style="font-size:15.5px;font-weight:800;margin-top:2px">${esc(m.rewardTitle)}</div>
+                      <div style="font-size:12px;color:var(--mute);margin-top:3px;line-height:1.4">${esc(m.rewardDesc)}</div>
+                    </div>
+                  </div>
+                  <div style="margin-top:12px">
+                    ${iconUnlocked ? `
+                      <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button data-action="set-app-icon" data-icon="${usingSky ? 'oled' : 'sky'}" class="${usingSky ? 'btn-ghost' : 'btn-pri'}" style="flex:1">
+                          ${usingSky ? 'Using Living Sky · Switch back to Obsidian OLED' : 'Use Living Sky Horizon Logo Everywhere'}
+                        </button>
+                      </div>
+                    ` : `
+                      <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;margin-bottom:5px">
+                        <span>Progress to unlock</span>
+                        <span style="color:var(--acc)">${Math.min(best, m.days)} / ${m.days} days</span>
+                      </div>
+                      ${wavyBar((best / m.days) * 100, 'var(--acc)')}
+                    `}
+                  </div>
+                </div>
+              `;
+            })() : ''}
+            <div class="section-label" style="margin-top:0">All 9 Timepiece Crests · Tap any badge to preview rewards</div>
             <div class="grid-3">
               ${MILESTONES.map((x, idx) => {
                 const ok = streakDays >= x.days;
@@ -2314,6 +2353,7 @@
                     ${medallionHtml(x, 56, !ok)}
                     <div style="font-size:12.5px;font-weight:800;margin-top:8px">${esc(x.short)}</div>
                     <div style="font-size:11px;color:${ok ? 'var(--acc)' : 'var(--mute)'};font-weight:600">${esc(x.badge)}</div>
+                    ${x.rewardIcon ? `<div style="margin-top:4px;font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:var(--accSoft);color:var(--acc)">★ Logo Reward</div>` : ''}
                   </button>
                 `;
               }).join('')}
@@ -2342,12 +2382,12 @@
       <!-- Get Android App Banner -->
       <div class="arc-card" style="margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;background:var(--accSoft);border-color:var(--acc)">
         <div>
-          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.4</div>
+          <div style="font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em">NATIVE ANDROID COMPANION · v2.5</div>
           <div style="font-size:17px;font-weight:800;margin-top:2px">Want physical hardware face-down sensors &amp; home-screen widgets?</div>
           <div style="font-size:13px;color:var(--mute);margin-top:2px">Download the latest signed Android APK published on GitHub Releases.</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <a href="${APK_DIRECT_URL}" class="btn-pri">${IC.dl}<span>Download APK (v2.4)</span></a>
+          <a href="${APK_DIRECT_URL}" class="btn-pri">${IC.dl}<span>Download APK (v2.5)</span></a>
           <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer" class="btn-ghost">View GitHub Repo ↗</a>
         </div>
       </div>

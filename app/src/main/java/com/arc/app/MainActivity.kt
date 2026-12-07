@@ -507,8 +507,19 @@ private fun GTaskRootApp(
                         AppRoute.Streak -> StreakAndBadgesScreen(
                             streakDays = streakDays,
                             bestStreak = bestStreak,
+                            currentAppIcon = settings.appIcon,
                             tasks = tasks,
                             sessions = sessions,
+                            onSelectAppIcon = { option ->
+                                val unlocked = maxOf(bestStreak, streakDays) >= option.requiredStreakDays
+                                if (!unlocked) {
+                                    toast("Complete a 90-day (3-month) streak to unlock ${option.title}")
+                                } else {
+                                    app.preferences.update { it.copy(appIcon = option) }
+                                    applyLauncherIcon(app, option)
+                                    toast("App icon set to ${option.title} (launcher refreshes shortly)")
+                                }
+                            },
                             onBack = { route = AppRoute.Tab(currentTab) },
                             onToast = ::toast
                         )

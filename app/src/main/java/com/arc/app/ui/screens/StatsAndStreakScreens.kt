@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,7 +80,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -88,6 +91,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.arc.app.R
+import com.arc.app.domain.AppIconOption
 import com.arc.app.domain.ArcTask
 import com.arc.app.domain.MonthlyTotal
 import com.arc.app.domain.RoadmapPlan
@@ -848,8 +853,10 @@ fun DayBreakdownScreen(
 fun StreakAndBadgesScreen(
     streakDays: Int,
     bestStreak: Int,
+    currentAppIcon: AppIconOption,
     tasks: List<ArcTask>,
     sessions: List<StudySession>,
+    onSelectAppIcon: (AppIconOption) -> Unit,
     onBack: () -> Unit,
     onToast: (String) -> Unit
 ) {
@@ -1118,8 +1125,84 @@ fun StreakAndBadgesScreen(
                 }
             }
 
+            // 3-Month (90-Day) Logo Reward Preview Card (visible whenever 90-day badge is tapped, even before unlocking!)
+            if (selectedMilestone.days == 90) {
+                val effectiveBest = maxOf(bestStreak, streakDays)
+                val iconUnlocked = effectiveBest >= 90
+                val usingSky = currentAppIcon == AppIconOption.LIVING_SKY && iconUnlocked
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = p.accSoft,
+                    border = BorderStroke(1.5.dp, if (iconUnlocked) p.ok else p.acc)
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_logo_sky_preview),
+                                contentDescription = "Living Sky Horizon Logo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(60.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (iconUnlocked) "UNLOCKED REWARD" else "3-MONTH CHALLENGE REWARD PREVIEW",
+                                    color = if (iconUnlocked) p.ok else p.acc,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.7.sp
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "Living Sky Horizon Logo",
+                                    color = p.ink,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "Complete a 90-day streak to unlock this alternate GTask app logo across your phone.",
+                                    color = p.mute,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        if (iconUnlocked) {
+                            Button(
+                                onClick = {
+                                    onSelectAppIcon(if (usingSky) AppIconOption.OLED_DEFAULT else AppIconOption.LIVING_SKY)
+                                },
+                                modifier = Modifier.fillMaxWidth().height(44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (usingSky) p.card else p.acc,
+                                    contentColor = if (usingSky) p.ink else Color.White
+                                )
+                            ) {
+                                Text(
+                                    if (usingSky) "Using Living Sky · Switch to Obsidian OLED" else "Use Living Sky Horizon Logo",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Progress to unlock", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${effectiveBest.coerceAtMost(90)} / 90 days", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            WavyProgressBar(progress = (effectiveBest.toFloat() / 90f).coerceIn(0f, 1f), color = p.acc)
+                        }
+                    }
+                }
+            }
+
             // All 9 Living Timepiece Medallions (3x3 grid)
-            SectionLabel("All 9 crests · Tap to preview pass")
+            SectionLabel("All 9 crests · Tap any badge to preview rewards")
             val rows = StreakMilestones.all.chunked(3)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 rows.forEach { rowItems ->
@@ -1150,6 +1233,19 @@ fun StreakAndBadgesScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (m.days == 90) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Surface(color = p.accSoft, shape = RoundedCornerShape(999.dp)) {
+                                            Text(
+                                                "★ Logo",
+                                                color = p.acc,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
