@@ -151,7 +151,9 @@ object SafeUriLauncher {
         return runCatching {
             val uri = URI(trimmed)
             val scheme = uri.scheme?.lowercase()
-            (scheme == "https" || scheme == "http") && !uri.host.isNullOrBlank()
+            (scheme == "https" || scheme == "http") &&
+                !uri.host.isNullOrBlank() &&
+                uri.rawUserInfo.isNullOrBlank()
         }.getOrDefault(false)
     }
 
@@ -160,17 +162,45 @@ object SafeUriLauncher {
         if (!uri.scheme.equals("https", ignoreCase = true)) {
             throw SecurityException("AI endpoint must use HTTPS for API key protection.")
         }
+        if (!uri.rawUserInfo.isNullOrBlank()) {
+            throw SecurityException("Embedded credentials in URLs are blocked for security.")
+        }
         val host = uri.host ?: throw SecurityException("AI endpoint is missing a valid host.")
-        if (host.equals("localhost", ignoreCase = true) || host.endsWith(".local", ignoreCase = true)) {
+        if (host.equals("localhost", ignoreCase = true) ||
+            host.endsWith(".local", ignoreCase = true) ||
+            host.endsWith(".internal", ignoreCase = true)
+        ) {
             throw SecurityException("Local or private network AI endpoints are blocked.")
         }
         val addresses = InetAddress.getAllByName(host)
         for (addr in addresses) {
-            if (addr.isLoopbackAddress || addr.isLinkLocalAddress || addr.isSiteLocalAddress || addr.isAnyLocalAddress) {
+            if (addr.isLoopbackAddress ||
+                addr.isLinkLocalAddress ||
+                addr.isSiteLocalAddress ||
+                addr.isAnyLocalAddress ||
+                addr.isMulticastAddress ||
+                isPrivateOrReservedBytes(addr.address)
+            ) {
                 throw SecurityException("Private/internal network addresses are blocked for security.")
             }
         }
         return uri
+    }
+
+    private fun isPrivateOrReservedBytes(raw: ByteArray): Boolean {
+        if (raw.size == 4) {
+            val b0 = raw[0].toInt() and 0xFF
+            val b1 = raw[1].toInt() and 0xFF
+            // Block CGNAT 100.64.0.0/10, 0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16
+            if (b0 == 0 || b0 == 127) return true
+            if (b0 == 100 && b1 in 64..127) return true
+            if (b0 == 169 && b1 == 254) return true
+        } else if (raw.size == 16) {
+            val b0 = raw[0].toInt() and 0xFF
+            // Block IPv6 Unique Local Addresses (fc00::/7)
+            if ((b0 and 0xFE) == 0xFC) return true
+        }
+        return false
     }
 
     fun openSafeWebLink(context: Context, rawUrl: String): Boolean {

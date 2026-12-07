@@ -261,12 +261,12 @@ fun SettingsScreen(
                                     }
                                     downloadingUpdate = false
                                     res.onSuccess { apkFile ->
-                                        updateStatusMsg = "Ready — tap Update in Android installer (keeps all data)"
+                                        updateStatusMsg = "Signature verified ✓ — tap Update in Android installer"
                                         val launched = AppUpdater.launchInPlaceInstaller(ctx, apkFile)
                                         if (!launched) onToast("Could not launch Android installer")
                                     }.onFailure { err ->
-                                        updateStatusMsg = "Download failed (${err.message ?: "network error"})"
-                                        onToast("Update download failed")
+                                        updateStatusMsg = err.message ?: "Download or signature verification failed"
+                                        onToast(err.message ?: "Update blocked for security")
                                     }
                                 }
                             },
@@ -592,7 +592,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text("Keystore AES-256-GCM", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Cloud backups disabled · Cleartext HTTP blocked", color = p.mute, fontSize = 11.5.sp)
+                            Text("APK cert pinning · Tapjacking guard · No cloud backup", color = p.mute, fontSize = 11.5.sp)
                         }
                     }
                     Surface(color = p.okSoft, shape = RoundedCornerShape(999.dp)) {

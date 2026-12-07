@@ -39,3 +39,11 @@
 -keep class com.tom_roush.pdfbox.** { *; }
 -dontwarn org.bouncycastle.**
 -dontwarn com.tom_roush.**
+
+# Security: Strip verbose/debug/info Log calls in release builds so zero secrets can leak to logcat
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

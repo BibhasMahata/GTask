@@ -8,6 +8,7 @@ import com.arc.app.data.RoadmapStructureParser
 import com.arc.app.data.Tier2AiParserClient
 import com.arc.app.security.SecureKeyStore
 import com.arc.app.security.StreakCardExporter
+import com.arc.app.service.AppUpdater
 import com.arc.app.service.FocusSessionManager
 import com.arc.app.service.ReminderScheduler
 import com.arc.app.service.TaskRingScheduler
@@ -37,5 +38,6 @@ class ArcApplication : Application() {
 
         runCatching { reminderScheduler.syncSchedule() }
         StreakCardExporter.cleanupStaleExports(this)
+        AppUpdater.cleanupStaleUpdates(this)
     }
 }

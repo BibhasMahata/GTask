@@ -103,6 +103,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Defend against tapjacking / malicious screen overlay attacks on sensitive controls
+        runCatching { window.decorView.filterTouchesWhenObscured = true }
         runCatching { enableEdgeToEdge() }
         runCatching { requestNotificationPermissionIfNeeded() }
         deepLinkEvents.value = intent

@@ -2,9 +2,9 @@
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.7';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.7';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.7/GTask-v2.7-release.apk';
+  const WEB_APP_VERSION = '2.8';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.8';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.8/GTask-v2.8-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const STORAGE_KEY = 'gtask_pwa_state_v4';
@@ -60,6 +60,7 @@
     if (!s || s.length > 2048) return false;
     try {
       const u = new URL(s);
+      if (u.username || u.password) return false;
       return (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname;
     } catch {
       return false;
@@ -69,14 +70,127 @@
   function isSafeHttpsAiEndpoint(raw) {
     try {
       const u = new URL(String(raw || '').trim());
-      if (u.protocol !== 'https:') return false;
-      const h = u.hostname.toLowerCase();
-      if (!h || h === 'localhost' || h.endsWith('.local') || h === '127.0.0.1' || h === '0.0.0.0') return false;
-      if (/^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return false;
+      if (u.protocol !== 'https:' || u.username || u.password) return false;
+      const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      if (!h || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return false;
+      if (h === '127.0.0.1' || h === '0.0.0.0' || h === '::1' || h === '::') return false;
+      if (/^(10\.|127\.|0\.|192\.168\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return false;
+      if (/^(fc|fd|fe80)/i.test(h)) return false;
       return true;
     } catch {
       return false;
     }
+  }
+
+  function safeJsonParse(raw) {
+    return JSON.parse(raw, (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype') ? undefined : v);
+  }
+
+  function sanitizeStr(v, maxLen = 300, fallback = '') {
+    if (typeof v !== 'string') return fallback;
+    return v.slice(0, maxLen);
+  }
+
+  function sanitizeDayKey(v, fallback = '') {
+    return (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v : fallback;
+  }
+
+  function sanitizeImportedState(parsed, preserveVaultFlag) {
+    const base = createSeedState();
+    const rawS = (parsed && typeof parsed.settings === 'object' && parsed.settings) ? parsed.settings : {};
+    const validTones = ['marimba', 'crystal', 'pulse'];
+    const cleanSettings = {
+      theme: (typeof rawS.theme === 'string' && Object.prototype.hasOwnProperty.call(THEMES, rawS.theme)) ? rawS.theme : base.settings.theme,
+      appIcon: APP_ICONS.some(x => x.id === rawS.appIcon) ? rawS.appIcon : 'oled',
+      simHour: (typeof rawS.simHour === 'number' && Number.isFinite(rawS.simHour)) ? Math.max(0, Math.min(23, Math.round(rawS.simHour))) : null,
+      dailyGoalMins: (typeof rawS.dailyGoalMins === 'number' && Number.isFinite(rawS.dailyGoalMins)) ? Math.max(30, Math.min(960, Math.round(rawS.dailyGoalMins))) : 180,
+      combineOneTask: typeof rawS.combineOneTask === 'boolean' ? rawS.combineOneTask : true,
+      focusSilence: typeof rawS.focusSilence === 'boolean' ? rawS.focusSilence : true,
+      focusVibrate: typeof rawS.focusVibrate === 'boolean' ? rawS.focusVibrate : true,
+      alarmTone: validTones.includes(rawS.alarmTone) ? rawS.alarmTone : 'marimba',
+      morningSummary: typeof rawS.morningSummary === 'boolean' ? rawS.morningSummary : true,
+      eveningCheckin: typeof rawS.eveningCheckin === 'boolean' ? rawS.eveningCheckin : true,
+      aiEndpoint: isSafeHttpsAiEndpoint(rawS.aiEndpoint) ? String(rawS.aiEndpoint).trim() : base.settings.aiEndpoint,
+      aiModel: sanitizeStr(rawS.aiModel, 80, base.settings.aiModel).trim() || base.settings.aiModel,
+      hasEncryptedKey: Boolean(preserveVaultFlag)
+    };
+
+    const cleanTasks = (Array.isArray(parsed.tasks) ? parsed.tasks : []).slice(0, 5000).map((t, idx) => {
+      if (!t || typeof t !== 'object') return null;
+      return {
+        id: Number.isFinite(Number(t.id)) ? Number(t.id) : (Date.now() + idx),
+        title: sanitizeStr(t.title, 240, 'Untitled task').trim() || 'Untitled task',
+        subject: sanitizeStr(t.subject, 80, 'Personal').trim() || 'Personal',
+        planId: Number.isFinite(Number(t.planId)) ? Number(t.planId) : null,
+        planName: t.planName ? sanitizeStr(t.planName, 140) : null,
+        kindLabel: t.kindLabel ? sanitizeStr(t.kindLabel, 60) : null,
+        notes: sanitizeStr(t.notes, 2000, ''),
+        dueDay: sanitizeDayKey(t.dueDay, toDayKey()),
+        time: (typeof t.time === 'string' && /^\d{2}:\d{2}$/.test(t.time)) ? t.time : '',
+        done: Boolean(t.done),
+        plannedMins: Number.isFinite(Number(t.plannedMins)) ? Math.max(0, Math.min(1440, Math.round(Number(t.plannedMins)))) : 0,
+        focusedMins: Number.isFinite(Number(t.focusedMins)) ? Math.max(0, Math.min(100000, Math.round(Number(t.focusedMins)))) : 0,
+        recur: ['Never', 'Daily', 'Weekly', 'Weekdays'].includes(t.recur) ? t.recur : 'Never',
+        alarm: Boolean(t.alarm)
+      };
+    }).filter(Boolean);
+
+    const cleanSessions = (Array.isArray(parsed.sessions) ? parsed.sessions : []).slice(0, 20000).map((s, idx) => {
+      if (!s || typeof s !== 'object') return null;
+      return {
+        id: Number.isFinite(Number(s.id)) ? Number(s.id) : (Date.now() + idx),
+        title: sanitizeStr(s.title, 240, 'Focus session'),
+        subject: sanitizeStr(s.subject, 80, 'Focus'),
+        dayKey: sanitizeDayKey(s.dayKey, toDayKey()),
+        startMs: Number.isFinite(Number(s.startMs)) ? Number(s.startMs) : Date.now(),
+        secs: Number.isFinite(Number(s.secs)) ? Math.max(0, Math.min(86400, Math.round(Number(s.secs)))) : 0
+      };
+    }).filter(Boolean);
+
+    const cleanPlans = (Array.isArray(parsed.plans) ? parsed.plans : []).slice(0, 100).map((pl, pi) => {
+      if (!pl || typeof pl !== 'object') return null;
+      const months = (Array.isArray(pl.months) ? pl.months : []).slice(0, 36).map((m, mi) => ({
+        id: Number.isFinite(Number(m.id)) ? Number(m.id) : (pi * 100 + mi + 1),
+        num: Number.isFinite(Number(m.num)) ? Number(m.num) : (mi + 1),
+        title: sanitizeStr(m.title, 160, `Month ${mi + 1}`),
+        objective: sanitizeStr(m.objective, 500, ''),
+        weeks: (Array.isArray(m.weeks) ? m.weeks : []).slice(0, 12).map((w, wi) => ({
+          id: Number.isFinite(Number(w.id)) ? Number(w.id) : (wi + 1),
+          num: Number.isFinite(Number(w.num)) ? Number(w.num) : (wi + 1),
+          title: sanitizeStr(w.title, 160, `Week ${wi + 1}`),
+          days: (Array.isArray(w.days) ? w.days : []).slice(0, 14).map((d, di) => ({
+            id: Number.isFinite(Number(d.id)) ? Number(d.id) : (di + 1),
+            idx: Number.isFinite(Number(d.idx)) ? Number(d.idx) : (di + 1),
+            topic: sanitizeStr(d.topic, 260, ''),
+            practice: sanitizeStr(d.practice, 400, ''),
+            done: Boolean(d.done)
+          }))
+        })),
+        goals: (Array.isArray(m.goals) ? m.goals : []).slice(0, 40).map((g, gi) => ({
+          id: Number.isFinite(Number(g.id)) ? Number(g.id) : (gi + 1),
+          title: sanitizeStr(g.title, 240, ''),
+          done: Boolean(g.done)
+        })),
+        checks: (Array.isArray(m.checks) ? m.checks : []).slice(0, 40).map((c, ci) => ({
+          id: Number.isFinite(Number(c.id)) ? Number(c.id) : (ci + 1),
+          question: sanitizeStr(c.question, 320, ''),
+          done: Boolean(c.done)
+        })),
+        resources: (Array.isArray(m.resources) ? m.resources : []).slice(0, 30)
+          .filter(r => r && typeof r === 'object' && isSafeWebUrl(r.url))
+          .map(r => ({ title: sanitizeStr(r.title, 120, 'Resource'), url: String(r.url).trim() }))
+      }));
+      return {
+        id: Number.isFinite(Number(pl.id)) ? Number(pl.id) : (Date.now() + pi),
+        title: sanitizeStr(pl.title, 160, 'Study Plan'),
+        sourceLabel: sanitizeStr(pl.sourceLabel, 80, 'Imported'),
+        startDay: sanitizeDayKey(pl.startDay, toDayKey()),
+        active: Boolean(pl.active),
+        months
+      };
+    }).filter(Boolean);
+
+    return { settings: cleanSettings, plans: cleanPlans, tasks: cleanTasks, sessions: cleanSessions };
   }
 
   /* ==================== THEMES & LIVING SKY ==================== */
@@ -2584,8 +2698,8 @@
             <div class="section-label" style="margin-top:0">Privacy, Security &amp; Local Backups</div>
             <div style="display:flex;justify-content:space-between;align-items:center">
               <div>
-                <div style="font-size:14px;font-weight:700">100% Local-First Storage</div>
-                <div style="font-size:12px;color:var(--mute)">Zero trackers, zero external scripts, strict CSP</div>
+                <div style="font-size:14px;font-weight:700">100% Local-First &amp; Hardened</div>
+                <div style="font-size:12px;color:var(--mute)">Strict CSP · Prototype-pollution guard · AES-256-GCM vault · No-Referrer</div>
               </div>
               <span class="pill" style="background:var(--okSoft);color:var(--ok)">Enforced</span>
             </div>
@@ -3626,17 +3740,12 @@
     if (!file) return;
     try {
       if (file.size > 5 * 1024 * 1024) throw new Error('Backup exceeds 5 MB limit.');
-      const parsed = JSON.parse(await file.text());
+      const parsed = safeJsonParse(await file.text());
       if (!parsed || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.sessions)) throw new Error('Invalid backup format.');
-      DB = {
-        settings: Object.assign(createSeedState().settings, parsed.settings || {}),
-        plans: Array.isArray(parsed.plans) ? parsed.plans : [],
-        tasks: parsed.tasks,
-        sessions: parsed.sessions
-      };
+      DB = sanitizeImportedState(parsed, DB.settings.hasEncryptedKey);
       saveState();
       render();
-      toast('Backup imported');
+      toast('Backup verified & imported safely');
     } catch (err) {
       toast(err.message || 'Could not import backup');
     }
