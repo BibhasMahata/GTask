@@ -5,10 +5,10 @@
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20%7C%20Web%20PWA-10B981)](https://github.com/BibhasMahata/GTask/releases/latest)
 [![Changelog](https://img.shields.io/badge/Updates-CHANGELOG.md-A855F7)](./CHANGELOG.md)
 
-**GTask (`v2.12`)** is a calm, offline-first, security-hardened study planner and open-ended Focus tracker built in **Jetpack Compose (Android)** with a matching **responsive offline-first Web App (PWA)**.
+**GTask (`v2.14`)** is a calm, offline-first, security-hardened study planner and open-ended Focus tracker built in **Jetpack Compose (Android)** with a matching **responsive offline-first Web App (PWA)**.
 
 > **Try it instantly in your browser:** https://bibhasmahata.github.io/GTask/  
-> **Download Android APK (`v2.12`):** https://github.com/BibhasMahata/GTask/releases/latest  
+> **Download Android APK (`v2.14`):** https://github.com/BibhasMahata/GTask/releases/latest  
 > **Full Version History (Android & Web):** [CHANGELOG.md](./CHANGELOG.md)
 
 ---

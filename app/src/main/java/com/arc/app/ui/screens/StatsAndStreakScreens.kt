@@ -158,7 +158,7 @@ fun StatsScreen(
     val maxSubjSecs = (subjectTotals.firstOrNull()?.value ?: 60).coerceAtLeast(60)
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(p.bg),
+        modifier = Modifier.fillMaxSize().background(p.screenBg),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

@@ -27,7 +27,11 @@ data class ArcPalette(
     val warn: Color,
     val warnSoft: Color,
     val isDark: Boolean
-)
+) {
+    /** Transparent in Winter Noel so the pine forest backdrop shines cleanly behind cards. */
+    val screenBg: Color
+        get() = if (bg == Color(0xFF0E1B18)) Color.Transparent else bg
+}
 
 val LocalArcPalette = staticCompositionLocalOf { warmPaperPalette() }
 

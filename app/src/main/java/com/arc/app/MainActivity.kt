@@ -65,6 +65,7 @@ import com.arc.app.domain.AppIconOption
 import com.arc.app.domain.MainTab
 import com.arc.app.domain.ThemePreference
 import com.arc.app.service.FocusPhase
+import com.arc.app.ui.components.ChristmasForestBackdrop
 import com.arc.app.ui.components.ChristmasSnowAndSantaOverlay
 import com.arc.app.ui.components.ConfettiController
 import com.arc.app.ui.components.ConfettiOverlay
@@ -308,6 +309,11 @@ private fun GTaskRootApp(
                     .padding(innerPadding)
                     .then(if (isFullScreenFocus) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)
             ) {
+                // Winter Noel multi-tiered pine forest backdrop: strictly BEHIND screens and ABOVE the bottom 4 nav icons
+                if (!isFullScreenFocus && settings.theme == ThemePreference.CHRISTMAS_NOEL) {
+                    ChristmasForestBackdrop(modifier = Modifier.fillMaxSize())
+                }
+
                 AnimatedContent(
                     targetState = route,
                     transitionSpec = { fadeIn() togetherWith fadeOut() },

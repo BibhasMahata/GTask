@@ -153,7 +153,7 @@ private fun FocusSetupView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(p.bg)
+            .background(p.screenBg)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 12.dp)
     ) {

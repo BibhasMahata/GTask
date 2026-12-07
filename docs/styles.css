@@ -1171,40 +1171,89 @@ a {
   z-index: 60;
 }
 
-.christmas-canvas.hidden {
+.christmas-canvas.hidden,
+.christmas-forest-bg.hidden {
   display: none;
 }
 
-/* Atmospheric winter night sky + layered evergreen Christmas tree silhouettes on background */
-body.theme-christmas {
-  background-image:
-    radial-gradient(ellipse at 78% 12%, rgba(254, 243, 199, 0.08) 0%, transparent 48%),
-    radial-gradient(ellipse at 20% 85%, rgba(22, 58, 46, 0.35) 0%, transparent 55%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 260' preserveAspectRatio='xMidYMax slice'%3E%3Cg fill='%23132822' opacity='0.72'%3E%3Cpath d='M40 260L95 120L150 260ZM130 260L178 148L226 260ZM280 260L335 112L390 260ZM440 260L486 156L532 260ZM610 260L670 105L730 260ZM760 260L810 142L860 260ZM930 260L992 110L1054 260ZM1080 260L1135 138L1190 260Z'/%3E%3C/g%3E%3Cg fill='%230A1613' opacity='0.9'%3E%3Cpath d='M-10 260L55 150L120 260ZM185 260L248 134L311 260ZM370 260L425 162L480 260ZM520 260L588 128L656 260ZM700 260L752 165L804 260ZM850 260L918 132L986 260ZM1030 260L1085 158L1140 260Z'/%3E%3C/g%3E%3Cg opacity='0.85'%3E%3Ccircle cx='95' cy='120' r='2.5' fill='%23FDE68A'/%3E%3Ccircle cx='248' cy='134' r='2.5' fill='%23FDE68A'/%3E%3Ccircle cx='335' cy='112' r='2.5' fill='%23FDE68A'/%3E%3Ccircle cx='588' cy='128' r='2.8' fill='%23FDE68A'/%3E%3Ccircle cx='670' cy='105' r='2.5' fill='%23FDE68A'/%3E%3Ccircle cx='918' cy='132' r='2.6' fill='%23FDE68A'/%3E%3Ccircle cx='992' cy='110' r='2.5' fill='%23FDE68A'/%3E%3Ccircle cx='236' cy='182' r='2' fill='%23EF4444'/%3E%3Ccircle cx='262' cy='210' r='2' fill='%23F5C451'/%3E%3Ccircle cx='574' cy='186' r='2' fill='%23EF4444'/%3E%3Ccircle cx='602' cy='208' r='2' fill='%2334D399'/%3E%3Ccircle cx='906' cy='188' r='2' fill='%23EF4444'/%3E%3Ccircle cx='932' cy='214' r='2' fill='%23F5C451'/%3E%3C/g%3E%3C/svg%3E");
-  background-repeat: no-repeat, no-repeat, repeat-x;
-  background-position: center top, center bottom, center bottom;
-  background-attachment: fixed;
-  background-size: 100% 100%, 100% 100%, auto 240px;
+body.theme-christmas .workspace-wrap {
+  position: relative;
+  background: linear-gradient(180deg, #091513 0%, #0E1F1C 52%, #16312A 100%);
+}
+
+body.theme-christmas .workspace {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+}
+
+.christmas-forest-bg {
+  position: fixed;
+  top: 0;
+  left: 248px;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 860px) {
+  .christmas-forest-bg {
+    left: 0;
+    bottom: 66px;
+  }
+}
+
+.xmas-moon-glow {
+  position: absolute;
+  top: -40px;
+  right: 80px;
+  width: 340px;
+  height: 340px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(226, 244, 240, 0.13) 0%, rgba(167, 218, 204, 0.05) 45%, transparent 72%);
+}
+
+.xmas-horizon-mist {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 270px;
+  background: linear-gradient(180deg, transparent 0%, rgba(36, 78, 66, 0.24) 48%, rgba(20, 46, 39, 0.55) 100%);
+}
+
+.xmas-forest-svg {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 265px;
+  display: block;
 }
 
 /* Sculpted settled snow along the top edge & corners of every card in Winter Noel */
 body.theme-christmas .arc-card {
   position: relative;
-  border-top-color: rgba(240, 249, 255, 0.34);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  background: rgba(20, 39, 34, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-color: rgba(226, 242, 248, 0.20);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3);
 }
 
 body.theme-christmas .arc-card::before {
   content: "";
   position: absolute;
-  top: -1px;
-  left: 10px;
-  right: 10px;
-  height: 10px;
+  top: -2px;
+  left: 8px;
+  right: 8px;
+  height: 14px;
   pointer-events: none;
   z-index: 3;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 14' preserveAspectRatio='none'%3E%3Cpath d='M0 0 H320 V3 C300 10,282 12,262 5 C242 0,224 11,196 9 C168 7,152 2,126 8 C100 13,76 3,52 6 C30 9,14 8,0 3 Z' fill='%23F4FAFF' fill-opacity='0.88'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 18' preserveAspectRatio='none'%3E%3Cpath d='M2 4 Q16 0 42 3 C68 6 82 14 106 10 C130 6 146 1 174 7 C202 13 222 4 248 6 C274 8 294 14 318 4 L318 2 Q160 -2 2 2 Z' fill='%23F2FAFF' fill-opacity='0.92'/%3E%3C/svg%3E");
   background-size: 100% 100%;
   background-repeat: no-repeat;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
 }

@@ -4,7 +4,18 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.13 (Latest) — Winter Noel Visual Polish
+## v2.14 (Latest) — Natural Multi-Tiered Pine Forest & Proper Placement
+### Android
+- **Changed:** Replaced plain triangle trees with 2 depth layers of **natural multi-tiered evergreen pine silhouettes** (scalloped drooping boughs, trunks, light snow dusting, misty hills, and twinkling fairy lights) in `ChristmasForestBackdrop`.
+- **Fixed:** Placed the pine forest backdrop strictly **behind** screen cards and **above** the 4 bottom navigation icons (`Today · Plans · Focus · Stats`) so it never overlaps navigation controls.
+
+### Web App (PWA)
+- **Fixed:** Moved the **Winter Noel** pine forest backdrop into a dedicated `#christmas-forest-bg` layer behind the workspace so the natural multi-tiered evergreen pines are clearly visible (and sit cleanly above the mobile tabbar).
+- **Changed:** Upgraded the sculpted settled snow-drift caps on `.arc-card` edges with frosted glass depth.
+
+---
+
+## v2.13 — Winter Noel Visual Polish
 ### Android & Web App
 - **Added:** Layered evergreen **Christmas pine tree silhouettes** with warm golden star tips & twinkling ornaments along the winter night background horizon.
 - **Added:** Sculpted **settled snow-drift caps** along the top edges of every card box when **Winter Noel** is active.
