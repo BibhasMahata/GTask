@@ -537,11 +537,74 @@
     }
   }
 
+  function playVibrationSound(kind) {
+    try {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const pulses = kind === 'down'
+        ? [{ start: 0, dur: 0.12 }]
+        : [{ start: 0, dur: 0.085 }, { start: 0.145, dur: 0.085 }];
+
+      pulses.forEach(({ start, dur }) => {
+        const t0 = now + start;
+        const t1 = t0 + dur;
+
+        // Low tactile motor fundamental + subtle harmonic
+        const osc = ctx.createOscillator();
+        const sub = ctx.createOscillator();
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+        const env = ctx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(148, t0);
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(74, t0);
+
+        // 36 Hz motor rattle modulation
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(36, t0);
+        lfoGain.gain.setValueAtTime(0.08, t0);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(360, t0);
+
+        env.gain.setValueAtTime(0.0001, t0);
+        env.gain.linearRampToValueAtTime(0.24, t0 + 0.01);
+        env.gain.setValueAtTime(0.22, Math.max(t0 + 0.012, t1 - 0.015));
+        env.gain.exponentialRampToValueAtTime(0.0001, t1);
+
+        lfo.connect(lfoGain);
+        lfoGain.connect(env.gain);
+        osc.connect(filter);
+        sub.connect(filter);
+        filter.connect(env);
+        env.connect(ctx.destination);
+
+        osc.start(t0);
+        sub.start(t0);
+        lfo.start(t0);
+        osc.stop(t1 + 0.02);
+        sub.stop(t1 + 0.02);
+        lfo.stop(t1 + 0.02);
+      });
+    } catch {}
+  }
+
   function triggerFlipHaptic(kind) {
     if (!UI.focus.vibrate) return;
+    let hwVibrated = false;
     try {
-      if (navigator.vibrate) navigator.vibrate(kind === 'down' ? [75] : [45, 60, 45]);
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      if (isMobile && typeof navigator.vibrate === 'function') {
+        hwVibrated = Boolean(navigator.vibrate(kind === 'down' ? [75] : [45, 60, 45]));
+      }
     } catch {}
+    if (!hwVibrated) {
+      playVibrationSound(kind);
+    }
     const box = $('focus-oled-layer');
     if (box) {
       box.classList.remove('buzz-once', 'buzz-twice');
@@ -1756,7 +1819,7 @@
               <div style="display:flex;justify-content:space-between;align-items:center">
                 <div>
                   <div style="font-size:14px;font-weight:600">Haptic confirmation on flip</div>
-                  <div style="font-size:12px;color:var(--mute)">1 buzz face-down · 2 buzzes face-up</div>
+                  <div style="font-size:12px;color:var(--mute)">1 buzz on start · 2 buzzes on pause (audio buzz on PC)</div>
                 </div>
                 <span data-action="toggle-focus-vibrate" class="switch ${UI.focus.vibrate ? 'on' : ''}"></span>
               </div>
