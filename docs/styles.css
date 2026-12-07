@@ -956,6 +956,11 @@ a {
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+.music-island.no-pop {
+  animation: none;
+  opacity: 1;
+}
+
 .island-art {
   width: 38px;
   height: 38px;

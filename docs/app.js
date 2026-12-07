@@ -689,66 +689,85 @@
     UI.music.mode = 'youtube';
     UI.music.visible = true;
     UI.music.playing = true;
+    UI.music.userPaused = false;
     UI.music.ytVideoId = videoId;
     UI.music.ytListId = listId;
     UI.music.artUrl = videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '';
     UI.music.title = listId ? 'Loading YouTube playlist...' : 'Loading YouTube track...';
     renderMusicIsland();
 
+    // Tear down any previous player and build the iframe ourselves so that
+    // allow="autoplay; encrypted-media" is present BEFORE load (required for sound).
+    if (ytPlayer && typeof ytPlayer.destroy === 'function') {
+      try { ytPlayer.destroy(); } catch {}
+    }
+    ytPlayer = null;
+    const host = $('yt-hidden-host');
+    if (!host) return;
+    host.innerHTML = '';
+
+    const params = new URLSearchParams({
+      enablejsapi: '1',
+      autoplay: '1',
+      controls: '0',
+      playsinline: '1',
+      rel: '0',
+      modestbranding: '1',
+      origin: window.location.origin
+    });
+    let src;
+    if (videoId) {
+      if (listId) params.set('list', listId);
+      src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
+    } else {
+      params.set('listType', 'playlist');
+      params.set('list', listId);
+      src = `https://www.youtube-nocookie.com/embed/videoseries?${params.toString()}`;
+    }
+
+    const ifr = document.createElement('iframe');
+    ifr.id = 'yt-player-frame';
+    ifr.width = '220';
+    ifr.height = '220';
+    ifr.title = 'GTask focus audio';
+    ifr.setAttribute('allow', 'autoplay; encrypted-media');
+    ifr.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    ifr.src = src;
+    host.appendChild(ifr);
+
     ensureYouTubeApi(() => {
-      const host = $('yt-hidden-host');
-      if (!host) return;
-      const cap = Math.min(40, Math.max(20, UI.music.capPercent));
-      if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
-        if (listId && !videoId) ytPlayer.loadPlaylist({ list: listId, listType: 'playlist', index: 0 });
-        else if (listId && videoId) ytPlayer.loadVideoById({ videoId });
-        else ytPlayer.loadVideoById(videoId);
-        ytPlayer.unMute();
-        ytPlayer.setVolume(cap);
-        ytPlayer.playVideo();
-        return;
-      }
-      host.innerHTML = '<div id="yt-player-mount"></div>';
-      const playerVars = {
-        autoplay: 1,
-        controls: 0,
-        modestbranding: 1,
-        rel: 0,
-        playsinline: 1,
-        origin: window.location.origin
-      };
-      if (listId && !videoId) {
-        playerVars.listType = 'playlist';
-        playerVars.list = listId;
-      }
-      ytPlayer = new window.YT.Player('yt-player-mount', {
-        height: '200',
-        width: '200',
-        videoId: videoId || undefined,
-        playerVars,
+      const cap = () => Math.min(40, Math.max(20, UI.music.capPercent));
+      ytPlayer = new window.YT.Player('yt-player-frame', {
         events: {
           onReady: e => {
-            try {
-              const ifr = e.target.getIframe && e.target.getIframe();
-              if (ifr) ifr.setAttribute('allow', 'autoplay; encrypted-media');
-            } catch {}
             e.target.unMute();
-            e.target.setVolume(cap);
-            e.target.playVideo();
-            setTimeout(() => { syncYtMetadata(e.target); renderMusicIsland(); }, 500);
+            e.target.setVolume(cap());
+            if (!UI.music.userPaused) e.target.playVideo();
+            setTimeout(() => { syncYtMetadata(e.target); renderMusicIsland(); }, 600);
           },
           onStateChange: e => {
-            e.target.unMute();
-            e.target.setVolume(Math.min(40, Math.max(20, UI.music.capPercent)));
-            UI.music.playing = (e.data === window.YT.PlayerState.PLAYING);
+            const S = window.YT.PlayerState;
+            // Always enforce the volume cap
+            try { e.target.setVolume(cap()); } catch {}
+            if (e.data === S.PLAYING) {
+              try { e.target.unMute(); } catch {}
+              UI.music.playing = true;
+            } else if (e.data === S.PAUSED || e.data === S.ENDED) {
+              UI.music.playing = false;
+            } else {
+              // BUFFERING / CUED / UNSTARTED — keep current visual state (no flicker)
+              syncYtMetadata(e.target);
+              renderMusicIsland();
+              return;
+            }
             syncYtMetadata(e.target);
             renderMusicIsland();
           },
           onError: e => {
             const code = e && e.data;
             UI.music.playing = false;
-            UI.music.title = code === 101 || code === 150
-              ? 'Track blocks embedding — try another YT link'
+            UI.music.title = (code === 101 || code === 150 || code === 153)
+              ? 'This video blocks embedding — try another link'
               : `YouTube playback error (${code || 'blocked'})`;
             renderMusicIsland();
             toast(UI.music.title);
@@ -795,13 +814,15 @@
       layer.innerHTML = '';
       return;
     }
+    const wasHidden = layer.classList.contains('hidden');
     layer.classList.remove('hidden');
     const playIcon = m.playing
       ? '<svg width="19" height="19" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>'
       : '<svg width="19" height="19" fill="currentColor" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
 
-    layer.innerHTML = `
-      <div class="music-island ${m.playing ? '' : 'paused'}">
+    const mountedBefore = !wasHidden && !!layer.firstElementChild;
+    const html = `
+      <div class="music-island ${m.playing ? '' : 'paused'} ${mountedBefore ? 'no-pop' : ''}">
         <div class="island-art ${m.playing ? 'spinning' : ''}">
           ${m.artUrl
             ? `<img src="${esc(m.artUrl)}" alt="Album art" />`
@@ -849,6 +870,11 @@
         </svg>
       </div>
     `;
+    // Skip identical re-renders (global render() ticks) so the pill never re-pops or restarts animations
+    const sig = html.replace(/ no-pop/g, '');
+    if (mountedBefore && layer.dataset.sig === sig) return;
+    layer.dataset.sig = sig;
+    layer.innerHTML = html;
   }
 
   /* ==================== ANALYTICS & STREAK COMPUTATIONS ==================== */
@@ -3451,9 +3477,17 @@
       case 'music-toggle':
         if (UI.music.mode === 'youtube' && ytPlayer) {
           try {
-            if (UI.music.playing) ytPlayer.pauseVideo();
-            else { ytPlayer.setVolume(UI.music.capPercent); ytPlayer.playVideo(); }
-            UI.music.playing = !UI.music.playing;
+            if (UI.music.playing) {
+              UI.music.userPaused = true;
+              ytPlayer.pauseVideo();
+              UI.music.playing = false;
+            } else {
+              UI.music.userPaused = false;
+              ytPlayer.unMute();
+              ytPlayer.setVolume(UI.music.capPercent);
+              ytPlayer.playVideo();
+              UI.music.playing = true;
+            }
           } catch {}
         } else if (UI.music.mode === 'ambient') {
           if (UI.music.playing) {
@@ -3489,6 +3523,7 @@
         if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
           try { ytPlayer.pauseVideo(); } catch {}
         }
+        UI.music.userPaused = true;
         UI.music.visible = false;
         UI.music.playing = false;
         renderMusicIsland();
