@@ -2,6 +2,7 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="arc_secrets.xml" />
     <exclude domain="sharedpref" path="arc_settings.xml" />
+    <exclude domain="database" path="gtask_v3.db" />
     <exclude domain="database" path="gtask_v2.db" />
     <exclude domain="database" path="arc_planner.db" />
 </full-backup-content>
