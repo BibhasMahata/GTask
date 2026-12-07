@@ -132,6 +132,40 @@ fun ChristmasSnowAndSantaOverlay(modifier: Modifier = Modifier) {
             )
         }
 
+        // 1.5 Layered Christmas Pine Tree Silhouettes with warm twinkling lights along the lower horizon
+        val backTrees = listOf(0.08f to 0.14f, 0.26f to 0.17f, 0.50f to 0.15f, 0.74f to 0.18f, 0.92f to 0.14f)
+        backTrees.forEach { (cxFrac, heightFrac) ->
+            val cx = w * cxFrac
+            val treeH = h * heightFrac
+            val halfW = treeH * 0.34f
+            val treePath = Path().apply {
+                moveTo(cx, h - treeH)
+                lineTo(cx + halfW, h)
+                lineTo(cx - halfW, h)
+                close()
+            }
+            drawPath(treePath, color = Color(0xFF132822).copy(alpha = 0.42f))
+            // Subtle warm star tip on each distant pine
+            val twinkle = (0.45f + 0.45f * sin(t * 2.4f + cxFrac * 12f)).coerceIn(0.15f, 0.9f)
+            drawCircle(Color(0xFFFDE68A).copy(alpha = twinkle * 0.65f), radius = 2.6f, center = Offset(cx, h - treeH))
+        }
+        val frontTrees = listOf(0.16f to 0.11f, 0.40f to 0.12f, 0.64f to 0.11f, 0.85f to 0.125f)
+        frontTrees.forEach { (cxFrac, heightFrac) ->
+            val cx = w * cxFrac
+            val treeH = h * heightFrac
+            val halfW = treeH * 0.38f
+            val treePath = Path().apply {
+                moveTo(cx, h - treeH)
+                lineTo(cx + halfW, h)
+                lineTo(cx - halfW, h)
+                close()
+            }
+            drawPath(treePath, color = Color(0xFF0A1613).copy(alpha = 0.55f))
+            val ornamentTwinkle = (0.4f + 0.5f * sin(t * 3.1f + cxFrac * 18f)).coerceIn(0.15f, 0.9f)
+            drawCircle(Color(0xFFEF4444).copy(alpha = ornamentTwinkle * 0.55f), radius = 2.2f, center = Offset(cx - halfW * 0.2f, h - treeH * 0.48f))
+            drawCircle(Color(0xFFF5C451).copy(alpha = ornamentTwinkle * 0.55f), radius = 2.2f, center = Offset(cx + halfW * 0.22f, h - treeH * 0.32f))
+        }
+
         // 2. Soft settled snowdrifts along the bottom edge (tapered, never blocks touch)
         val maxDrift = 22f * driftHeightFrac
         val driftPath = Path().apply {

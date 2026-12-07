@@ -92,15 +92,40 @@ fun ArcCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val p = LocalArcPalette.current
+    val isWinterNoel = p.bg == Color(0xFF0E1B18)
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = RoundedCornerShape(18.dp),
         color = p.card,
-        border = BorderStroke(1.dp, p.line)
+        border = BorderStroke(1.dp, if (isWinterNoel) Color(0x55E2F1F8) else p.line)
     ) {
-        Column(Modifier.padding(padding), content = content)
+        Box {
+            Column(Modifier.padding(padding), content = content)
+            if (isWinterNoel) {
+                // Sculpted settled snow cap along the top edge of every card in Winter Noel
+                Canvas(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .align(Alignment.TopCenter)
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val snowPath = Path().apply {
+                        moveTo(w * 0.03f, 0f)
+                        lineTo(w * 0.97f, 0f)
+                        lineTo(w * 0.97f, h * 0.28f)
+                        cubicTo(w * 0.86f, h * 0.95f, w * 0.76f, h * 0.15f, w * 0.62f, h * 0.75f)
+                        cubicTo(w * 0.48f, h * 1.05f, w * 0.34f, h * 0.2f, w * 0.20f, h * 0.72f)
+                        cubicTo(w * 0.12f, h * 0.95f, w * 0.06f, h * 0.55f, w * 0.03f, h * 0.25f)
+                        close()
+                    }
+                    drawPath(snowPath, color = Color(0xFFF4FAFF).copy(alpha = 0.84f))
+                }
+            }
+        }
     }
 }
 

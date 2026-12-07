@@ -4,7 +4,14 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.12 (Latest) — Winter Noel Christmas Theme
+## v2.13 (Latest) — Winter Noel Visual Polish
+### Android & Web App
+- **Added:** Layered evergreen **Christmas pine tree silhouettes** with warm golden star tips & twinkling ornaments along the winter night background horizon.
+- **Added:** Sculpted **settled snow-drift caps** along the top edges of every card box when **Winter Noel** is active.
+
+---
+
+## v2.12 — Winter Noel Christmas Theme
 ### Android & Web App
 - **Added:** **Winter Noel** seasonal Christmas theme (cozy pine-midnight palette with warm cranberry-crimson & candlelight gold accents).
 - **Added:** Constant gentle **falling snowflakes** with wind sway and soft **settled snowdrifts** along the bottom edge (plus subtle frosted snow-caps on cards in the Web App).
