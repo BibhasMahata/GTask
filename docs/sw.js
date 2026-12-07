@@ -1,9 +1,9 @@
-const CACHE_NAME = 'gtask-pwa-v2.12';
+const CACHE_NAME = 'gtask-pwa-v2.13';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
+  './styles.css?v=2.13',
+  './app.js?v=2.13',
   './manifest.webmanifest',
   './assets/icon-192.png',
   './assets/icon-512.png',
@@ -51,10 +51,9 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first so updates (clean data, new logos, fixes) always load immediately when online,
-  // with instant offline fallback to the cache.
+  // Network-first with cache:'no-cache' so GitHub Pages 10-min HTTP cache never serves stale app.js
   event.respondWith(
-    fetch(req).then(networkRes => {
+    fetch(req, { cache: 'no-cache' }).then(networkRes => {
       if (networkRes && networkRes.status === 200 && networkRes.type === 'basic') {
         const clone = networkRes.clone();
         caches.open(CACHE_NAME).then(cache => cache.put(req, clone));

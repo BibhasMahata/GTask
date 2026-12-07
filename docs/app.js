@@ -718,11 +718,11 @@
     let src;
     if (videoId) {
       if (listId) params.set('list', listId);
-      src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
+      src = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
     } else {
       params.set('listType', 'playlist');
       params.set('list', listId);
-      src = `https://www.youtube-nocookie.com/embed/videoseries?${params.toString()}`;
+      src = `https://www.youtube.com/embed/videoseries?${params.toString()}`;
     }
 
     const ifr = document.createElement('iframe');
@@ -3963,7 +3963,11 @@
               : 'Refreshed app assets — reloading with all your data preserved...';
             render();
             toast('Updating GTask Web App (all data preserved)...');
-            setTimeout(() => window.location.reload(), 650);
+            setTimeout(() => {
+              const url = new URL(window.location.href);
+              url.searchParams.set('v', String(Date.now()));
+              window.location.replace(url.toString());
+            }, 650);
           } catch {
             UI.updateStatus = 'Could not reach update server — you are still safe offline.';
             render();
