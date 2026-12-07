@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -247,6 +248,35 @@ private fun GTaskRootApp(
 
     val isFullScreenFocus = (route is AppRoute.Tab && (route as AppRoute.Tab).tab == MainTab.FOCUS && focusState.phase != FocusPhase.SETUP)
     val showBottomBar = route is AppRoute.Tab && !isFullScreenFocus
+
+    // Handle Android hardware/gesture Back cleanly instead of closing the app immediately
+    BackHandler(enabled = isFullScreenFocus || route !is AppRoute.Tab || currentTab != MainTab.TODAY) {
+        when {
+            isFullScreenFocus -> {
+                when (focusState.phase) {
+                    FocusPhase.WAITING -> app.focusManager.discardSession()
+                    FocusPhase.RUNNING -> app.focusManager.onFaceUpDetected()
+                    FocusPhase.PAUSED -> toast("Tap Finish or Discard to exit focus")
+                    FocusPhase.SETUP -> Unit
+                }
+            }
+            route is AppRoute.DayBreakdown -> {
+                currentTab = MainTab.STATS
+                route = AppRoute.Tab(MainTab.STATS)
+            }
+            route is AppRoute.PlanDetail || route is AppRoute.NewPlan -> {
+                currentTab = MainTab.PLANS
+                route = AppRoute.Tab(MainTab.PLANS)
+            }
+            route !is AppRoute.Tab -> {
+                route = AppRoute.Tab(currentTab)
+            }
+            currentTab != MainTab.TODAY -> {
+                currentTab = MainTab.TODAY
+                route = AppRoute.Tab(MainTab.TODAY)
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(if (isFullScreenFocus) Color(0xFF08080D) else p.bg)) {
         Scaffold(
@@ -500,10 +530,11 @@ private fun GTaskRootApp(
                             },
                             onClearAllData = {
                                 scope.launch {
+                                    tasks.forEach { app.alarmScheduler.cancelTaskAlarm(it.id) }
                                     app.preferences.clearEncryptedApiKey()
                                     app.repository.clearAllLocalData()
                                     ArcWidgetUpdater.refreshAll(app)
-                                    toast("All local data cleared")
+                                    toast("All local data cleared permanently")
                                 }
                             },
                             onBack = { route = AppRoute.Tab(currentTab) },

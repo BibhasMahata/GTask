@@ -5,7 +5,7 @@
 **A calm, offline-first Android study planner, open-ended face-down Focus tracker, and streak collector — engineered for deep work without the clutter.**
 
 [![Launch Web App](https://img.shields.io/badge/Launch_Web_App-Live_PWA-2F6B4F?style=for-the-badge&logo=googlechrome&logoColor=white)](https://bibhasmahata.github.io/GTask/)
-[![Download v2.2 APK](https://img.shields.io/badge/Download-GTask_v2.2_(4.29_MB)-C2562F?style=for-the-badge&logo=android&logoColor=white)](https://github.com/BibhasMahata/GTask/releases/tag/v2.2)
+[![Download v2.3 APK](https://img.shields.io/badge/Download-GTask_v2.3_(4.3_MB)-C2562F?style=for-the-badge&logo=android&logoColor=white)](https://github.com/BibhasMahata/GTask/releases/tag/v2.3)
 [![Platform](https://img.shields.io/badge/Android_8.0%2B_%7C_Web_PWA-3E7C59?style=for-the-badge)](https://bibhasmahata.github.io/GTask/)
 [![Security](https://img.shields.io/badge/Keystore-AES--256--GCM-1E253D?style=for-the-badge)](https://github.com/BibhasMahata/GTask#security--privacy-first)
 
@@ -17,7 +17,7 @@
 
 Most productivity apps drown you in feeds, subscriptions, and rigid countdown timers. **GTask** strips away the noise and gives you four focused spaces — **Today**, **Plans**, **Focus**, and **Stats** — wrapped in an adaptive interface that breathes with your day and keeps all your data strictly on your device.
 
-> **[Get the latest release (`GTask-v2.2-release.apk` · 4.29 MB) ›](https://github.com/BibhasMahata/GTask/releases/tag/v2.2)**
+> **[Get the latest release (`GTask-v2.3-release.apk` · 4.3 MB) ›](https://github.com/BibhasMahata/GTask/releases/tag/v2.3)**
 
 ---
 
@@ -84,7 +84,7 @@ GTask is built offline-first with defense-in-depth across storage, networking, a
 ## Install or Build
 
 ### Quick Install
-1. Download **`GTask-v2.2-release.apk`** from [**Releases**](https://github.com/BibhasMahata/GTask/releases/tag/v2.2).
+1. Download **`GTask-v2.3-release.apk`** from [**Releases**](https://github.com/BibhasMahata/GTask/releases/tag/v2.3).
 2. Open the APK on your Android 8.0+ phone and allow installation from your browser/files app.
 
 ### Build From Source

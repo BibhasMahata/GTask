@@ -143,7 +143,8 @@ private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v
 }
 
 class ArcRepository(context: Context) {
-    private val helper = ArcDbHelper(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val helper = ArcDbHelper(appContext)
 
     private val _tasks = MutableStateFlow<List<ArcTask>>(emptyList())
     val tasks: StateFlow<List<ArcTask>> = _tasks.asStateFlow()
@@ -472,9 +473,23 @@ class ArcRepository(context: Context) {
 
     suspend fun clearAllLocalData() = withContext(Dispatchers.IO) {
         val db = helper.writableDatabase
-        db.delete("study_sessions", null, null)
-        db.delete("tasks", null, null)
-        db.delete("roadmap_plans", null, null)
+        db.beginTransaction()
+        try {
+            db.delete("study_sessions", null, null)
+            db.delete("tasks", null, null)
+            db.delete("plan_days", null, null)
+            db.delete("plan_weeks", null, null)
+            db.delete("plan_goals", null, null)
+            db.delete("plan_checks", null, null)
+            db.delete("plan_resources", null, null)
+            db.delete("plan_months", null, null)
+            db.delete("roadmap_plans", null, null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        runCatching { appContext.deleteDatabase("arc_planner.db") }
+        runCatching { appContext.deleteDatabase("gtask_v2.db") }
         reloadAll()
     }
 
