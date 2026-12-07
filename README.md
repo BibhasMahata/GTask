@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://bibhasmahata.github.io/GTask/"><strong>Launch Web App ↗</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.16) ↓</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.16.1) ↓</strong></a> &nbsp;·&nbsp;
   <a href="./CHANGELOG.md"><strong>Read Full Changelog</strong></a>
 </p>
 
@@ -26,7 +26,7 @@
 
 ## Why GTask?
 
-Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.16`)** is built for deep, quiet work:
+Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.16.1`)** is built for deep, quiet work:
 
 - **Flip to Focus (No Countdown Stress):** Lay your phone face-down and GTask starts counting up automatically — 1 vibration buzz to start, 2 buzzes when you pick it up to pause, with optional Do Not Disturb. On PC/Web, tap Spacebar with synthesized tactile buzz feedback.
 - **Dynamic Island Focus Music Player:**
@@ -80,7 +80,7 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 ## Getting Started
 
 - **Web App (No Install Required):** Open [bibhasmahata.github.io/GTask](https://bibhasmahata.github.io/GTask/) — works offline after first load and can be installed as a PWA on Windows, macOS, Linux, iOS, or Android.
-- **Android App (Android 8.0+):** Download the latest signed release APK from [GitHub Releases](https://github.com/BibhasMahata/GTask/releases/latest). Starting with **`v2.16`**, release APKs are signed with a dedicated release certificate (`BibhasMahata`) instead of the generic debug key (one-time note: uninstall any older `v2.15.x` build first before installing `v2.16`; all future updates install cleanly in-place via the Notification Corner or **Settings → App Updates**).
+- **Android App (Android 8.0+):** Download the latest signed release APK from [GitHub Releases](https://github.com/BibhasMahata/GTask/releases/latest). Starting with **`v2.16`**, release APKs are signed with a dedicated release certificate (`BibhasMahata`) instead of the generic debug key, and `v2.16.1+` removes invasive notification-listener / self-installer permissions so sideloading installs cleanly (uninstall any older `v2.15.x` build once before installing).
 - **Build from Source:**
   ```bash
   ./gradlew :app:assembleRelease
@@ -90,4 +90,4 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 
 ## Version History
 
-See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.16`.
+See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.16.1`.

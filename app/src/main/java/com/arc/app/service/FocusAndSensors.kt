@@ -17,10 +17,6 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.media.AudioManager
-import android.media.MediaMetadata
-import android.media.session.MediaController
-import android.media.session.MediaSessionManager
-import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -30,8 +26,6 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.provider.Settings
-import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -131,22 +125,12 @@ data class NowPlayingState(
 )
 
 /**
- * Lightweight NotificationListenerService used solely by MediaSessionManager
- * to read live song title, artist, album cover art, and exact play/pause state
- * from Spotify / YouTube Music / any active media player.
- */
-class GTaskMediaListenerService : NotificationListenerService()
-
-/**
  * Caps Android STREAM_MUSIC volume to 30-40% while Focus Mode is active,
  * monitors accidental volume bumps, restores original volume on finish,
- * reads real MediaSession metadata (song name + cover art + real play/pause state),
- * and controls Spotify / YouTube Music / any active player accurately.
+ * and controls Spotify / YouTube Music / active audio playback via AudioManager.
  */
 class FocusAudioCapController(private val context: Context) {
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val sessionManager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
-    private val listenerComponent = ComponentName(context, GTaskMediaListenerService::class.java)
     private var previousVolume: Int? = null
     private var activeMaxIndex: Int? = null
     private var receiverRegistered = false
@@ -166,102 +150,34 @@ class FocusAudioCapController(private val context: Context) {
         }
     }
 
-    fun hasMediaSessionAccess(): Boolean = runCatching {
-        val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: ""
-        enabled.contains(context.packageName)
-    }.getOrDefault(false)
+    fun hasMediaSessionAccess(): Boolean = false
 
-    fun openMediaSessionAccessSettings() {
-        runCatching {
-            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-        }
-    }
-
-    private fun getActiveController(): MediaController? {
-        if (!hasMediaSessionAccess()) return null
-        return runCatching {
-            val controllers = sessionManager?.getActiveSessions(listenerComponent).orEmpty()
-            controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-                ?: controllers.firstOrNull()
-        }.getOrNull()
-    }
+    fun openMediaSessionAccessSettings() = Unit
 
     fun refreshNowPlaying(): NowPlayingState {
-        val hasAccess = hasMediaSessionAccess()
-        val controller = getActiveController()
-        val state = if (controller != null) {
-            val meta = controller.metadata
-            val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
-                ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-                ?: ""
-            val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
-                ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
-                ?: ""
-            val rawArt = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-            val scaledArt = rawArt?.let { bmp ->
-                runCatching {
-                    if (bmp.width > 128 || bmp.height > 128) Bitmap.createScaledBitmap(bmp, 128, 128, true) else bmp
-                }.getOrDefault(bmp)
-            }
-            val pb = controller.playbackState?.state
-            val isPlaying = pb == PlaybackState.STATE_PLAYING || pb == PlaybackState.STATE_BUFFERING
-            NowPlayingState(
-                title = title.trim(),
-                artist = artist.trim(),
-                albumArt = scaledArt,
-                isPlaying = isPlaying,
-                hasSessionAccess = true
-            )
-        } else {
-            NowPlayingState(
-                title = "",
-                artist = "",
-                albumArt = null,
-                isPlaying = isMusicActive(),
-                hasSessionAccess = hasAccess
-            )
-        }
+        val state = NowPlayingState(
+            title = "",
+            artist = "",
+            albumArt = null,
+            isPlaying = isMusicActive(),
+            hasSessionAccess = false
+        )
         _nowPlaying.value = state
         return state
     }
 
     fun togglePlayPause() {
-        val controller = getActiveController()
-        if (controller != null) {
-            val isPlayingNow = controller.playbackState?.state == PlaybackState.STATE_PLAYING
-            runCatching {
-                if (isPlayingNow) controller.transportControls.pause()
-                else controller.transportControls.play()
-            }
-            _nowPlaying.value = _nowPlaying.value.copy(isPlaying = !isPlayingNow)
-            return
-        }
-        // Fallback when Notification Access isn't granted: send explicit PAUSE or PLAY based on real audio state
         val activeNow = isMusicActive()
         sendMediaKey(if (activeNow) KeyEvent.KEYCODE_MEDIA_PAUSE else KeyEvent.KEYCODE_MEDIA_PLAY)
         _nowPlaying.value = _nowPlaying.value.copy(isPlaying = !activeNow)
     }
 
     fun skipNext() {
-        val controller = getActiveController()
-        if (controller != null) {
-            runCatching { controller.transportControls.skipToNext() }
-        } else {
-            sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
-        }
+        sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
     }
 
     fun skipPrevious() {
-        val controller = getActiveController()
-        if (controller != null) {
-            runCatching { controller.transportControls.skipToPrevious() }
-        } else {
-            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
-        }
+        sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
     }
 
     fun enableCap(percent: Int) {

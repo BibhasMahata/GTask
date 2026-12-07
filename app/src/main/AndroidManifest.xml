@@ -13,7 +13,6 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Android 11+ package visibility strictly for Spotify & YouTube Music quick-launch -->
     <queries>
@@ -157,17 +156,6 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Custom task alarm ringtone and full-screen reminder alert" />
-        </service>
-
-        <!-- Optional media session listener for live Spotify/YT Music song title, cover art, and exact play/pause sync -->
-        <service
-            android:name=".service.GTaskMediaListenerService"
-            android:exported="true"
-            android:label="GTask Focus Music Island"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
         </service>
 
         <!-- Internal alarm trigger only (never exposed to third-party apps) -->

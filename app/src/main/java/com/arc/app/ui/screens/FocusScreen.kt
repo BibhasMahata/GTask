@@ -512,10 +512,9 @@ private fun DynamicFocusMusicPill(
     )
 
     val trackLine = when {
-        nowPlaying.title.isNotBlank() && nowPlaying.artist.isNotBlank() -> "${nowPlaying.title} — ${nowPlaying.artist}"
-        nowPlaying.title.isNotBlank() -> nowPlaying.title
-        !nowPlaying.hasSessionAccess -> "Tap cover to show song & art${if (capEnabled) " · Cap $capPercent%" else ""}"
-        else -> if (capEnabled) "No song playing · Cap $capPercent%" else "No song playing"
+        playing -> "Music playing${if (capEnabled) " · Cap $capPercent%" else ""}"
+        capEnabled -> "Focus Music · Cap $capPercent%"
+        else -> "Focus Music"
     }
 
     Surface(
@@ -568,9 +567,7 @@ private fun DynamicFocusMusicPill(
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFF9A3412))))
-                        .clickable {
-                            if (!nowPlaying.hasSessionAccess) onGrantMediaAccess() else onOpenSpotify()
-                        },
+                        .clickable { onOpenSpotify() },
                     contentAlignment = Alignment.Center
                 ) {
                     if (nowPlaying.albumArt != null) {

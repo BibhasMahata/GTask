@@ -242,32 +242,13 @@ fun SettingsScreen(
                     }
                     if (updateInfo?.hasUpdate == true && !updateInfo?.apkDownloadUrl.isNullOrBlank()) {
                         Button(
-                            enabled = !downloadingUpdate,
                             onClick = {
-                                if (!AppUpdater.canRequestPackageInstalls(ctx)) {
-                                    onToast("Allow 'Install unknown apps' for GTask, then tap Update now again")
-                                    AppUpdater.installPermissionIntent(ctx)?.let { runCatching { ctx.startActivity(it) } }
-                                    return@Button
-                                }
                                 val info = updateInfo ?: return@Button
-                                val url = info.apkDownloadUrl ?: return@Button
-                                downloadingUpdate = true
-                                downloadProgress = 0
-                                updateStatusMsg = "Downloading ${info.latestTag}..."
-                                scope.launch {
-                                    val res = AppUpdater.downloadApk(ctx, url, info.latestTag) { pct ->
-                                        downloadProgress = pct
-                                        updateStatusMsg = "Downloading ${info.latestTag} · $pct%"
-                                    }
-                                    downloadingUpdate = false
-                                    res.onSuccess { apkFile ->
-                                        updateStatusMsg = "Signature verified ✓ — tap Update in Android installer"
-                                        val launched = AppUpdater.launchInPlaceInstaller(ctx, apkFile)
-                                        if (!launched) onToast("Could not launch Android installer")
-                                    }.onFailure { err ->
-                                        updateStatusMsg = err.message ?: "Download or signature verification failed"
-                                        onToast(err.message ?: "Update blocked for security")
-                                    }
+                                val launched = AppUpdater.openUpdateDownloadInBrowser(ctx, info)
+                                if (launched) {
+                                    updateStatusMsg = "Opened ${info.latestTag} APK download in browser"
+                                } else {
+                                    onToast("Could not open browser for update")
                                 }
                             },
                             modifier = Modifier.weight(1f),
@@ -275,7 +256,7 @@ fun SettingsScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = p.acc)
                         ) {
                             Text(
-                                if (downloadingUpdate) "${downloadProgress}%" else "Update now",
+                                "Download ${updateInfo?.latestTag ?: "update"}",
                                 color = Color.White,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold
