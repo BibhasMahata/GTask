@@ -5,10 +5,10 @@
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20%7C%20Web%20PWA-10B981)](https://github.com/BibhasMahata/GTask/releases/latest)
 [![Changelog](https://img.shields.io/badge/Updates-CHANGELOG.md-A855F7)](./CHANGELOG.md)
 
-**GTask (`v2.11`)** is a calm, offline-first, security-hardened study planner and open-ended Focus tracker built in **Jetpack Compose (Android)** with a matching **responsive offline-first Web App (PWA)**.
+**GTask (`v2.12`)** is a calm, offline-first, security-hardened study planner and open-ended Focus tracker built in **Jetpack Compose (Android)** with a matching **responsive offline-first Web App (PWA)**.
 
 > **Try it instantly in your browser:** https://bibhasmahata.github.io/GTask/  
-> **Download Android APK (`v2.11`):** https://github.com/BibhasMahata/GTask/releases/latest  
+> **Download Android APK (`v2.12`):** https://github.com/BibhasMahata/GTask/releases/latest  
 > **Full Version History (Android & Web):** [CHANGELOG.md](./CHANGELOG.md)
 
 ---
@@ -19,8 +19,8 @@
 - **Dynamic Island Focus Music Player:**
   - **Android:** Native **30% / 35% / 40% Music Volume Cap** via `AudioManager` (automatically restores your original volume after Focus), quick-launch for **Spotify** & **YouTube Music**, plus live song title, artist, album cover art, and accurate Play/Pause sync via `MediaSessionManager`.
   - **Web App:** Floating **draggable & minimizable** glass music island with live YouTube / YouTube Music cover art & marquee title, animated glowing wave ribbons, plus 3 offline Focus Soundscapes (*Warm Brown Noise*, *Midnight Rain*, *Velvet Lo-Fi Drone*).
-- **15 Live Themes & 6 Dynamic App Icons:**
-  - 11 built-in themes (including time-adaptive **Living Sky**) + **4 exclusive streak-unlock themes** (*Crimson Ember* at 150d, *Solstice Gold* at 180d, *Aurora Prism* at 270d, *Eternal Diamond* at 365d).
+- **16 Live Themes & 6 Dynamic App Icons:**
+  - 12 built-in themes (including time-adaptive **Living Sky** and seasonal **Winter Noel** Christmas theme with falling snow, settling snowdrifts, and a rare midnight Santa flyby) + **4 exclusive streak-unlock themes** (*Crimson Ember* at 150d, *Solstice Gold* at 180d, *Aurora Prism* at 270d, *Eternal Diamond* at 365d).
   - Default **Obsidian OLED** logo + 5 unlockable alternate app icons (starting with **Living Sky Horizon** at 90 days) with live Android launcher icon switching and tappable reward previews even while locked.
 - **Offline Study Roadmaps:** Import `.docx`, `.pdf`, `.md`, or `.txt` syllabi 100% locally on-device into structured Months, Weeks, Days, Goals, and Self-Checks.
 - **In-Place Self-Updater (Zero Data Loss):** Update directly from **Settings → App Updates** on Android or **Settings → Check & Update Web App** on Web while keeping all tasks, study plans, streaks, themes, and encrypted keys intact.

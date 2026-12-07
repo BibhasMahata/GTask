@@ -285,8 +285,8 @@ fun SettingsScreen(
                 }
             }
 
-            // LOOK — all 15 live themes (11 core + 4 exclusive streak-unlock themes)
-            SectionLabel("Look · 15 live themes")
+            // LOOK — all 16 live themes (12 core incl. Winter Noel + 4 exclusive streak-unlock themes)
+            SectionLabel("Look · 16 live themes")
             val themes = ThemePreference.entries
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 themes.chunked(2).forEach { pair ->

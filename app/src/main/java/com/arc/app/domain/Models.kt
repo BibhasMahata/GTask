@@ -46,6 +46,7 @@ enum class ThemePreference(
     AMOLED_OBSIDIAN("Obsidian Gold", "AMOLED", 0xFF000000, 0xFFD9B66B),
     CYBER_NEON("Cyber Neon", "Neon", 0xFF05070C, 0xFF18E6F2),
     SYNTHWAVE_NEON("Synthwave Pulse", "Neon", 0xFF170B26, 0xFFFF3DBB),
+    CHRISTMAS_NOEL("Winter Noel", "Christmas ❄", 0xFF0E1B18, 0xFFD94646),
     CRIMSON_EMBER("Crimson Ember", "5m Streak", 0xFF16090D, 0xFFF43F5E, 150),
     SOLSTICE_GOLD("Solstice Gold", "6m Streak", 0xFF12100B, 0xFFEAB308, 180),
     AURORA_PRISM("Aurora Prism", "9m Streak", 0xFF0B0F1A, 0xFF2DD4BF, 270),

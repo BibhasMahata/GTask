@@ -4,7 +4,15 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.11 (Latest)
+## v2.12 (Latest) — Winter Noel Christmas Theme
+### Android & Web App
+- **Added:** **Winter Noel** seasonal Christmas theme (cozy pine-midnight palette with warm cranberry-crimson & candlelight gold accents).
+- **Added:** Constant gentle **falling snowflakes** with wind sway and soft **settled snowdrifts** along the bottom edge (plus subtle frosted snow-caps on cards in the Web App).
+- **Added:** **Rare Midnight Santa Flyby** — only between `23:00–02:59` local time with a rare ~4% per-minute chance and 45-minute cooldown, Santa's sleigh & reindeer (with a tiny glowing red Rudolph nose and golden stardust trail) glide across the sky.
+
+---
+
+## v2.11
 ### Android
 - **Added:** Live **MediaSession** integration (`GTaskMediaListenerService`) to display the real currently playing **song title, artist, and album cover art** on the Focus Music Island (works with Spotify, YouTube Music, Apple Music, and any media player).
 - **Fixed:** Pause & Resume inversion bug on the Focus Music Pill — now polls real `MediaController` / `AudioManager.isMusicActive` state and sends explicit `play()` / `pause()` commands instead of blind toggle keys.

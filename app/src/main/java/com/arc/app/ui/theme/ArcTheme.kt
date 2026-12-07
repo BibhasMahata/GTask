@@ -114,6 +114,11 @@ fun resolvePalette(pref: ThemePreference, hour: Int, systemDark: Boolean): ArcPa
         line = Color(0xFF3A2159), acc = Color(0xFFFF3DBB), accSoft = Color(0xFF3D1640),
         ok = Color(0xFF4ADE80), okSoft = Color(0xFF173324), warn = Color(0xFFFBBF24), warnSoft = Color(0xFF3B2C16), isDark = true
     )
+    ThemePreference.CHRISTMAS_NOEL -> ArcPalette(
+        bg = Color(0xFF0E1B18), card = Color(0xFF162723), ink = Color(0xFFF8FAFC), mute = Color(0xFF9FB6AF),
+        line = Color(0xFF243D36), acc = Color(0xFFD94646), accSoft = Color(0xFF3A1B20),
+        ok = Color(0xFF4ADE80), okSoft = Color(0xFF153425), warn = Color(0xFFF5C451), warnSoft = Color(0xFF382F16), isDark = true
+    )
     ThemePreference.CRIMSON_EMBER -> ArcPalette(
         bg = Color(0xFF14090C), card = Color(0xFF211015), ink = Color(0xFFFFEEF1), mute = Color(0xFFC2959F),
         line = Color(0xFF3A1D26), acc = Color(0xFFF43F5E), accSoft = Color(0xFF3F1522),

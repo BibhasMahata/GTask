@@ -1,10 +1,10 @@
-/* GTask Web App (PWA) v2.11 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.12 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.11';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.11';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.11/GTask-v2.11-release.apk';
+  const WEB_APP_VERSION = '2.12';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.12';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.12/GTask-v2.12-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const STORAGE_KEY = 'gtask_pwa_state_v4';
@@ -206,6 +206,7 @@
     'Obsidian Gold':   { sw: ['#000000', '#D9B66B'], kind: 'AMOLED', p: { bg: '#000000', card: '#121212', ink: '#F5F1E8', mute: '#9A948A', line: '#242424', acc: '#D9B66B', accSoft: '#2B2415', ok: '#58B37D', okSoft: '#162B1F', warn: '#E5B55C', warnSoft: '#2E2514', dark: true } },
     'Cyber Neon':      { sw: ['#05070C', '#18E6F2'], kind: 'Neon', p: { bg: '#05070C', card: '#0E1320', ink: '#E8FDFF', mute: '#7EA2B0', line: '#1C293B', acc: '#06B6D4', accSoft: '#102C36', ok: '#39E58C', okSoft: '#103022', warn: '#FFD166', warnSoft: '#332A14', dark: true } },
     'Synthwave Pulse': { sw: ['#170B26', '#FF3DBB'], kind: 'Neon', p: { bg: '#170B26', card: '#231238', ink: '#FCEEFF', mute: '#B394C9', line: '#3A2159', acc: '#FF3DBB', accSoft: '#3D1640', ok: '#4ADE80', okSoft: '#173324', warn: '#FBBF24', warnSoft: '#3B2C16', dark: true } },
+    'Winter Noel':     { sw: ['#0E1B18', '#D94646'], kind: 'Christmas ❄', p: { bg: '#0E1B18', card: '#162723', ink: '#F8FAFC', mute: '#9FB6AF', line: '#243D36', acc: '#D94646', accSoft: '#3A1B20', ok: '#4ADE80', okSoft: '#153425', warn: '#F5C451', warnSoft: '#382F16', dark: true } },
     'Crimson Ember':   { sw: ['#16090D', '#F43F5E'], kind: '5m Streak', reqDays: 150, p: { bg: '#14090C', card: '#211015', ink: '#FFEEF1', mute: '#C2959F', line: '#3A1D26', acc: '#F43F5E', accSoft: '#3F1522', ok: '#4ADE80', okSoft: '#173124', warn: '#FB923C', warnSoft: '#3D2214', dark: true } },
     'Solstice Gold':   { sw: ['#12100B', '#EAB308'], kind: '6m Streak', reqDays: 180, p: { bg: '#110F0A', card: '#1D1911', ink: '#FFFAEB', mute: '#B8AD92', line: '#332C1D', acc: '#EAB308', accSoft: '#382D11', ok: '#52C483', okSoft: '#193224', warn: '#F59E0B', warnSoft: '#3A2912', dark: true } },
     'Aurora Prism':    { sw: ['#0B0F1A', '#2DD4BF'], kind: '9m Streak', reqDays: 270, p: { bg: '#0A0F1A', card: '#121B2E', ink: '#EEF7FF', mute: '#8CA3C0', line: '#21314F', acc: '#2DD4BF', accSoft: '#12363A', ok: '#34D399', okSoft: '#133329', warn: '#A855F7', warnSoft: '#2B1C45', dark: true } },
@@ -3018,9 +3019,9 @@
 
       <div class="grid-2" style="align-items:start">
         <div style="display:flex;flex-direction:column;gap:14px">
-          <!-- 15 Live Themes (11 core + 4 streak-unlock exclusive themes) -->
+          <!-- 16 Live Themes (12 core incl. Winter Noel + 4 streak-unlock exclusive themes) -->
           <div class="arc-card">
-            <div class="section-label" style="margin-top:0">Look · 15 Live Themes</div>
+            <div class="section-label" style="margin-top:0">Look · 16 Live Themes</div>
             <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
               ${(() => {
                 const best = Math.max(computeBestStreak(), computeCurrentStreak());
@@ -3312,6 +3313,7 @@
     renderModalLayer(streakDays);
     renderAlarmOverlay();
     renderMusicIsland();
+    syncChristmasCanvas();
     bindSwipeGestures();
   }
 
@@ -4279,8 +4281,148 @@
     });
   }
 
+  /* ==================== CHRISTMAS WINTER NOEL SNOW & RARE MIDNIGHT SANTA ==================== */
+  let xmasRaf = null;
+  let xmasFlakes = null;
+  let xmasDrift = 0.35;
+  let xmasSantaActive = false;
+  let xmasSantaProg = 0;
+  let xmasLastSantaMs = 0;
+  let xmasLastCheckMs = 0;
+
+  function syncChristmasCanvas() {
+    const isXmas = DB.settings.theme === 'Winter Noel';
+    document.body.classList.toggle('theme-christmas', isXmas);
+    const canvas = $('christmas-canvas');
+    if (!canvas) return;
+    if (!isXmas) {
+      canvas.classList.add('hidden');
+      if (xmasRaf) { cancelAnimationFrame(xmasRaf); xmasRaf = null; }
+      return;
+    }
+    canvas.classList.remove('hidden');
+    if (xmasRaf) return;
+
+    if (!xmasFlakes) {
+      xmasFlakes = Array.from({ length: 48 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        r: 1.4 + Math.random() * 2.8,
+        sy: 0.025 + Math.random() * 0.048,
+        amp: 0.006 + Math.random() * 0.015,
+        freq: 0.7 + Math.random() * 1.3,
+        ph: Math.random() * Math.PI * 2,
+        a: 0.32 + Math.random() * 0.55
+      }));
+    }
+
+    let lastTs = 0;
+    const step = ts => {
+      if (DB.settings.theme !== 'Winter Noel') { xmasRaf = null; return; }
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth, h = window.innerHeight;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+      lastTs = ts;
+      const tSec = ts / 1000;
+
+      // 1. Falling snowflakes
+      for (const f of xmasFlakes) {
+        f.y += f.sy * dt;
+        if (f.y > 1.03) {
+          f.y = -0.03;
+          f.x = Math.random();
+          if (xmasDrift < 1) xmasDrift = Math.min(1, xmasDrift + 0.002);
+        }
+        const sx = (f.x + Math.sin(tSec * f.freq + f.ph) * f.amp) * w;
+        const sy = f.y * h;
+        ctx.beginPath();
+        ctx.arc(sx, sy, f.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255,255,255,${f.a.toFixed(2)})`;
+        ctx.fill();
+      }
+
+      // 2. Soft settled snowdrifts along the bottom edge
+      const maxD = 20 * xmasDrift;
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      ctx.lineTo(0, h - maxD * 0.6);
+      ctx.bezierCurveTo(w * 0.22, h - maxD * 1.25, w * 0.44, h - maxD * 0.2, w * 0.66, h - maxD * 0.95);
+      ctx.bezierCurveTo(w * 0.82, h - maxD * 1.35, w * 0.92, h - maxD * 0.45, w, h - maxD * 0.8);
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, h - maxD * 1.4, 0, h);
+      grad.addColorStop(0, 'rgba(232,244,248,0.28)');
+      grad.addColorStop(1, 'rgba(255,255,255,0.10)');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // 3. Rare midnight Santa sleigh flyby (only 23:00–02:59, ~4% chance per minute, 45-min cooldown)
+      const nowMs = Date.now();
+      if (nowMs - xmasLastCheckMs > 60000) {
+        xmasLastCheckMs = nowMs;
+        const hr = new Date().getHours();
+        const isMidnight = (hr >= 23 || hr <= 2);
+        if (isMidnight && !xmasSantaActive && (nowMs - xmasLastSantaMs) > 45 * 60 * 1000 && Math.random() < 0.04) {
+          xmasLastSantaMs = nowMs;
+          xmasSantaProg = 0;
+          xmasSantaActive = true;
+        }
+      }
+
+      if (xmasSantaActive) {
+        xmasSantaProg += dt / 9.5;
+        if (xmasSantaProg >= 1.15) {
+          xmasSantaActive = false;
+        } else {
+          const sx = -90 + (w + 220) * xmasSantaProg;
+          const sy = h * 0.13 + Math.sin(xmasSantaProg * Math.PI * 2) * 16;
+          // Golden stardust trail
+          for (let i = 1; i <= 6; i++) {
+            ctx.beginPath();
+            ctx.arc(sx - i * 15, sy + Math.sin(xmasSantaProg * 12 - i) * 3.5, Math.max(1, 3 - i * 0.35), 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(253,230,138,${Math.max(0, 0.55 - i * 0.08).toFixed(2)})`;
+            ctx.fill();
+          }
+          ctx.strokeStyle = 'rgba(226,232,240,0.85)';
+          ctx.fillStyle = 'rgba(226,232,240,0.85)';
+          ctx.lineCap = 'round';
+          // Sleigh + Santa
+          ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(sx - 18, sy + 9); ctx.lineTo(sx + 14, sy + 9); ctx.stroke();
+          ctx.lineWidth = 4.6;
+          ctx.beginPath(); ctx.moveTo(sx - 12, sy + 4); ctx.lineTo(sx + 10, sy + 4); ctx.stroke();
+          ctx.beginPath(); ctx.arc(sx - 2, sy - 4, 4.2, 0, Math.PI * 2); ctx.fill();
+          // Reins & 2 Reindeer
+          ctx.lineWidth = 1.1;
+          ctx.beginPath(); ctx.moveTo(sx + 12, sy + 3); ctx.lineTo(sx + 54, sy - 1); ctx.stroke();
+          [34, 52].forEach(off => {
+            const rx = sx + off, ry = sy - 1 + Math.sin(tSec * 9 + off) * 2;
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(rx - 5, ry); ctx.lineTo(rx + 5, ry - 2); ctx.stroke();
+            ctx.beginPath(); ctx.arc(rx + 6, ry - 5, 2.4, 0, Math.PI * 2); ctx.fill();
+          });
+          // Rudolph's tiny glowing red nose
+          ctx.beginPath(); ctx.arc(sx + 61, sy - 6, 2.4, 0, Math.PI * 2); ctx.fillStyle = '#EF4444'; ctx.fill();
+          ctx.beginPath(); ctx.arc(sx + 61, sy - 6, 5.5, 0, Math.PI * 2); ctx.fillStyle = 'rgba(239,68,68,0.35)'; ctx.fill();
+        }
+      }
+
+      xmasRaf = requestAnimationFrame(step);
+    };
+    xmasRaf = requestAnimationFrame(step);
+  }
+
   // Boot
   UI.focus.silence = DB.settings.focusSilence;
   UI.focus.vibrate = DB.settings.focusVibrate;
   render();
+  syncChristmasCanvas();
 })();

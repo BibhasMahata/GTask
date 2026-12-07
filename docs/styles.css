@@ -1160,3 +1160,22 @@ a {
   0%   { transform: scaleY(0.75) translateX(2px); }
   100% { transform: scaleY(1.22) translateX(-4px); }
 }
+
+/* ==================== CHRISTMAS WINTER NOEL OVERLAY ==================== */
+.christmas-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.christmas-canvas.hidden {
+  display: none;
+}
+
+/* Soft frosted snow settling along the top rim of cards in Winter Noel */
+body.theme-christmas .arc-card {
+  box-shadow: inset 0 2.5px 0 rgba(240, 249, 255, 0.22), 0 8px 24px rgba(0, 0, 0, 0.24);
+}

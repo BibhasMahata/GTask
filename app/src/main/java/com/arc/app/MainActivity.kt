@@ -63,7 +63,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.arc.app.domain.AppIconOption
 import com.arc.app.domain.MainTab
+import com.arc.app.domain.ThemePreference
 import com.arc.app.service.FocusPhase
+import com.arc.app.ui.components.ChristmasSnowAndSantaOverlay
 import com.arc.app.ui.components.ConfettiController
 import com.arc.app.ui.components.ConfettiOverlay
 import com.arc.app.ui.components.formatDuration
@@ -601,6 +603,11 @@ private fun GTaskRootApp(
 
         // Paper-pop confetti celebration overlay
         ConfettiOverlay(controller = confetti)
+
+        // Christmas Winter Noel falling snow, settling snowdrifts & rare midnight Santa flyby
+        if (settings.theme == ThemePreference.CHRISTMAS_NOEL) {
+            ChristmasSnowAndSantaOverlay(modifier = Modifier.fillMaxSize())
+        }
     }
 }
 
