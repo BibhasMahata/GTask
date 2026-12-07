@@ -31,7 +31,7 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 
-private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "arc_planner.db", null, 5) {
+private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v2.db", null, 1) {
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.setForeignKeyConstraintsEnabled(true)
@@ -155,8 +155,8 @@ class ArcRepository(context: Context) {
     val sessions: StateFlow<List<StudySession>> = _sessions.asStateFlow()
 
     init {
-        seedStarterIfEmpty()
-        reloadAll()
+        runCatching { seedStarterIfEmpty() }
+        runCatching { reloadAll() }
     }
 
     fun reloadAll() {
@@ -486,24 +486,24 @@ class ArcRepository(context: Context) {
                 list.add(
                     ArcTask(
                         id = c.getLong(c.getColumnIndexOrThrow("id")),
-                        title = c.getString(c.getColumnIndexOrThrow("title")),
-                        subject = c.getString(c.getColumnIndexOrThrow("subject")),
+                        title = c.getString(c.getColumnIndexOrThrow("title")) ?: "",
+                        subject = c.getString(c.getColumnIndexOrThrow("subject")) ?: "Personal",
                         planId = if (c.isNull(c.getColumnIndexOrThrow("plan_id"))) null else c.getLong(c.getColumnIndexOrThrow("plan_id")),
-                        planName = c.getString(c.getColumnIndexOrThrow("plan_name")),
-                        kindLabel = c.getString(c.getColumnIndexOrThrow("kind_label")),
-                        notes = c.getString(c.getColumnIndexOrThrow("notes")),
+                        planName = if (c.isNull(c.getColumnIndexOrThrow("plan_name"))) null else c.getString(c.getColumnIndexOrThrow("plan_name")),
+                        kindLabel = if (c.isNull(c.getColumnIndexOrThrow("kind_label"))) null else c.getString(c.getColumnIndexOrThrow("kind_label")),
+                        notes = c.getString(c.getColumnIndexOrThrow("notes")) ?: "",
                         dueEpochDay = c.getLong(c.getColumnIndexOrThrow("due_epoch_day")),
-                        timeLabel = c.getString(c.getColumnIndexOrThrow("time_label")),
-                        status = runCatching { TaskStatus.valueOf(c.getString(c.getColumnIndexOrThrow("status"))) }.getOrDefault(TaskStatus.PENDING),
+                        timeLabel = c.getString(c.getColumnIndexOrThrow("time_label")) ?: "",
+                        status = runCatching { TaskStatus.valueOf(c.getString(c.getColumnIndexOrThrow("status")) ?: "PENDING") }.getOrDefault(TaskStatus.PENDING),
                         plannedMinutes = c.getInt(c.getColumnIndexOrThrow("planned_minutes")),
                         focusedMinutes = c.getInt(c.getColumnIndexOrThrow("focused_minutes")),
-                        recurrence = runCatching { RecurrenceRule.valueOf(c.getString(c.getColumnIndexOrThrow("recurrence"))) }.getOrDefault(RecurrenceRule.NONE),
+                        recurrence = runCatching { RecurrenceRule.valueOf(c.getString(c.getColumnIndexOrThrow("recurrence")) ?: "NONE") }.getOrDefault(RecurrenceRule.NONE),
                         alarmEnabled = c.getInt(c.getColumnIndexOrThrow("alarm_enabled")) == 1,
                         alarmHour = if (c.isNull(c.getColumnIndexOrThrow("alarm_hour"))) null else c.getInt(c.getColumnIndexOrThrow("alarm_hour")),
                         alarmMinute = if (c.isNull(c.getColumnIndexOrThrow("alarm_minute"))) null else c.getInt(c.getColumnIndexOrThrow("alarm_minute")),
-                        ringtoneUri = c.getString(c.getColumnIndexOrThrow("ringtone_uri")),
-                        ringtoneTitle = c.getString(c.getColumnIndexOrThrow("ringtone_title")),
-                        planOriginText = c.getString(c.getColumnIndexOrThrow("plan_origin"))
+                        ringtoneUri = if (c.isNull(c.getColumnIndexOrThrow("ringtone_uri"))) null else c.getString(c.getColumnIndexOrThrow("ringtone_uri")),
+                        ringtoneTitle = if (c.isNull(c.getColumnIndexOrThrow("ringtone_title"))) null else c.getString(c.getColumnIndexOrThrow("ringtone_title")),
+                        planOriginText = c.getString(c.getColumnIndexOrThrow("plan_origin")) ?: ""
                     )
                 )
             }

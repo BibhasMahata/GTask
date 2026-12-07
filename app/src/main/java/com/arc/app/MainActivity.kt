@@ -99,7 +99,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestNotificationPermissionIfNeeded()
+        runCatching { enableEdgeToEdge() }
+        runCatching { requestNotificationPermissionIfNeeded() }
         deepLinkEvents.value = intent
 
         val app = application as ArcApplication
@@ -126,13 +127,15 @@ class MainActivity : ComponentActivity() {
 
             GTaskTheme(preference = settings.theme, currentHour = currentHour) {
                 val p = LocalArcPalette.current
-                LaunchedEffect(p.isDark, p.bg) {
-                    val style = if (p.isDark) {
-                        SystemBarStyle.dark(Color.Transparent.toArgb())
-                    } else {
-                        SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb())
+                LaunchedEffect(p.isDark) {
+                    runCatching {
+                        val style = if (p.isDark) {
+                            SystemBarStyle.dark(Color.Transparent.toArgb())
+                        } else {
+                            SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb())
+                        }
+                        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                     }
-                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 }
 
                 GTaskRootApp(
