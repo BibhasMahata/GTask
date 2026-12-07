@@ -10,7 +10,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -48,10 +50,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +61,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +73,8 @@ import com.arc.app.domain.ArcTask
 import com.arc.app.domain.StudySession
 import com.arc.app.service.FocusPhase
 import com.arc.app.service.FocusUiState
+import com.arc.app.service.NowPlayingState
+import kotlinx.coroutines.delay
 import com.arc.app.ui.components.ArcCard
 import com.arc.app.ui.components.HighContrastChip
 import com.arc.app.ui.components.SectionLabel
@@ -87,6 +91,7 @@ import kotlin.math.sin
 @Composable
 fun FocusScreen(
     focusState: FocusUiState,
+    nowPlaying: NowPlayingState,
     todayOpenTasks: List<ArcTask>,
     todaySessions: List<StudySession>,
     onUpdateDraft: (title: String, subject: String, taskId: Long?, silence: Boolean, vibrate: Boolean, capVol: Boolean, capPct: Int) -> Unit,
@@ -95,7 +100,11 @@ fun FocusScreen(
     onManualPickUp: () -> Unit,
     onFinishAndSave: (markDone: Boolean) -> Unit,
     onDiscard: () -> Unit,
-    onMediaKey: (Int) -> Unit,
+    onRefreshNowPlaying: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipPrev: () -> Unit,
+    onSkipNext: () -> Unit,
+    onGrantMediaAccess: () -> Unit,
     onLaunchMusicApp: (pkg: String, label: String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -112,11 +121,16 @@ fun FocusScreen(
     } else {
         FocusOledDialView(
             state = focusState,
+            nowPlaying = nowPlaying,
             onManualFlipDown = onManualFlipDown,
             onManualPickUp = onManualPickUp,
             onFinishAndSave = onFinishAndSave,
             onDiscard = onDiscard,
-            onMediaKey = onMediaKey,
+            onRefreshNowPlaying = onRefreshNowPlaying,
+            onTogglePlayPause = onTogglePlayPause,
+            onSkipPrev = onSkipPrev,
+            onSkipNext = onSkipNext,
+            onGrantMediaAccess = onGrantMediaAccess,
             onLaunchMusicApp = onLaunchMusicApp
         )
     }
@@ -283,11 +297,16 @@ private fun FocusSetupView(
 @Composable
 private fun FocusOledDialView(
     state: FocusUiState,
+    nowPlaying: NowPlayingState,
     onManualFlipDown: () -> Unit,
     onManualPickUp: () -> Unit,
     onFinishAndSave: (Boolean) -> Unit,
     onDiscard: () -> Unit,
-    onMediaKey: (Int) -> Unit,
+    onRefreshNowPlaying: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipPrev: () -> Unit,
+    onSkipNext: () -> Unit,
+    onGrantMediaAccess: () -> Unit,
     onLaunchMusicApp: (String, String) -> Unit
 ) {
     val p = LocalArcPalette.current
@@ -326,12 +345,16 @@ private fun FocusOledDialView(
             Spacer(Modifier.height(6.dp))
             Text(state.title.ifBlank { "Focus session" }, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
-            // Dynamic Island Frosted Glass Focus Music Pill (controls Spotify / YT Music with volume cap)
+            // Dynamic Island Frosted Glass Focus Music Pill (live song title, cover art, & accurate play/pause)
             DynamicFocusMusicPill(
+                nowPlaying = nowPlaying,
                 capEnabled = state.capMusicVolume,
                 capPercent = state.volumeCapPercent,
-                isFocusRunning = state.phase == FocusPhase.RUNNING,
-                onMediaKey = onMediaKey,
+                onRefreshNowPlaying = onRefreshNowPlaying,
+                onTogglePlayPause = onTogglePlayPause,
+                onSkipPrev = onSkipPrev,
+                onSkipNext = onSkipNext,
+                onGrantMediaAccess = onGrantMediaAccess,
                 onOpenSpotify = { onLaunchMusicApp("com.spotify.music", "Spotify") }
             )
         }
@@ -444,13 +467,25 @@ private fun FocusOledDialView(
 
 @Composable
 private fun DynamicFocusMusicPill(
+    nowPlaying: NowPlayingState,
     capEnabled: Boolean,
     capPercent: Int,
-    isFocusRunning: Boolean,
-    onMediaKey: (Int) -> Unit,
+    onRefreshNowPlaying: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipPrev: () -> Unit,
+    onSkipNext: () -> Unit,
+    onGrantMediaAccess: () -> Unit,
     onOpenSpotify: () -> Unit
 ) {
-    var playing by remember { mutableStateOf(true) }
+    // Poll live MediaSession / AudioManager playback state so icon, song title & cover stay 100% accurate
+    LaunchedEffect(Unit) {
+        while (true) {
+            onRefreshNowPlaying()
+            delay(900L)
+        }
+    }
+
+    val playing = nowPlaying.isPlaying
     val inf = rememberInfiniteTransition(label = "musicWave")
     val wavePhase by inf.animateFloat(
         initialValue = 0f,
@@ -458,6 +493,13 @@ private fun DynamicFocusMusicPill(
         animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
         label = "wave"
     )
+
+    val trackLine = when {
+        nowPlaying.title.isNotBlank() && nowPlaying.artist.isNotBlank() -> "${nowPlaying.title} — ${nowPlaying.artist}"
+        nowPlaying.title.isNotBlank() -> nowPlaying.title
+        !nowPlaying.hasSessionAccess -> "Tap cover to show song & art${if (capEnabled) " · Cap $capPercent%" else ""}"
+        else -> if (capEnabled) "No song playing · Cap $capPercent%" else "No song playing"
+    }
 
     Surface(
         modifier = Modifier
@@ -472,7 +514,7 @@ private fun DynamicFocusMusicPill(
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val ampScale = if (playing && isFocusRunning) 1f else 0.35f
+                val ampScale = if (playing) 1f else 0.25f
                 val layers = listOf(
                     Triple(Color(0xFFF59E0B).copy(alpha = 0.72f), 11f * ampScale, 0f),
                     Triple(Color(0xFFFDBA74).copy(alpha = 0.62f), 9f * ampScale, 1.4f),
@@ -487,7 +529,7 @@ private fun DynamicFocusMusicPill(
                     for (i in 0..steps) {
                         val t = i / steps.toFloat()
                         val x = startX + (endX - startX) * t
-                        val env = sin(t * PI).toFloat() // taper smoothly to 0 at edges
+                        val env = sin(t * PI).toFloat()
                         val yOff = (sin(t * 9.0 + wavePhase + offset).toFloat() * 0.5f + 0.5f) * amp * env
                         path.lineTo(x, h - yOff - 1.5f)
                     }
@@ -503,49 +545,54 @@ private fun DynamicFocusMusicPill(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Circular album/music badge (tappable to open music app)
+                // Circular cover art (real album art when MediaSession access is granted; tap to grant or open Spotify)
                 Box(
                     Modifier
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFF9A3412))))
-                        .clickable { onOpenSpotify() },
+                        .clickable {
+                            if (!nowPlaying.hasSessionAccess) onGrantMediaAccess() else onOpenSpotify()
+                        },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Outlined.MusicNote, "Music", tint = Color.White, modifier = Modifier.size(22.dp))
+                    if (nowPlaying.albumArt != null) {
+                        Image(
+                            bitmap = nowPlaying.albumArt.asImageBitmap(),
+                            contentDescription = "Album cover",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(Icons.Outlined.MusicNote, "Music", tint = Color.White, modifier = Modifier.size(22.dp))
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        if (capEnabled) "Focus Audio · Capped at $capPercent%" else "Focus Audio · Media Controls",
-                        color = Color.White.copy(alpha = 0.92f),
+                        trackLine,
+                        color = Color.White.copy(alpha = 0.94f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        modifier = Modifier.basicMarquee()
                     )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(18.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { onMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = onSkipPrev, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Outlined.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
-                        IconButton(
-                            onClick = {
-                                playing = !playing
-                                onMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-                            },
-                            modifier = Modifier.size(34.dp)
-                        ) {
+                        IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(34.dp)) {
                             Icon(
                                 if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                                "Play or pause",
+                                if (playing) "Pause" else "Play",
                                 tint = Color.White,
                                 modifier = Modifier.size(25.dp)
                             )
                         }
-                        IconButton(onClick = { onMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) }, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = onSkipNext, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Outlined.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
                     }

@@ -374,8 +374,10 @@ private fun GTaskRootApp(
 
                             MainTab.FOCUS -> {
                                 val todayEpoch = LocalDate.now().toEpochDay()
+                                val nowPlaying by app.focusManager.audioCap.nowPlaying.collectAsState()
                                 FocusScreen(
                                     focusState = focusState,
+                                    nowPlaying = nowPlaying,
                                     todayOpenTasks = tasks.filter { it.dueEpochDay == todayEpoch && !it.isDone },
                                     todaySessions = sessions.filter { it.dateEpochDay == todayEpoch },
                                     onUpdateDraft = { title, subj, taskId, silence, vib, capVol, capPct ->
@@ -397,7 +399,14 @@ private fun GTaskRootApp(
                                         app.focusManager.discardSession()
                                         toast("Focus session discarded")
                                     },
-                                    onMediaKey = { code -> app.focusManager.audioCap.sendMediaKey(code) },
+                                    onRefreshNowPlaying = { app.focusManager.audioCap.refreshNowPlaying() },
+                                    onTogglePlayPause = { app.focusManager.audioCap.togglePlayPause() },
+                                    onSkipPrev = { app.focusManager.audioCap.skipPrevious() },
+                                    onSkipNext = { app.focusManager.audioCap.skipNext() },
+                                    onGrantMediaAccess = {
+                                        toast("Enable 'GTask Focus Music Island' to show live song title & album cover")
+                                        app.focusManager.audioCap.openMediaSessionAccessSettings()
+                                    },
                                     onLaunchMusicApp = { pkg, label ->
                                         val ok = app.focusManager.audioCap.launchMusicApp(pkg)
                                         if (!ok) toast("$label is not installed on this device")

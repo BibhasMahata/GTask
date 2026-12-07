@@ -159,6 +159,17 @@
                 android:value="Custom task alarm ringtone and full-screen reminder alert" />
         </service>
 
+        <!-- Optional media session listener for live Spotify/YT Music song title, cover art, and exact play/pause sync -->
+        <service
+            android:name=".service.GTaskMediaListenerService"
+            android:exported="true"
+            android:label="GTask Focus Music Island"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- Internal alarm trigger only (never exposed to third-party apps) -->
         <receiver
             android:name=".service.TaskRingAlarmReceiver"

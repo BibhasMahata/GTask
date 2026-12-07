@@ -1,96 +1,45 @@
-<div align="center">
+# GTask — Calm Study Planner, Focus Tracker & Streak Collector
 
-# GTask
+[![Latest Release](https://img.shields.io/github/v/release/BibhasMahata/GTask?color=F59E0B&label=Latest%20APK)](https://github.com/BibhasMahata/GTask/releases/latest)
+[![Live Web App](https://img.shields.io/badge/Web%20App-Live%20PWA-38BDF8?logo=googlechrome&logoColor=white)](https://bibhasmahata.github.io/GTask/)
+[![Platform](https://img.shields.io/badge/Android-8.0%2B%20%7C%20Web%20PWA-10B981)](https://github.com/BibhasMahata/GTask/releases/latest)
+[![Changelog](https://img.shields.io/badge/Updates-CHANGELOG.md-A855F7)](./CHANGELOG.md)
 
-**A calm, offline-first Android study planner, open-ended face-down Focus tracker, and streak collector — engineered for deep work without the clutter.**
+**GTask (`v2.11`)** is a calm, offline-first, security-hardened study planner and open-ended Focus tracker built in **Jetpack Compose (Android)** with a matching **responsive offline-first Web App (PWA)**.
 
-[![Launch Web App](https://img.shields.io/badge/Launch_Web_App-Live_PWA-2F6B4F?style=for-the-badge&logo=googlechrome&logoColor=white)](https://bibhasmahata.github.io/GTask/)
-[![Download v2.3 APK](https://img.shields.io/badge/Download-GTask_v2.3_(4.3_MB)-C2562F?style=for-the-badge&logo=android&logoColor=white)](https://github.com/BibhasMahata/GTask/releases/tag/v2.3)
-[![Platform](https://img.shields.io/badge/Android_8.0%2B_%7C_Web_PWA-3E7C59?style=for-the-badge)](https://bibhasmahata.github.io/GTask/)
-[![Security](https://img.shields.io/badge/Keystore-AES--256--GCM-1E253D?style=for-the-badge)](https://github.com/BibhasMahata/GTask#security--privacy-first)
-
-</div>
-
----
-
-## Why GTask?
-
-Most productivity apps drown you in feeds, subscriptions, and rigid countdown timers. **GTask** strips away the noise and gives you four focused spaces — **Today**, **Plans**, **Focus**, and **Stats** — wrapped in an adaptive interface that breathes with your day and keeps all your data strictly on your device.
-
-> **[Get the latest release (`GTask-v2.3-release.apk` · 4.3 MB) ›](https://github.com/BibhasMahata/GTask/releases/tag/v2.3)**
+> **Try it instantly in your browser:** https://bibhasmahata.github.io/GTask/  
+> **Download Android APK (`v2.11`):** https://github.com/BibhasMahata/GTask/releases/latest  
+> **Full Version History (Android & Web):** [CHANGELOG.md](./CHANGELOG.md)
 
 ---
 
-## What Makes It Different
+## Highlights
 
-### 1. Face-Down Focus with Physical Flip Haptics
-No forced 25-minute countdowns. Enter what you are working on (or tap a task from Today), set your phone **face-down**, and work as long as you want:
-- **1 crisp buzz** when placed face-down — tracking starts (or resumes) and optional Do Not Disturb engages.
-- **2 distinct buzzes** when picked face-up — tracking pauses so you can check how long you worked.
-- **Full-Height OLED Ambient Dial** — a distraction-free dark dial synced to your active theme with `HH : MM : SS` elapsed readout and glowing sweep arc.
-
-### 2. Offline Study Roadmap Importer
-Turn raw syllabi and study schedules into daily scheduled tasks in three steps (**Choose → Check → Start**):
-- Imports `.docx`, `.pdf`, `.md`, and `.txt` files—or pasted outlines—completely **offline** on-device.
-- Organizes roadmaps into expandable **Months, Weeks, Days, Goals, Self-Checks, and Learning Links**.
-- Respects **One task per day** and **Keep Sundays free** scheduling rules.
-- Optional **HTTPS-only AI Cleanup** if you want to supply your own endpoint and API key.
-
-### 3. Living Sky & 11 Adaptive Themes
-- **Living Sky** automatically transitions across **6 time-of-day palettes** (*Midnight, Dawn, Morning, Afternoon, Evening, Night*) paired with a live animated sun/moon header icon.
-- **10 more curated themes** ready to switch in one tap: *Warm Paper*, *Warm Paper Auto*, *Espresso Ink*, *Sage Linen*, *Sky Frost*, *Sakura Cream*, *Midnight Indigo*, *Obsidian Gold*, *Cyber Neon*, and *Synthwave Pulse*.
-
-### 4. Tactile Progress, Stats & Day Breakdown
-- **Animated Waveform Progress Bars** and **confetti paper-pop bursts** when you complete tasks, goals, or self-checks.
-- **Tappable 7-Day Bar Chart** that opens a full **Day Breakdown** screen with an interactive **6 AM–11 PM hourly bar graph**, subject split, and timestamped session log.
-- **Swipeable Analytics Card**: slide seamlessly between your theme-synced **5-Week Activity Heatmap** and an ever-growing **Monthly Comparison Curved Line Graph**.
-
-### 5. Swipeable Holographic Collector Pass & 9 Crests
-Every unbroken day builds toward **9 living timepiece medallions** (*Spark Keeper · 7d*, *Steady Flame · 14d*, *Iron Habit · 28d*, *Deep Forge · 60d*, *Quarter Master · 90d*, *Blaze Runner · 150d*, *Solstice Crown · 180d*, *Aurora Sentinel · 270d*, and *Eternal Sun · 365d*).
-- Swipe through a **3-card Holographic Collector Pass** (*Focus*, *Rhythm*, and *Mastery* editions).
-- Save crisp PNG passes to `Pictures/GTask` or share directly to Instagram, WhatsApp, X, LinkedIn, or Snapchat with customizable *Hype / Chill / Minimal* captions.
-
-### 6. Reliable Alarms & Home Screen Widgets
-- **Full-Screen Task Alarms** with custom system ringtone picker, snooze, and one-tap **Start Focus Now**.
-- **3 Home Screen Widgets**: *Study Time*, *Subjects (7d)*, and *Today & Upcoming*.
+- **Open-Ended Face-Down Focus Mode:** Lay your phone face-down to start tracking deep work with physical vibration haptics (1 buzz start, 2 buzzes pause) and optional Do Not Disturb. On PC/Web, press Spacebar with synthesized tactile buzz feedback.
+- **Dynamic Island Focus Music Player:**
+  - **Android:** Native **30% / 35% / 40% Music Volume Cap** via `AudioManager` (automatically restores your original volume after Focus), quick-launch for **Spotify** & **YouTube Music**, plus live song title, artist, album cover art, and accurate Play/Pause sync via `MediaSessionManager`.
+  - **Web App:** Floating **draggable & minimizable** glass music island with live YouTube / YouTube Music cover art & marquee title, animated glowing wave ribbons, plus 3 offline Focus Soundscapes (*Warm Brown Noise*, *Midnight Rain*, *Velvet Lo-Fi Drone*).
+- **15 Live Themes & 6 Dynamic App Icons:**
+  - 11 built-in themes (including time-adaptive **Living Sky**) + **4 exclusive streak-unlock themes** (*Crimson Ember* at 150d, *Solstice Gold* at 180d, *Aurora Prism* at 270d, *Eternal Diamond* at 365d).
+  - Default **Obsidian OLED** logo + 5 unlockable alternate app icons (starting with **Living Sky Horizon** at 90 days) with live Android launcher icon switching and tappable reward previews even while locked.
+- **Offline Study Roadmaps:** Import `.docx`, `.pdf`, `.md`, or `.txt` syllabi 100% locally on-device into structured Months, Weeks, Days, Goals, and Self-Checks.
+- **In-Place Self-Updater (Zero Data Loss):** Update directly from **Settings → App Updates** on Android or **Settings → Check & Update Web App** on Web while keeping all tasks, study plans, streaks, themes, and encrypted keys intact.
+- **3 Home-Screen Widgets (Android):** *Study Time*, *Subjects*, and *Today & Upcoming* with live widget picker previews.
 
 ---
 
-## Security & Privacy First
+## Security & Privacy Architecture
 
-GTask is built offline-first with defense-in-depth across storage, networking, and document parsing:
-
-| Protection | Implementation |
-| :--- | :--- |
-| **Encrypted Secrets** | Optional AI API keys are encrypted with **Android Keystore AES-256-GCM** (unique 12-byte IV per write). |
-| **Zero Cloud Leakage** | `allowBackup="false"`, strict `backup_rules.xml` & `data_extraction_rules.xml`, and zero analytics SDKs. |
-| **Transport Hardening** | `usesCleartextTraffic="false"` and HTTPS-only `network_security_config.xml`. |
-| **SSRF Protection** | AI endpoints validate `https://`, block redirects, and reject `localhost` / private / loopback IPs. |
-| **Safe Document Parsers** | Bounded streams (`15 MB` file / `10 MB` XML / `300` PDF pages), max 200 ZIP entries, and XXE/DTD disabled. |
-| **Screen & Lock Privacy** | Optional `FLAG_SECURE` (hides app in Recents & blocks screenshots) and lock-screen notification redaction. |
-| **Lean Release Binary** | R8 code shrinking + resource shrinking (`isDebuggable="false"`), producing a **4.29 MB** release APK. |
+| Protection | Android App | Web App (PWA) |
+|---|---|---|
+| **Storage** | 100% local Room DB (`allowBackup="false"`) | 100% local `localStorage` + `IndexedDB` |
+| **Secret Encryption** | Android Keystore **AES-256-GCM** | Web Crypto **AES-256-GCM** (non-extractable) |
+| **Update Integrity** | **SHA-256 APK signing cert pinning** + anti-downgrade + 50 MB cap | Network-first SW + asset-only cache refresh |
+| **UI / XSS Defense** | `filterTouchesWhenObscured` tapjacking guard + optional `FLAG_SECURE` | Strict CSP (`object-src 'none'`, `base-uri 'none'`) + prototype-pollution guard |
+| **Network & Imports** | HTTPS-only, SSRF/IPv6/CGNAT/credential blocking, Zip-bomb & XXE limits | HTTPS-only AI endpoints, strict JSON backup schema allowlist |
 
 ---
 
-## Tech Stack
+## Recent Updates
 
-- **Language & UI:** Kotlin, Jetpack Compose (`compose-bom:2026.02.01`), Material 3
-- **Persistence:** Parameterized `SQLiteOpenHelper` + reactive Kotlin `StateFlow`
-- **Background & Sensors:** Accelerometer + Proximity face-down detector, Foreground Services, `WorkManager`, `AlarmManager`
-- **Document Parsing:** Hardened `ZipInputStream` + SAX XML (`.docx`) and `pdfbox-android` (`.pdf`)
-
----
-
-## Install or Build
-
-### Quick Install
-1. Download **`GTask-v2.3-release.apk`** from [**Releases**](https://github.com/BibhasMahata/GTask/releases/tag/v2.3).
-2. Open the APK on your Android 8.0+ phone and allow installation from your browser/files app.
-
-### Build From Source
-```bash
-git clone https://github.com/BibhasMahata/GTask.git
-cd GTask
-# Ensure sdk.dir is set in local.properties (or ANDROID_HOME is exported)
-gradle assembleRelease
-```
+See [CHANGELOG.md](./CHANGELOG.md) for the complete version-by-version breakdown of what was added, fixed, and removed across both Android and Web.

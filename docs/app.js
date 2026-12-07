@@ -1,10 +1,10 @@
-/* GTask Web App (PWA) v2.0 — Offline-first, zero external runtime dependencies, CSP script-src 'self' safe */
+/* GTask Web App (PWA) v2.11 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.10';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.10';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.10/GTask-v2.10-release.apk';
+  const WEB_APP_VERSION = '2.11';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.11';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.11/GTask-v2.11-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const STORAGE_KEY = 'gtask_pwa_state_v4';
@@ -556,9 +556,11 @@
     },
     music: {
       visible: false,
+      minimized: false,
+      pos: null,
       mode: 'ambient',
       playing: false,
-      capPercent: 35,
+      userPaused: false,
       trackIdx: 0,
       title: 'Warm Brown Noise · Focus Soundscape',
       artUrl: '',
@@ -684,6 +686,21 @@
     }
   }
 
+  function fetchYouTubeOEmbed(videoId) {
+    if (!videoId) return;
+    const url = `https://www.youtube.com/oembed?url=${encodeURIComponent('https://www.youtube.com/watch?v=' + videoId)}&format=json`;
+    fetch(url).then(r => (r.ok ? r.json() : null)).then(data => {
+      if (!data || UI.music.mode !== 'youtube') return;
+      if (data.title) {
+        UI.music.title = data.author_name ? `${data.title} — ${data.author_name}` : data.title;
+      }
+      if (data.thumbnail_url) {
+        UI.music.artUrl = data.thumbnail_url;
+      }
+      renderMusicIsland();
+    }).catch(() => {});
+  }
+
   function playYouTubeInIsland(videoId, listId) {
     stopAmbientAudio();
     UI.music.mode = 'youtube';
@@ -692,12 +709,11 @@
     UI.music.userPaused = false;
     UI.music.ytVideoId = videoId;
     UI.music.ytListId = listId;
-    UI.music.artUrl = videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '';
+    UI.music.artUrl = videoId ? `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` : '';
     UI.music.title = listId ? 'Loading YouTube playlist...' : 'Loading YouTube track...';
     renderMusicIsland();
+    if (videoId) fetchYouTubeOEmbed(videoId);
 
-    // Tear down any previous player and build the iframe ourselves so that
-    // allow="autoplay; encrypted-media" is present BEFORE load (required for sound).
     if (ytPlayer && typeof ytPlayer.destroy === 'function') {
       try { ytPlayer.destroy(); } catch {}
     }
@@ -736,26 +752,21 @@
     host.appendChild(ifr);
 
     ensureYouTubeApi(() => {
-      const cap = () => Math.min(40, Math.max(20, UI.music.capPercent));
       ytPlayer = new window.YT.Player('yt-player-frame', {
         events: {
           onReady: e => {
             e.target.unMute();
-            e.target.setVolume(cap());
             if (!UI.music.userPaused) e.target.playVideo();
             setTimeout(() => { syncYtMetadata(e.target); renderMusicIsland(); }, 600);
           },
           onStateChange: e => {
             const S = window.YT.PlayerState;
-            // Always enforce the volume cap
-            try { e.target.setVolume(cap()); } catch {}
             if (e.data === S.PLAYING) {
               try { e.target.unMute(); } catch {}
               UI.music.playing = true;
             } else if (e.data === S.PAUSED || e.data === S.ENDED) {
               UI.music.playing = false;
             } else {
-              // BUFFERING / CUED / UNSTARTED — keep current visual state (no flicker)
               syncYtMetadata(e.target);
               renderMusicIsland();
               return;
@@ -784,7 +795,7 @@
         UI.music.title = data.author ? `${data.title} — ${data.author}` : data.title;
       }
       if (data && data.video_id) {
-        UI.music.artUrl = `https://i.ytimg.com/vi/${data.video_id}/hqdefault.jpg`;
+        UI.music.artUrl = `https://i.ytimg.com/vi/${data.video_id}/mqdefault.jpg`;
       }
     } catch {}
   }
@@ -801,8 +812,42 @@
     UI.music.playing = true;
     UI.music.title = tr.title;
     UI.music.artUrl = '';
-    startAmbientAudio(tr.id, UI.music.capPercent);
+    startAmbientAudio(tr.id, 35);
     renderMusicIsland();
+  }
+
+  function bindIslandDrag(layer) {
+    const pill = layer.querySelector('.music-island');
+    if (!pill) return;
+    let dragging = false, startX = 0, startY = 0, origL = 0, origT = 0;
+
+    pill.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
+      dragging = true;
+      const rect = layer.getBoundingClientRect();
+      startX = e.clientX;
+      startY = e.clientY;
+      origL = rect.left;
+      origT = rect.top;
+      pill.setPointerCapture(e.pointerId);
+    });
+
+    pill.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      const rect = layer.getBoundingClientRect();
+      const maxL = Math.max(8, window.innerWidth - rect.width - 8);
+      const maxT = Math.max(8, window.innerHeight - rect.height - 8);
+      const nextL = Math.max(8, Math.min(maxL, origL + (e.clientX - startX)));
+      const nextT = Math.max(8, Math.min(maxT, origT + (e.clientY - startY)));
+      UI.music.pos = { x: Math.round(nextL), y: Math.round(nextT) };
+      layer.classList.add('custom-pos');
+      layer.style.left = `${UI.music.pos.x}px`;
+      layer.style.top = `${UI.music.pos.y}px`;
+    });
+
+    const endDrag = () => { dragging = false; };
+    pill.addEventListener('pointerup', endDrag);
+    pill.addEventListener('pointercancel', endDrag);
   }
 
   function renderMusicIsland() {
@@ -812,28 +857,45 @@
     if (!m.visible) {
       layer.classList.add('hidden');
       layer.innerHTML = '';
+      layer.dataset.sig = '';
       return;
     }
     const wasHidden = layer.classList.contains('hidden');
     layer.classList.remove('hidden');
+    layer.classList.toggle('mini', !!m.minimized);
+    if (m.pos) {
+      layer.classList.add('custom-pos');
+      layer.style.left = `${m.pos.x}px`;
+      layer.style.top = `${m.pos.y}px`;
+    } else {
+      layer.classList.remove('custom-pos');
+      layer.style.left = '';
+      layer.style.top = '';
+    }
+
     const playIcon = m.playing
-      ? '<svg width="19" height="19" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>'
-      : '<svg width="19" height="19" fill="currentColor" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
+      ? '<svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>'
+      : '<svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
+
+    const artInner = m.artUrl
+      ? `<img src="${esc(m.artUrl)}" alt="Cover" />`
+      : `<svg width="16" height="16" fill="none" stroke="#fff" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`;
 
     const mountedBefore = !wasHidden && !!layer.firstElementChild;
-    const html = `
-      <div class="music-island ${m.playing ? '' : 'paused'} ${mountedBefore ? 'no-pop' : ''}">
-        <div class="island-art ${m.playing ? 'spinning' : ''}">
-          ${m.artUrl
-            ? `<img src="${esc(m.artUrl)}" alt="Album art" />`
-            : `<svg width="18" height="18" fill="none" stroke="#fff" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`}
-        </div>
+    const html = m.minimized ? `
+      <div class="music-island mini-pill ${m.playing ? '' : 'paused'} ${mountedBefore ? 'no-pop' : ''}" title="Drag to move · Click expand for full controls">
+        <div class="island-art ${m.playing ? 'spinning' : ''}">${artInner}</div>
+        <button data-action="music-toggle" class="island-btn" aria-label="${m.playing ? 'Pause' : 'Play'}">${playIcon}</button>
+        <button data-action="music-minimize" class="island-close" aria-label="Expand music island" title="Expand">⤢</button>
+      </div>
+    ` : `
+      <div class="music-island ${m.playing ? '' : 'paused'} ${mountedBefore ? 'no-pop' : ''}" title="Drag anywhere on screen">
+        <div class="island-art ${m.playing ? 'spinning' : ''}">${artInner}</div>
         <div class="island-body">
           <div class="island-top">
             <div class="island-marquee-wrap">
               <span class="island-marquee">${esc(m.title)}</span>
             </div>
-            <span class="island-cap-badge">${m.capPercent}%</span>
           </div>
           <div class="island-controls">
             <button data-action="music-prev" class="island-btn" aria-label="Previous">
@@ -847,7 +909,10 @@
             </button>
           </div>
         </div>
-        <button data-action="music-close" class="island-close" aria-label="Close music player">✕</button>
+        <div class="island-actions-col">
+          <button data-action="music-minimize" class="island-close" aria-label="Minimize" title="Minimize">−</button>
+          <button data-action="music-close" class="island-close" aria-label="Close" title="Close">✕</button>
+        </div>
         <svg class="island-wave-svg" viewBox="0 0 260 28" preserveAspectRatio="none" aria-hidden="true">
           <defs>
             <linearGradient id="iw1" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -870,18 +935,17 @@
         </svg>
       </div>
     `;
-    // Skip identical re-renders (global render() ticks) so the pill never re-pops or restarts animations
     const sig = html.replace(/ no-pop/g, '');
     if (mountedBefore && layer.dataset.sig === sig) return;
     layer.dataset.sig = sig;
     layer.innerHTML = html;
-    // CSP blocks inline onerror, so attach a listener: broken thumbnail -> fall back to the music-note art
+    bindIslandDrag(layer);
     const artImg = layer.querySelector('.island-art img');
     if (artImg) {
       artImg.addEventListener('error', () => {
         const holder = artImg.parentElement;
         artImg.remove();
-        if (holder) holder.innerHTML = '<svg width="18" height="18" fill="none" stroke="#fff" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+        if (holder) holder.innerHTML = '<svg width="16" height="16" fill="none" stroke="#fff" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
         UI.music.artUrl = '';
       }, { once: true });
     }
@@ -1732,11 +1796,11 @@
         ` : ''}
         <a href="${APK_RELEASE_URL}" target="_blank" rel="noopener noreferrer" class="apk-card">
           <div style="display:flex;align-items:center;justify-content:space-between">
-            <span style="font-size:12.5px;font-weight:800;color:var(--acc)">ANDROID APP · v2.3</span>
+            <span style="font-size:12.5px;font-weight:800;color:var(--acc)">ANDROID APP · v${WEB_APP_VERSION}</span>
             ${IC.dl}
           </div>
           <div style="font-size:13px;font-weight:600">Download Hardened APK</div>
-          <div style="font-size:11.5px;color:var(--mute)">4.29 MB · Offline face-down sensor &amp; Keystore AES-256</div>
+          <div style="font-size:11.5px;color:var(--mute)">Offline face-down sensor, volume cap &amp; Keystore AES-256</div>
         </a>
       </div>
     `;
@@ -2295,32 +2359,26 @@
             </div>
 
             <button data-action="arm-focus" class="btn-pri" style="width:100%;margin-top:16px;padding:15px;font-size:15.5px">
-              Ready – enter OLED Focus Dial
+              Ready – enter Focus Dial
             </button>
             <div style="text-align:center;font-size:12px;color:var(--mute);margin-top:8px">
               No preset countdown. Time counts up cleanly so you see how long you genuinely stayed in flow.
             </div>
           </div>
 
-          <!-- Focus Music & 30-40% Volume Cap Card -->
+          <!-- Focus Music · Floating Draggable Island -->
           <div class="arc-card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
               <div class="section-label" style="margin:0">Focus Music · Floating Island</div>
-              <span class="pill" style="background:var(--accSoft);color:var(--acc)">Capped ≤ ${UI.music.capPercent}%</span>
+              <span class="pill" style="background:var(--accSoft);color:var(--acc)">Drag &amp; Minimize</span>
             </div>
             <div style="display:flex;gap:8px;margin-bottom:10px">
               <input id="focus-yt-url" class="inp" value="${esc(UI.music.ytUrlInput)}" placeholder="Paste YouTube or YT Music track / playlist link..." style="flex:1" />
               <button data-action="play-yt-music" class="btn-pri" style="white-space:nowrap">Play</button>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
               ${AMBIENT_TRACKS.map((tr, i) => `
                 <button data-action="play-ambient" data-idx="${i}" class="chip ${UI.music.visible && UI.music.mode === 'ambient' && UI.music.trackIdx === i ? 'on' : ''}">${esc(tr.title.split(' · ')[0])}</button>
-              `).join('')}
-            </div>
-            <div style="display:flex;align-items:center;gap:6px">
-              <span style="font-size:12px;color:var(--mute);margin-right:4px">Volume cap:</span>
-              ${[30, 35, 40].map(pct => `
-                <button data-action="set-music-cap" data-pct="${pct}" class="chip ${UI.music.capPercent === pct ? 'on' : ''}" style="padding:4px 10px;font-size:11.5px">Max ${pct}%</button>
               `).join('')}
             </div>
           </div>
@@ -3463,7 +3521,7 @@
           break;
         }
         playYouTubeInIsland(parsed.videoId, parsed.listId);
-        toast(`Playing in Focus Island (capped at ${UI.music.capPercent}%)`);
+        toast('Playing in Focus Island — drag anywhere or click − to minimize');
         break;
       }
 
@@ -3472,17 +3530,10 @@
         render();
         break;
 
-      case 'set-music-cap': {
-        const pct = Math.min(40, Math.max(20, Number(el.dataset.pct) || 35));
-        UI.music.capPercent = pct;
-        if (ambientNodes) ambientNodes.setCap(pct);
-        if (ytPlayer && typeof ytPlayer.setVolume === 'function') {
-          try { ytPlayer.setVolume(pct); } catch {}
-        }
-        render();
-        toast(`Focus music volume capped at ${pct}%`);
+      case 'music-minimize':
+        UI.music.minimized = !UI.music.minimized;
+        renderMusicIsland();
         break;
-      }
 
       case 'music-toggle':
         if (UI.music.mode === 'youtube' && ytPlayer) {
@@ -3494,7 +3545,6 @@
             } else {
               UI.music.userPaused = false;
               ytPlayer.unMute();
-              ytPlayer.setVolume(UI.music.capPercent);
               ytPlayer.playVideo();
               UI.music.playing = true;
             }
@@ -3505,7 +3555,7 @@
             UI.music.playing = false;
           } else {
             const tr = AMBIENT_TRACKS[UI.music.trackIdx] || AMBIENT_TRACKS[0];
-            startAmbientAudio(tr.id, UI.music.capPercent);
+            startAmbientAudio(tr.id, 35);
             UI.music.playing = true;
           }
         }

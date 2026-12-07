@@ -1,0 +1,114 @@
+# GTask Changelog — Android & Web App
+
+Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web) is tracked below with what was **Added**, **Changed / Fixed**, and **Removed**.
+
+---
+
+## v2.11 (Latest)
+### Android
+- **Added:** Live **MediaSession** integration (`GTaskMediaListenerService`) to display the real currently playing **song title, artist, and album cover art** on the Focus Music Island (works with Spotify, YouTube Music, Apple Music, and any media player).
+- **Fixed:** Pause & Resume inversion bug on the Focus Music Pill — now polls real `MediaController` / `AudioManager.isMusicActive` state and sends explicit `play()` / `pause()` commands instead of blind toggle keys.
+- **Changed:** Synced version across Gradle (`versionCode = 13`, `versionName = "2.11"`), README, and release metadata.
+
+### Web App (PWA)
+- **Added:** **Draggable Focus Music Island** — drag the floating pill anywhere on screen (mouse or touch, clamped inside viewport).
+- **Added:** **Minimize / Expand (`−` / `⤢`)** mode collapsing the island into a sleek mini-pill (spinning cover art + play/pause).
+- **Added:** Instant YouTube `oEmbed` metadata lookup so the real song title, artist, and cover thumbnail load immediately on the island.
+- **Fixed:** Sidebar Android download card now dynamically displays the true current version (`v2.11`) instead of stale `v2.3`.
+- **Changed:** Removed `"OLED"` wording from the Web Focus button (`Ready – enter Focus Dial`).
+- **Removed:** Removed the non-functional Web audio volume cap controls (native `30–40%` volume capping remains exclusive to the Android app via `AudioManager`).
+
+---
+
+## v2.10
+### Android
+- **Fixed:** Declared Android 11+ `<queries>` for `com.spotify.music`, `com.spotify.lite`, `com.google.android.apps.youtube.music`, and `com.google.android.youtube` so Spotify and YouTube Music are detected and launched reliably.
+
+### Web App (PWA)
+- **Fixed:** Built the YouTube embed `<iframe>` with `allow="autoplay; encrypted-media"` before load, switched Service Worker fetches to `cache: 'no-cache'`, and cache-busted `app.js` / `styles.css` so updates load immediately.
+- **Fixed:** Prevented redundant re-renders from re-triggering the island pop-in animation when pausing/resuming; added broken thumbnail fallback.
+- **Changed:** Compacted the Dynamic Island pill dimensions (`300px` max width, `38px` circular art).
+
+---
+
+## v2.9
+### Android
+- **Added:** Native **30% / 35% / 40% Music Volume Cap** via `AudioManager` during Focus Mode, with automatic clamping of accidental volume bumps and automatic volume restoration when Focus ends.
+- **Added:** Frosted-glass **Dynamic Island Focus Music Pill** with animated glowing wave ribbons and Spotify / YT Music quick-launch buttons.
+
+### Web App (PWA)
+- **Added:** Floating **Dynamic Island Music Pill** supporting YouTube / YouTube Music links plus 3 built-in offline **Focus Soundscapes** (*Warm Brown Noise*, *Midnight Rain*, *Velvet Lo-Fi Drone*).
+
+---
+
+## v2.8 — Security Hardening Update
+### Android
+- **Added:** Cryptographic **APK SHA-256 signing certificate pinning**, package ID check (`com.arc.app`), anti-downgrade `versionCode` check, and 50 MB hard cap in `AppUpdater`.
+- **Added:** **Tapjacking / screen-overlay defense** (`filterTouchesWhenObscured = true`) on `MainActivity`.
+- **Added:** Release logcat stripping (`Log.v/d/i`) via R8 and automatic stale update APK cleanup on startup.
+- **Fixed:** Hardened SSRF & URL checks to block embedded credentials (`user:pass@host`), CGNAT, multicast, and IPv6 ULA ranges.
+
+### Web App (PWA)
+- **Added:** Strict JSON backup import sanitization with prototype-pollution reviver (`__proto__`, `constructor`, `prototype`) and field allowlists.
+- **Added:** Tightened Content Security Policy (`object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `upgrade-insecure-requests`).
+
+---
+
+## v2.7 — In-App Self-Updater
+### Android
+- **Added:** **Settings → App Updates** — checks GitHub Releases over HTTPS, downloads the signed APK with live progress inside GTask, and launches Android's in-place updater via scoped `FileProvider` (preserving all local data).
+
+### Web App (PWA)
+- **Added:** **Settings → Check & Update Web App** — refreshes the Service Worker (`SKIP_WAITING`) and clears only HTTP asset caches while preserving `localStorage` and `IndexedDB`.
+
+---
+
+## v2.6 — 4 New Streak Icons & Exclusive Themes
+### Android & Web
+- **Added:** 4 new Nano Banana streak-unlockable app icons paired with 4 exclusive themes:
+  - **150 Days (5 Months):** **Crimson Ember** icon + theme
+  - **180 Days (6 Months):** **Solstice Gold** icon + theme
+  - **270 Days (9 Months):** **Aurora Prism** icon + theme
+  - **365 Days (1 Year):** **Eternal Diamond** icon + theme
+- **Added:** Tappable reward previews on every milestone badge even while locked.
+
+---
+
+## v2.5
+### Android & Web
+- **Added:** Tappable 3-month (`90-day`) badge reward preview showing the **Living Sky Horizon** logo before unlocking.
+- **Added:** Synthesized PC/desktop **vibration buzz sound** via Web Audio API when Focus starts (1 buzz) or pauses (2 buzzes).
+- **Fixed:** Switched Web Service Worker to network-first and cleared legacy `v1/v2/v3` demo streak caches.
+
+---
+
+## v2.4 — New Brand Logos & Dynamic Launcher Switching
+### Android & Web
+- **Added:** New default **Obsidian OLED Focus Ring** app logo across Android adaptive icons (`mipmap-*dpi`) and Web PWA icons.
+- **Added:** **Living Sky Horizon** alternate app logo unlocked at a 90-day (3-month) streak with dynamic Android `<activity-alias>` switching.
+
+---
+
+## v2.3
+### Android
+- **Added:** Real home-screen widget previews (`previewLayout` + `previewImage`) for all 3 widgets (*Study Time*, *Subjects*, *Today & Upcoming*).
+- **Fixed:** Compose `BackHandler` navigation so Android's Back button returns cleanly through screens instead of exiting immediately.
+- **Fixed:** `Settings` `"Active"` pill text wrapping and permanent transactional `clearAllLocalData()` wiping all 9 Room tables and legacy DBs.
+
+---
+
+## v2.2 — Clean Slate Release
+### Android & Web
+- **Removed:** Removed all pre-seeded sample AI/ML/Algorithms/Linear Algebra tasks, plans, and demo streaks from both Android (`gtask_v3.db`) and Web PWA.
+
+---
+
+## v2.1
+### Android
+- **Fixed:** Launch crash (`ServiceConfigurationError` on `Dispatchers.Main`) caused by R8 stripping `AndroidDispatcherFactory.<init>()`, clamped night star alpha, and enabled APK Signature Schemes v2 + v3.
+
+---
+
+## v2.0 — Initial Public Release
+### Android & Web
+- **Added:** Complete offline-first study planner, open-ended face-down Focus tracker, 11 live themes (including time-adaptive *Living Sky*), 9 collectible streak medallions with holographic shareable passes, local `.docx`/`.md`/`.txt`/`.pdf` roadmap parser, Android Keystore AES-256-GCM API key vault, and matching responsive Web PWA on GitHub Pages.

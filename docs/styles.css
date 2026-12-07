@@ -927,6 +927,15 @@ a {
   z-index: 95;
   width: min(300px, calc(100vw - 28px));
   pointer-events: none;
+  touch-action: none;
+}
+
+.music-island-layer.custom-pos {
+  transform: none;
+}
+
+.music-island-layer.mini {
+  width: auto;
 }
 
 .music-island-layer.hidden {
@@ -938,7 +947,7 @@ a {
   position: relative;
   overflow: hidden;
   border-radius: 999px;
-  padding: 7px 12px 9px 9px;
+  padding: 7px 11px 9px 9px;
   background: rgba(33, 29, 24, 0.9);
   backdrop-filter: blur(22px) saturate(1.35);
   -webkit-backdrop-filter: blur(22px) saturate(1.35);
@@ -948,7 +957,32 @@ a {
   align-items: center;
   gap: 10px;
   color: #FFFFFF;
+  cursor: grab;
+  user-select: none;
   animation: islandPop 0.36s cubic-bezier(0.34, 1.45, 0.64, 1) forwards;
+}
+
+.music-island:active {
+  cursor: grabbing;
+}
+
+.music-island.mini-pill {
+  padding: 5px 10px 6px 6px;
+  gap: 8px;
+}
+
+.music-island.mini-pill .island-art {
+  width: 30px;
+  height: 30px;
+}
+
+.island-actions-col {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex-shrink: 0;
 }
 
 @keyframes islandPop {
