@@ -1,45 +1,93 @@
-# GTask — Calm Study Planner, Focus Tracker & Streak Collector
+<p align="center">
+  <img src="./docs/assets/icon-oled-192.png" alt="GTask Logo" width="96" height="96" />
+</p>
 
-[![Latest Release](https://img.shields.io/github/v/release/BibhasMahata/GTask?color=F59E0B&label=Latest%20APK)](https://github.com/BibhasMahata/GTask/releases/latest)
-[![Live Web App](https://img.shields.io/badge/Web%20App-Live%20PWA-38BDF8?logo=googlechrome&logoColor=white)](https://bibhasmahata.github.io/GTask/)
-[![Platform](https://img.shields.io/badge/Android-8.0%2B%20%7C%20Web%20PWA-10B981)](https://github.com/BibhasMahata/GTask/releases/latest)
-[![Changelog](https://img.shields.io/badge/Updates-CHANGELOG.md-A855F7)](./CHANGELOG.md)
+<h1 align="center">GTask — Calm Study Planner, Focus Tracker &amp; Streak Collector</h1>
 
-**GTask (`v2.14`)** is a calm, offline-first, security-hardened study planner and open-ended Focus tracker built in **Jetpack Compose (Android)** with a matching **responsive offline-first Web App (PWA)**.
+<p align="center">
+  <strong>Offline-first. Zero ads. Zero accounts. Privacy-hardened.</strong><br/>
+  Built natively in Jetpack Compose for Android with a matching responsive offline-first Web App (PWA).
+</p>
 
-> **Try it instantly in your browser:** https://bibhasmahata.github.io/GTask/  
-> **Download Android APK (`v2.14`):** https://github.com/BibhasMahata/GTask/releases/latest  
-> **Full Version History (Android & Web):** [CHANGELOG.md](./CHANGELOG.md)
+<p align="center">
+  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><img src="https://img.shields.io/github/v/release/BibhasMahata/GTask?color=F59E0B&label=Android%20APK" alt="Latest APK" /></a>
+  <a href="https://bibhasmahata.github.io/GTask/"><img src="https://img.shields.io/badge/Web%20App-Try%20Live%20PWA-38BDF8?logo=googlechrome&logoColor=white" alt="Live Web App" /></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/Updates-CHANGELOG.md-A855F7" alt="Changelog" /></a>
+  <img src="https://img.shields.io/badge/Privacy-100%25%20Offline%20%7C%20No%20Trackers-10B981" alt="Privacy" />
+</p>
+
+<p align="center">
+  <a href="https://bibhasmahata.github.io/GTask/"><strong>Launch Web App ↗</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.14) ↓</strong></a> &nbsp;·&nbsp;
+  <a href="./CHANGELOG.md"><strong>Read Full Changelog</strong></a>
+</p>
 
 ---
 
-## Highlights
+## Why GTask?
 
-- **Open-Ended Face-Down Focus Mode:** Lay your phone face-down to start tracking deep work with physical vibration haptics (1 buzz start, 2 buzzes pause) and optional Do Not Disturb. On PC/Web, press Spacebar with synthesized tactile buzz feedback.
+Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.14`)** is built for deep, quiet work:
+
+- **Flip to Focus (No Countdown Stress):** Lay your phone face-down and GTask starts counting up automatically — 1 vibration buzz to start, 2 buzzes when you pick it up to pause, with optional Do Not Disturb. On PC/Web, tap Spacebar with synthesized tactile buzz feedback.
 - **Dynamic Island Focus Music Player:**
-  - **Android:** Native **30% / 35% / 40% Music Volume Cap** via `AudioManager` (automatically restores your original volume after Focus), quick-launch for **Spotify** & **YouTube Music**, plus live song title, artist, album cover art, and accurate Play/Pause sync via `MediaSessionManager`.
-  - **Web App:** Floating **draggable & minimizable** glass music island with live YouTube / YouTube Music cover art & marquee title, animated glowing wave ribbons, plus 3 offline Focus Soundscapes (*Warm Brown Noise*, *Midnight Rain*, *Velvet Lo-Fi Drone*).
-- **16 Live Themes & 6 Dynamic App Icons:**
-  - 12 built-in themes (including time-adaptive **Living Sky** and seasonal **Winter Noel** Christmas theme with falling snow, settling snowdrifts, and a rare midnight Santa flyby) + **4 exclusive streak-unlock themes** (*Crimson Ember* at 150d, *Solstice Gold* at 180d, *Aurora Prism* at 270d, *Eternal Diamond* at 365d).
-  - Default **Obsidian OLED** logo + 5 unlockable alternate app icons (starting with **Living Sky Horizon** at 90 days) with live Android launcher icon switching and tappable reward previews even while locked.
-- **Offline Study Roadmaps:** Import `.docx`, `.pdf`, `.md`, or `.txt` syllabi 100% locally on-device into structured Months, Weeks, Days, Goals, and Self-Checks.
-- **In-Place Self-Updater (Zero Data Loss):** Update directly from **Settings → App Updates** on Android or **Settings → Check & Update Web App** on Web while keeping all tasks, study plans, streaks, themes, and encrypted keys intact.
-- **3 Home-Screen Widgets (Android):** *Study Time*, *Subjects*, and *Today & Upcoming* with live widget picker previews.
+  - **Android:** Native **30% / 35% / 40% Music Volume Cap** via `AudioManager` while Focus Mode is active (auto-restores your original volume when done), quick-launch for **Spotify** & **YouTube Music**, and live **song title, artist, album cover art & accurate Play/Pause sync** via `MediaSessionManager`.
+  - **Web App:** Sleek floating **draggable & minimizable** glass music island with YouTube / YouTube Music cover art & marquee title, animated glowing wave ribbons, plus **3 offline Focus Soundscapes** (*Warm Brown Noise*, *Midnight Rain*, *Velvet Lo-Fi Drone*).
+- **16 Live Themes (Including Living Sky & Winter Noel):**
+  - **Living Sky** shifts smoothly across 6 phases of the day (*Dawn, Morning, Afternoon, Evening, Night, Midnight*).
+  - **Winter Noel** (Christmas seasonal theme) brings a layered multi-tiered evergreen pine forest with twinkling lights, sculpted snow resting on card edges, gentle falling snowflakes, and a **rare midnight-only Santa sleigh flyby**.
+  - Plus **4 exclusive streak-unlock themes** (*Crimson Ember*, *Solstice Gold*, *Aurora Prism*, *Eternal Diamond*).
+- **Local Syllabus & Roadmap Importer:** Drop in a `.docx`, `.pdf`, `.md`, or `.txt` study roadmap and parse it 100% on-device into structured Months, Weeks, Days, Goals, and Self-Checks.
+- **In-Place Self-Updater (Zero Data Loss):** Install once — update directly inside **Settings → App Updates** on Android (verified with SHA-256 signing certificate pinning) or **Settings → Check & Update Web App** on Web while keeping all your tasks, plans, streaks, themes, and encrypted keys intact.
+
+---
+
+## 6 Custom App Icons & Streak Rewards
+
+Every major milestone unlocks new collector passes, app icons, and exclusive themes — and you can tap any locked badge in **Streak & Badges** to preview its reward before unlocking!
+
+| Default (`0d`) | 3 Months (`90d`) | 5 Months (`150d`) | 6 Months (`180d`) | 9 Months (`270d`) | 1 Year (`365d`) |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| <img src="./docs/assets/icon-oled-192.png" width="56" /> | <img src="./docs/assets/icon-sky-192.png" width="56" /> | <img src="./docs/assets/icon-crimson-192.png" width="56" /> | <img src="./docs/assets/icon-solstice-192.png" width="56" /> | <img src="./docs/assets/icon-aurora-192.png" width="56" /> | <img src="./docs/assets/icon-eternal-192.png" width="56" /> |
+| **Obsidian OLED** | **Living Sky** | **Crimson Ember** *(+Theme)* | **Solstice Gold** *(+Theme)* | **Aurora Prism** *(+Theme)* | **Eternal Diamond** *(+Theme)* |
+
+---
+
+## Android vs. Web App Feature Matrix
+
+| Feature | Android App (`com.arc.app`) | Web App (PWA) |
+|---|---|---|
+| Tasks, Plans, Roadmaps & Stats | Room SQLite (`gtask_v3.db`) | `localStorage` + JSON Backup |
+| Face-Down Focus Tracker | Hardware accelerometer + proximity + DND | Spacebar / button + synthesized PC buzz |
+| Focus Music Island | Live Spotify / YT Music title, cover & **30–40% volume cap** | Draggable & minimizable island + YouTube & 3 offline soundscapes |
+| Themes & Dynamic Icons | 16 themes + 6 live launcher `<activity-alias>` icons | 16 themes + live favicon & sidebar icon switching |
+| Home-Screen Widgets | 3 live widgets (*Study Time*, *Subjects*, *Today & Upcoming*) | Installable Desktop & Mobile PWA |
+| In-App Updates | **Settings → App Updates** (in-place, keeps all data) | **Settings → Check & Update Web App** (keeps all data) |
 
 ---
 
 ## Security & Privacy Architecture
 
-| Protection | Android App | Web App (PWA) |
+| Layer | Android Hardening | Web PWA Hardening |
 |---|---|---|
-| **Storage** | 100% local Room DB (`allowBackup="false"`) | 100% local `localStorage` + `IndexedDB` |
-| **Secret Encryption** | Android Keystore **AES-256-GCM** | Web Crypto **AES-256-GCM** (non-extractable) |
-| **Update Integrity** | **SHA-256 APK signing cert pinning** + anti-downgrade + 50 MB cap | Network-first SW + asset-only cache refresh |
-| **UI / XSS Defense** | `filterTouchesWhenObscured` tapjacking guard + optional `FLAG_SECURE` | Strict CSP (`object-src 'none'`, `base-uri 'none'`) + prototype-pollution guard |
+| **Local-Only Data** | `allowBackup="false"`, zero cloud sync, permanent transactional wipe | 100% local storage, zero analytics or third-party trackers |
+| **Secret Storage** | Android Keystore **AES-256-GCM** (random 12-byte IV) | Non-extractable IndexedDB Web Crypto **AES-256-GCM** |
+| **Update Security** | **SHA-256 APK cert pinning**, package ID match, anti-downgrade, 50 MB cap | Network-first SW (`no-cache`), clears HTTP assets only |
+| **UI & Injection Defense** | `filterTouchesWhenObscured` tapjacking guard + optional `FLAG_SECURE` | Strict CSP (`object-src 'none'`, `base-uri 'none'`) + prototype-pollution guard |
 | **Network & Imports** | HTTPS-only, SSRF/IPv6/CGNAT/credential blocking, Zip-bomb & XXE limits | HTTPS-only AI endpoints, strict JSON backup schema allowlist |
 
 ---
 
-## Recent Updates
+## Getting Started
 
-See [CHANGELOG.md](./CHANGELOG.md) for the complete version-by-version breakdown of what was added, fixed, and removed across both Android and Web.
+- **Web App (No Install Required):** Open [bibhasmahata.github.io/GTask](https://bibhasmahata.github.io/GTask/) — works offline after first load and can be installed as a PWA on Windows, macOS, Linux, iOS, or Android.
+- **Android App (Android 8.0+):** Download the latest signed release APK from [GitHub Releases](https://github.com/BibhasMahata/GTask/releases/latest). After installing once, future versions can be updated directly inside **Settings → App Updates**.
+- **Build from Source:**
+  ```bash
+  ./gradlew :app:assembleRelease
+  ```
+
+---
+
+## Version History
+
+See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.14`.
