@@ -181,10 +181,20 @@ class FocusAudioCapController(private val context: Context) {
     fun isMusicActive(): Boolean = runCatching { audioManager.isMusicActive }.getOrDefault(false)
 
     fun launchMusicApp(packageName: String): Boolean = runCatching {
-        val launch = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(launch)
-        true
+        val candidates = if (packageName == "com.spotify.music") {
+            listOf("com.spotify.music", "com.spotify.lite")
+        } else {
+            listOf(packageName)
+        }
+        for (pkg in candidates) {
+            val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launch)
+                return true
+            }
+        }
+        false
     }.getOrDefault(false)
 }
 

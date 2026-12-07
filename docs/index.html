@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https://i.ytimg.com https://img.youtube.com; style-src 'self' 'unsafe-inline'; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; connect-src 'self' https:; media-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests;" />
-  <meta name="referrer" content="no-referrer" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="theme-color" content="#151A2C" id="meta-theme-color" />
   <meta name="description" content="GTask — Calm, offline-first study planner, open-ended Focus tracker, adaptive Living Sky themes, and streak collector." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -42,7 +42,7 @@
 
     <!-- Floating Dynamic Island Focus Music Pill -->
     <div id="music-island-layer" class="music-island-layer hidden" aria-live="polite"></div>
-    <div id="yt-hidden-host" class="sr-only" aria-hidden="true"></div>
+    <div id="yt-hidden-host" class="yt-offscreen-host" aria-hidden="true"></div>
 
     <!-- Paper-Pop Confetti Layer & Toast Host -->
     <div id="confetti-layer" class="confetti-layer" aria-hidden="true"></div>

@@ -2,9 +2,9 @@
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.9';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.9';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.9/GTask-v2.9-release.apk';
+  const WEB_APP_VERSION = '2.10';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.10';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.10/GTask-v2.10-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const STORAGE_KEY = 'gtask_pwa_state_v4';
@@ -660,6 +660,8 @@
       const listId = (u.searchParams.get('list') || '').replace(/[^A-Za-z0-9_-]/g, '');
       if (h.includes('youtu.be')) {
         videoId = u.pathname.replace(/^\//, '').split('/')[0].replace(/[^A-Za-z0-9_-]/g, '');
+      } else if (/^\/(shorts|embed|live)\//.test(u.pathname)) {
+        videoId = (u.pathname.split('/')[2] || '').replace(/[^A-Za-z0-9_-]/g, '');
       } else {
         videoId = (u.searchParams.get('v') || '').replace(/[^A-Za-z0-9_-]/g, '');
       }
@@ -690,7 +692,7 @@
     UI.music.ytVideoId = videoId;
     UI.music.ytListId = listId;
     UI.music.artUrl = videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '';
-    UI.music.title = listId ? 'YouTube Study Playlist · Capped Audio' : 'YouTube Focus Track · Capped Audio';
+    UI.music.title = listId ? 'Loading YouTube playlist...' : 'Loading YouTube track...';
     renderMusicIsland();
 
     ensureYouTubeApi(() => {
@@ -698,30 +700,58 @@
       if (!host) return;
       const cap = Math.min(40, Math.max(20, UI.music.capPercent));
       if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
-        if (listId) ytPlayer.loadPlaylist({ list: listId, listType: 'playlist' });
+        if (listId && !videoId) ytPlayer.loadPlaylist({ list: listId, listType: 'playlist', index: 0 });
+        else if (listId && videoId) ytPlayer.loadVideoById({ videoId });
         else ytPlayer.loadVideoById(videoId);
+        ytPlayer.unMute();
         ytPlayer.setVolume(cap);
+        ytPlayer.playVideo();
         return;
       }
       host.innerHTML = '<div id="yt-player-mount"></div>';
-      const playerVars = { autoplay: 1, controls: 0, modestbranding: 1, rel: 0 };
-      if (listId) { playerVars.listType = 'playlist'; playerVars.list = listId; }
+      const playerVars = {
+        autoplay: 1,
+        controls: 0,
+        modestbranding: 1,
+        rel: 0,
+        playsinline: 1,
+        origin: window.location.origin
+      };
+      if (listId && !videoId) {
+        playerVars.listType = 'playlist';
+        playerVars.list = listId;
+      }
       ytPlayer = new window.YT.Player('yt-player-mount', {
-        height: '1',
-        width: '1',
+        height: '200',
+        width: '200',
         videoId: videoId || undefined,
         playerVars,
         events: {
           onReady: e => {
+            try {
+              const ifr = e.target.getIframe && e.target.getIframe();
+              if (ifr) ifr.setAttribute('allow', 'autoplay; encrypted-media');
+            } catch {}
+            e.target.unMute();
             e.target.setVolume(cap);
             e.target.playVideo();
-            syncYtMetadata(e.target);
+            setTimeout(() => { syncYtMetadata(e.target); renderMusicIsland(); }, 500);
           },
           onStateChange: e => {
+            e.target.unMute();
             e.target.setVolume(Math.min(40, Math.max(20, UI.music.capPercent)));
             UI.music.playing = (e.data === window.YT.PlayerState.PLAYING);
             syncYtMetadata(e.target);
             renderMusicIsland();
+          },
+          onError: e => {
+            const code = e && e.data;
+            UI.music.playing = false;
+            UI.music.title = code === 101 || code === 150
+              ? 'Track blocks embedding — try another YT link'
+              : `YouTube playback error (${code || 'blocked'})`;
+            renderMusicIsland();
+            toast(UI.music.title);
           }
         }
       });
@@ -767,32 +797,32 @@
     }
     layer.classList.remove('hidden');
     const playIcon = m.playing
-      ? '<svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>'
-      : '<svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
+      ? '<svg width="19" height="19" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/></svg>'
+      : '<svg width="19" height="19" fill="currentColor" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
 
     layer.innerHTML = `
       <div class="music-island ${m.playing ? '' : 'paused'}">
         <div class="island-art ${m.playing ? 'spinning' : ''}">
           ${m.artUrl
             ? `<img src="${esc(m.artUrl)}" alt="Album art" />`
-            : `<svg width="24" height="24" fill="none" stroke="#fff" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`}
+            : `<svg width="18" height="18" fill="none" stroke="#fff" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`}
         </div>
         <div class="island-body">
           <div class="island-top">
             <div class="island-marquee-wrap">
               <span class="island-marquee">${esc(m.title)}</span>
             </div>
-            <span class="island-cap-badge">Max ${m.capPercent}%</span>
+            <span class="island-cap-badge">${m.capPercent}%</span>
           </div>
           <div class="island-controls">
             <button data-action="music-prev" class="island-btn" aria-label="Previous">
-              <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+              <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
             </button>
             <button data-action="music-toggle" class="island-btn" aria-label="${m.playing ? 'Pause' : 'Play'}">
               ${playIcon}
             </button>
             <button data-action="music-next" class="island-btn" aria-label="Next">
-              <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+              <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
             </button>
           </div>
         </div>
