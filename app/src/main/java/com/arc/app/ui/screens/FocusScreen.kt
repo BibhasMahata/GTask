@@ -76,6 +76,7 @@ import com.arc.app.service.FocusUiState
 import com.arc.app.service.NowPlayingState
 import kotlinx.coroutines.delay
 import com.arc.app.ui.components.ArcCard
+import com.arc.app.ui.components.NotificationCornerBellButton
 import com.arc.app.ui.components.HighContrastChip
 import com.arc.app.ui.components.SectionLabel
 import com.arc.app.ui.components.formatDuration
@@ -106,6 +107,9 @@ fun FocusScreen(
     onSkipNext: () -> Unit,
     onGrantMediaAccess: () -> Unit,
     onLaunchMusicApp: (pkg: String, label: String) -> Unit,
+    unreadUpdatesCount: Int = 0,
+    isUpdatesOpen: Boolean = false,
+    onOpenUpdates: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     if (focusState.phase == FocusPhase.SETUP) {
@@ -116,6 +120,9 @@ fun FocusScreen(
             onUpdateDraft = onUpdateDraft,
             onArmSession = onArmSession,
             onLaunchMusicApp = onLaunchMusicApp,
+            unreadUpdatesCount = unreadUpdatesCount,
+            isUpdatesOpen = isUpdatesOpen,
+            onOpenUpdates = onOpenUpdates,
             onOpenSettings = onOpenSettings
         )
     } else {
@@ -144,6 +151,9 @@ private fun FocusSetupView(
     onUpdateDraft: (String, String, Long?, Boolean, Boolean, Boolean, Int) -> Unit,
     onArmSession: () -> Unit,
     onLaunchMusicApp: (String, String) -> Unit,
+    unreadUpdatesCount: Int = 0,
+    isUpdatesOpen: Boolean = false,
+    onOpenUpdates: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val p = LocalArcPalette.current
@@ -158,11 +168,18 @@ private fun FocusSetupView(
             .padding(horizontal = 18.dp, vertical = 12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text("Focus", color = p.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text("Flip your phone and work as long as you want", color = p.mute, fontSize = 13.sp)
             }
-            IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = p.mute) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NotificationCornerBellButton(
+                    unreadCount = unreadUpdatesCount,
+                    isOpen = isUpdatesOpen,
+                    onClick = onOpenUpdates
+                )
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = p.mute) }
+            }
         }
 
         SectionLabel("What are you going to do?")

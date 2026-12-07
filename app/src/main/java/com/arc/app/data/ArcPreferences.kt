@@ -55,7 +55,8 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             aiEndpointUrl = prefs.getString("ai_endpoint", "https://api.openai.com/v1/chat/completions")
                 ?: "https://api.openai.com/v1/chat/completions",
             aiModelName = prefs.getString("ai_model", "gpt-4o-mini") ?: "gpt-4o-mini",
-            hasEncryptedApiKey = keyStore.hasApiKey()
+            hasEncryptedApiKey = keyStore.hasApiKey(),
+            seenUpdateIds = prefs.getStringSet("seen_update_ids", setOf("2.8", "2.7"))?.toSet() ?: setOf("2.8", "2.7")
         )
     }
 
@@ -83,6 +84,7 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             .putBoolean("private_lockscreen_notifs", next.privateLockScreenNotifications)
             .putString("ai_endpoint", next.aiEndpointUrl.trim())
             .putString("ai_model", next.aiModelName.trim())
+            .putStringSet("seen_update_ids", HashSet(next.seenUpdateIds))
             .apply()
         _settings.value = next.copy(hasEncryptedApiKey = keyStore.hasApiKey())
     }

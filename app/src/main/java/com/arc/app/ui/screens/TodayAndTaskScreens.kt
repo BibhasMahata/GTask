@@ -72,6 +72,7 @@ import com.arc.app.ui.components.ArcCard
 import com.arc.app.ui.components.HighContrastChip
 import com.arc.app.ui.components.LiveFlameIcon
 import com.arc.app.ui.components.LivingBadgeMedallion
+import com.arc.app.ui.components.NotificationCornerBellButton
 import com.arc.app.ui.components.SectionLabel
 import com.arc.app.ui.components.WavyProgressBar
 import com.arc.app.ui.components.greetingForHour
@@ -93,6 +94,9 @@ fun TodayScreen(
     onAddTask: (ArcTask) -> Unit,
     onMoveOverdueToToday: () -> Unit,
     onOpenStreak: () -> Unit,
+    unreadUpdatesCount: Int = 0,
+    isUpdatesOpen: Boolean = false,
+    onOpenUpdates: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val p = LocalArcPalette.current
@@ -148,8 +152,15 @@ fun TodayScreen(
                             )
                         }
                     }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = p.mute)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        NotificationCornerBellButton(
+                            unreadCount = unreadUpdatesCount,
+                            isOpen = isUpdatesOpen,
+                            onClick = onOpenUpdates
+                        )
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = p.mute)
+                        }
                     }
                 }
             }

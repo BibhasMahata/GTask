@@ -1,14 +1,65 @@
-/* GTask Web App (PWA) v2.14 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.15 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.14';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.14';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.14/GTask-v2.14-release.apk';
+  const WEB_APP_VERSION = '2.15';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.15';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.15/GTask-v2.15-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
+  const CHANGELOG_URL = 'https://github.com/BibhasMahata/GTask/blob/main/CHANGELOG.md';
   const STORAGE_KEY = 'gtask_pwa_state_v4';
   const IDB_NAME = 'gtask_crypto_vault';
+
+  const APP_UPDATES = [
+    {
+      id: '2.15',
+      ver: 'v2.15',
+      kind: 'new',
+      title: 'Updates Notification Corner',
+      desc: 'Tap the bell icon anytime to see what changed in each release, filter by New/Fixes/Security, and trigger 1-tap updates.'
+    },
+    {
+      id: '2.14',
+      ver: 'v2.14',
+      kind: 'new',
+      title: 'Winter Noel Pine Forest & Card Snow',
+      desc: 'Natural multi-tiered evergreen pines behind your workspace, sculpted snow on card edges & rare midnight Santa.'
+    },
+    {
+      id: '2.11',
+      ver: 'v2.11',
+      kind: 'fix',
+      title: 'Focus Music Island Upgrades',
+      desc: 'Live song title & album cover art on Android & Web, fixed Android Play/Pause sync, plus draggable & minimizable Web island.'
+    },
+    {
+      id: '2.8',
+      ver: 'v2.8',
+      kind: 'sec',
+      title: 'Security Hardening Update',
+      desc: 'SHA-256 APK signing cert pinning, anti-downgrade protection, tapjacking guard, strict CSP & backup sanitization.'
+    },
+    {
+      id: '2.7',
+      ver: 'v2.7',
+      kind: 'new',
+      title: 'In-Place Self-Updater',
+      desc: 'Update directly without losing tasks, study plans, streaks, themes, or encrypted keys.'
+    }
+  ];
+
+  function compareSemver(a, b) {
+    const pa = String(a || '').replace(/^v/i, '').split('.').map(x => parseInt(x.replace(/\D/g, ''), 10) || 0);
+    const pb = String(b || '').replace(/^v/i, '').split('.').map(x => parseInt(x.replace(/\D/g, ''), 10) || 0);
+    const n = Math.max(pa.length, pb.length);
+    for (let i = 0; i < n; i++) {
+      const va = pa[i] || 0;
+      const vb = pb[i] || 0;
+      if (va !== vb) return va - vb;
+    }
+    return 0;
+  }
 
   /* ==================== SAFE HELPERS & DATES ==================== */
   const $ = id => document.getElementById(id);
@@ -112,7 +163,10 @@
       eveningCheckin: typeof rawS.eveningCheckin === 'boolean' ? rawS.eveningCheckin : true,
       aiEndpoint: isSafeHttpsAiEndpoint(rawS.aiEndpoint) ? String(rawS.aiEndpoint).trim() : base.settings.aiEndpoint,
       aiModel: sanitizeStr(rawS.aiModel, 80, base.settings.aiModel).trim() || base.settings.aiModel,
-      hasEncryptedKey: Boolean(preserveVaultFlag)
+      hasEncryptedKey: Boolean(preserveVaultFlag),
+      seenUpdateIds: Array.isArray(rawS.seenUpdateIds)
+        ? rawS.seenUpdateIds.filter(x => typeof x === 'string' && x.length <= 24).slice(0, 50)
+        : base.settings.seenUpdateIds
     };
 
     const cleanTasks = (Array.isArray(parsed.tasks) ? parsed.tasks : []).slice(0, 5000).map((t, idx) => {
@@ -360,6 +414,7 @@
     back:  '<svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
     play:  '<svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>',
     bell:  '<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg>',
+    bellLg:'<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg>',
     rep:   '<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 014-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 01-4 4H3"/></svg>',
     dl:    '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>'
   };
@@ -404,7 +459,8 @@
         eveningCheckin: true,
         aiEndpoint: 'https://api.openai.com/v1/chat/completions',
         aiModel: 'gpt-4o-mini',
-        hasEncryptedKey: false
+        hasEncryptedKey: false,
+        seenUpdateIds: ['2.8', '2.7']
       },
       plans: [],
       tasks: [],
@@ -526,6 +582,14 @@
     cardSlot: 0,
     shareVibe: 0,
     modal: null,          // null | 'quickAdd' | 'logTime' | 'sharePass' | 'confirmClear'
+    notif: {
+      open: false,
+      filter: 'all',      // 'all' | 'new' | 'fix' | 'sec'
+      latestTag: '',
+      latestVersion: '',
+      hasUpdate: false,
+      checked: false
+    },
     deferredInstallPrompt: null,
     ringingTask: null,
     firedAlarms: new Set(),
@@ -1733,6 +1797,109 @@
     return canvas;
   }
 
+  /* ==================== UPDATES NOTIFICATION CORNER ==================== */
+  function getSeenUpdateSet() {
+    const arr = Array.isArray(DB.settings.seenUpdateIds) ? DB.settings.seenUpdateIds : [];
+    return new Set(arr);
+  }
+
+  function getUnreadUpdateCount() {
+    const seen = getSeenUpdateSet();
+    const unreadNotes = APP_UPDATES.filter(u => !seen.has(u.id)).length;
+    return unreadNotes + (UI.notif.hasUpdate ? 1 : 0);
+  }
+
+  function renderNotifBellBtn() {
+    const count = getUnreadUpdateCount();
+    return `
+      <button data-action="toggle-notif" class="notif-bell-btn ${UI.notif.open ? 'open' : ''}" aria-label="What's new and updates" title="What's new &amp; updates">
+        ${IC.bellLg}
+        ${count > 0 ? `<span class="notif-bell-badge">${count > 9 ? '9+' : count}</span>` : ''}
+      </button>
+    `;
+  }
+
+  function renderNotifPopover() {
+    const layer = $('notif-popover-layer');
+    if (!layer) return;
+    if (!UI.notif.open) {
+      layer.classList.add('hidden');
+      layer.innerHTML = '';
+      return;
+    }
+    const seen = getSeenUpdateSet();
+    const filtered = APP_UPDATES.filter(u => UI.notif.filter === 'all' || u.kind === UI.notif.filter);
+    const tagMeta = k => k === 'new' ? { cls: 't-new', lbl: 'New' } : k === 'fix' ? { cls: 't-fix', lbl: 'Fixed' } : { cls: 't-sec', lbl: 'Security' };
+
+    layer.classList.remove('hidden');
+    layer.innerHTML = `
+      <div class="notif-popover" role="dialog" aria-label="What's new in GTask">
+        <div class="np-head">
+          <div class="np-title">What’s New <span class="np-ver">v${esc(WEB_APP_VERSION)}</span></div>
+          <button data-action="mark-all-notifs-read" class="np-mark">Mark all read</button>
+        </div>
+        <div class="np-filters">
+          ${[['all', 'All'], ['new', 'New'], ['fix', 'Fixes'], ['sec', 'Security']].map(([k, lbl]) => `
+            <button data-action="set-notif-filter" data-filter="${k}" class="nf-chip ${UI.notif.filter === k ? 'on' : ''}">${lbl}</button>
+          `).join('')}
+        </div>
+        <div class="np-list">
+          ${UI.notif.hasUpdate ? `
+            <div class="np-update-banner">
+              <div>
+                <div style="font-size:12px;font-weight:800;color:var(--acc)">Update ${esc(UI.notif.latestTag || ('v' + UI.notif.latestVersion))} available</div>
+                <div style="font-size:11px;color:var(--mute);margin-top:2px">In-place update · Keeps all local data</div>
+              </div>
+              <button data-action="check-web-update" class="np-ub-cta">Update now</button>
+            </div>
+          ` : ''}
+          ${filtered.map(u => {
+            const t = tagMeta(u.kind);
+            const isUnread = !seen.has(u.id);
+            return `
+              <button data-action="read-notif" data-id="${esc(u.id)}" class="n-item ${isUnread ? 'unread' : ''}">
+                <div class="n-top">
+                  <div class="n-left">
+                    ${isUnread ? '<span class="n-dot"></span>' : ''}
+                    <span class="n-tag ${t.cls}">${t.lbl}</span>
+                  </div>
+                  <span class="n-ver">${esc(u.ver)}</span>
+                </div>
+                <div class="n-title">${esc(u.title)}</div>
+                <div class="n-desc">${esc(u.desc)}</div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <div class="np-foot">
+          <span>${UI.notif.hasUpdate ? 'New release ready' : 'Synced with GitHub Releases'}</span>
+          <a href="${CHANGELOG_URL}" target="_blank" rel="noopener noreferrer">Full Changelog ↗</a>
+        </div>
+      </div>
+    `;
+  }
+
+  async function checkLatestReleaseQuietly() {
+    if (UI.notif.checked) return;
+    UI.notif.checked = true;
+    try {
+      const res = await fetch(LATEST_RELEASE_API, {
+        headers: { Accept: 'application/vnd.github+json' },
+        cache: 'no-store'
+      });
+      if (!res.ok) return;
+      const rel = await res.json();
+      const tag = String(rel.tag_name || '').trim();
+      const latestVer = tag.replace(/^v/i, '');
+      if (latestVer && compareSemver(latestVer, WEB_APP_VERSION) > 0) {
+        UI.notif.latestTag = tag || ('v' + latestVer);
+        UI.notif.latestVersion = latestVer;
+        UI.notif.hasUpdate = true;
+        render();
+      }
+    } catch {}
+  }
+
   /* ==================== SCREEN RENDERERS ==================== */
   function getActiveIconPath() {
     const best = Math.max(computeBestStreak(), computeCurrentStreak());
@@ -1843,6 +2010,7 @@
           <a href="${APK_RELEASE_URL}" target="_blank" rel="noopener noreferrer" class="btn-soft" style="padding:8px 12px;font-size:12.5px">
             ${IC.dl}<span>Android APK</span>
           </a>
+          ${renderNotifBellBtn()}
           <button data-action="open-sub" data-sub="settings" class="icon-btn" aria-label="Settings">${IC.gear}</button>
         </div>
       </div>
@@ -2044,6 +2212,7 @@
         </div>
         <div style="display:flex;gap:8px;align-items:center">
           <button data-action="open-new-plan" class="btn-pri">+ New plan</button>
+          ${renderNotifBellBtn()}
           <button data-action="open-sub" data-sub="settings" class="icon-btn" aria-label="Settings">${IC.gear}</button>
         </div>
       </div>
@@ -2326,7 +2495,10 @@
           <h1 class="page-title">Focus</h1>
           <div class="page-sub">Open-ended deep work — flip your phone (or press Space on desktop) and work as long as you want</div>
         </div>
-        <button data-action="open-sub" data-sub="settings" class="icon-btn" aria-label="Settings">${IC.gear}</button>
+        <div style="display:flex;gap:8px;align-items:center">
+          ${renderNotifBellBtn()}
+          <button data-action="open-sub" data-sub="settings" class="icon-btn" aria-label="Settings">${IC.gear}</button>
+        </div>
       </div>
 
       <div class="grid-2">
@@ -2617,6 +2789,7 @@
         </div>
         <div style="display:flex;gap:8px;align-items:center">
           <button data-action="open-log-time" class="btn-soft">+ Log study time</button>
+          ${renderNotifBellBtn()}
           <button data-action="open-sub" data-sub="settings" class="icon-btn" aria-label="Settings">${IC.gear}</button>
         </div>
       </div>
@@ -3312,6 +3485,7 @@
     renderFocusOverlayOnly();
     renderModalLayer(streakDays);
     renderAlarmOverlay();
+    renderNotifPopover();
     renderMusicIsland();
     syncChristmasCanvas();
     bindSwipeGestures();
@@ -3392,12 +3566,49 @@
       return;
     }
 
+    const notifLayer = $('notif-popover-layer');
+    if (e.target === notifLayer) {
+      UI.notif.open = false;
+      render();
+      return;
+    }
+
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const act = el.dataset.action;
 
     switch (act) {
+      case 'toggle-notif':
+        UI.notif.open = !UI.notif.open;
+        render();
+        break;
+
+      case 'set-notif-filter':
+        UI.notif.filter = el.dataset.filter || 'all';
+        renderNotifPopover();
+        break;
+
+      case 'read-notif': {
+        const nid = String(el.dataset.id || '');
+        if (nid) {
+          const seen = getSeenUpdateSet();
+          seen.add(nid);
+          DB.settings.seenUpdateIds = Array.from(seen);
+          saveState();
+          render();
+        }
+        break;
+      }
+
+      case 'mark-all-notifs-read':
+        DB.settings.seenUpdateIds = APP_UPDATES.map(u => u.id);
+        saveState();
+        render();
+        toast('All update notes marked read');
+        break;
+
       case 'nav-tab':
+        UI.notif.open = false;
         UI.tab = el.dataset.tab;
         UI.sub = null;
         render();
@@ -3981,6 +4192,7 @@
       }
 
       case 'check-web-update': {
+        UI.notif.open = false;
         UI.updateStatus = 'Checking for latest GTask update (your local data will stay untouched)...';
         render();
         (async () => {
@@ -4196,9 +4408,12 @@
     }
   });
 
-  // Keyboard shortcut for Focus OLED Dial (Spacebar toggles flip down / pick up, Escape closes modal)
+  // Keyboard shortcut for Focus Dial (Spacebar toggles flip down / pick up, Escape closes modal/popover)
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && UI.modal) {
+    if (e.key === 'Escape' && UI.notif.open) {
+      UI.notif.open = false;
+      render();
+    } else if (e.key === 'Escape' && UI.modal) {
       UI.modal = null;
       render();
     } else if (e.code === 'Space' && UI.focus.phase !== 'setup') {
@@ -4427,4 +4642,5 @@
   UI.focus.vibrate = DB.settings.focusVibrate;
   render();
   syncChristmasCanvas();
+  checkLatestReleaseQuietly();
 })();

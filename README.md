@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://bibhasmahata.github.io/GTask/"><strong>Launch Web App ↗</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.14) ↓</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.15) ↓</strong></a> &nbsp;·&nbsp;
   <a href="./CHANGELOG.md"><strong>Read Full Changelog</strong></a>
 </p>
 
@@ -26,7 +26,7 @@
 
 ## Why GTask?
 
-Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.14`)** is built for deep, quiet work:
+Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.15`)** is built for deep, quiet work:
 
 - **Flip to Focus (No Countdown Stress):** Lay your phone face-down and GTask starts counting up automatically — 1 vibration buzz to start, 2 buzzes when you pick it up to pause, with optional Do Not Disturb. On PC/Web, tap Spacebar with synthesized tactile buzz feedback.
 - **Dynamic Island Focus Music Player:**
@@ -37,7 +37,7 @@ Most study timers trap you behind subscriptions, noisy gamification, or cloud ac
   - **Winter Noel** (Christmas seasonal theme) brings a layered multi-tiered evergreen pine forest with twinkling lights, sculpted snow resting on card edges, gentle falling snowflakes, and a **rare midnight-only Santa sleigh flyby**.
   - Plus **4 exclusive streak-unlock themes** (*Crimson Ember*, *Solstice Gold*, *Aurora Prism*, *Eternal Diamond*).
 - **Local Syllabus & Roadmap Importer:** Drop in a `.docx`, `.pdf`, `.md`, or `.txt` study roadmap and parse it 100% on-device into structured Months, Weeks, Days, Goals, and Self-Checks.
-- **In-Place Self-Updater (Zero Data Loss):** Install once — update directly inside **Settings → App Updates** on Android (verified with SHA-256 signing certificate pinning) or **Settings → Check & Update Web App** on Web while keeping all your tasks, plans, streaks, themes, and encrypted keys intact.
+- **In-Place Self-Updater & Updates Notification Corner (Zero Data Loss):** Tap the top-right **🔔 Bell** corner on Android or Web anytime to browse categorized release highlights (*New · Fixes · Security*), track unread updates, and trigger 1-tap in-place updates (verified with SHA-256 signing certificate pinning on Android) while keeping all your tasks, plans, streaks, themes, and encrypted keys intact.
 
 ---
 
@@ -61,7 +61,7 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 | Focus Music Island | Live Spotify / YT Music title, cover & **30–40% volume cap** | Draggable & minimizable island + YouTube & 3 offline soundscapes |
 | Themes & Dynamic Icons | 16 themes + 6 live launcher `<activity-alias>` icons | 16 themes + live favicon & sidebar icon switching |
 | Home-Screen Widgets | 3 live widgets (*Study Time*, *Subjects*, *Today & Upcoming*) | Installable Desktop & Mobile PWA |
-| In-App Updates | **Settings → App Updates** (in-place, keeps all data) | **Settings → Check & Update Web App** (keeps all data) |
+| In-App Updates & What's New | **🔔 Notification Corner** + **Settings → App Updates** (in-place, keeps all data) | **🔔 Notification Corner** + **Settings → Check & Update Web App** (keeps all data) |
 
 ---
 
@@ -90,4 +90,4 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 
 ## Version History
 
-See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.14`.
+See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.15`.

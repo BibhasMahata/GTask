@@ -64,11 +64,15 @@ import androidx.core.content.ContextCompat
 import com.arc.app.domain.AppIconOption
 import com.arc.app.domain.MainTab
 import com.arc.app.domain.ThemePreference
+import com.arc.app.service.AppUpdateInfo
+import com.arc.app.service.AppUpdater
 import com.arc.app.service.FocusPhase
 import com.arc.app.ui.components.ChristmasForestBackdrop
 import com.arc.app.ui.components.ChristmasSnowAndSantaOverlay
 import com.arc.app.ui.components.ConfettiController
 import com.arc.app.ui.components.ConfettiOverlay
+import com.arc.app.ui.components.GTaskUpdateNotes
+import com.arc.app.ui.components.UpdatesNotificationBottomSheet
 import com.arc.app.ui.components.formatDuration
 import com.arc.app.ui.screens.DayBreakdownScreen
 import com.arc.app.ui.screens.FocusScreen
@@ -197,6 +201,21 @@ private fun GTaskRootApp(
 
     var currentTab by remember { mutableStateOf(MainTab.TODAY) }
     var route by remember { mutableStateOf<AppRoute>(AppRoute.Tab(MainTab.TODAY)) }
+    var showUpdatesSheet by remember { mutableStateOf(false) }
+    var liveUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        AppUpdater.checkForUpdate(app).onSuccess { info ->
+            liveUpdateInfo = info
+        }
+    }
+
+    val unreadUpdatesCount = remember(settings.seenUpdateIds, liveUpdateInfo) {
+        GTaskUpdateNotes.count { it.id !in settings.seenUpdateIds } +
+            if (liveUpdateInfo?.hasUpdate == true) 1 else 0
+    }
 
     fun toast(msg: String) {
         scope.launch {
@@ -370,6 +389,9 @@ private fun GTaskRootApp(
                                     }
                                 },
                                 onOpenStreak = { route = AppRoute.Streak },
+                                unreadUpdatesCount = unreadUpdatesCount,
+                                isUpdatesOpen = showUpdatesSheet,
+                                onOpenUpdates = { showUpdatesSheet = true },
                                 onOpenSettings = { route = AppRoute.Settings }
                             )
 
@@ -377,6 +399,9 @@ private fun GTaskRootApp(
                                 plans = plans,
                                 onOpenPlan = { id -> route = AppRoute.PlanDetail(id) },
                                 onNewPlan = { route = AppRoute.NewPlan },
+                                unreadUpdatesCount = unreadUpdatesCount,
+                                isUpdatesOpen = showUpdatesSheet,
+                                onOpenUpdates = { showUpdatesSheet = true },
                                 onOpenSettings = { route = AppRoute.Settings }
                             )
 
@@ -419,6 +444,9 @@ private fun GTaskRootApp(
                                         val ok = app.focusManager.audioCap.launchMusicApp(pkg)
                                         if (!ok) toast("$label is not installed on this device")
                                     },
+                                    unreadUpdatesCount = unreadUpdatesCount,
+                                    isUpdatesOpen = showUpdatesSheet,
+                                    onOpenUpdates = { showUpdatesSheet = true },
                                     onOpenSettings = { route = AppRoute.Settings }
                                 )
                             }
@@ -439,6 +467,9 @@ private fun GTaskRootApp(
                                         toast("Logged ${mins}m of $subj")
                                     }
                                 },
+                                unreadUpdatesCount = unreadUpdatesCount,
+                                isUpdatesOpen = showUpdatesSheet,
+                                onOpenUpdates = { showUpdatesSheet = true },
                                 onOpenSettings = { route = AppRoute.Settings }
                             )
                         }
@@ -613,6 +644,58 @@ private fun GTaskRootApp(
         // Christmas Winter Noel falling snow, settling snowdrifts & rare midnight Santa flyby
         if (settings.theme == ThemePreference.CHRISTMAS_NOEL) {
             ChristmasSnowAndSantaOverlay(modifier = Modifier.fillMaxSize())
+        }
+
+        // Updates Notification Corner Bottom Sheet
+        if (showUpdatesSheet) {
+            UpdatesNotificationBottomSheet(
+                seenIds = settings.seenUpdateIds,
+                liveUpdate = liveUpdateInfo,
+                isDownloadingUpdate = isDownloadingUpdate,
+                downloadProgress = downloadProgress,
+                onDismiss = { showUpdatesSheet = false },
+                onMarkOneRead = { noteId ->
+                    app.preferences.update { cur ->
+                        cur.copy(seenUpdateIds = cur.seenUpdateIds + noteId)
+                    }
+                },
+                onMarkAllRead = {
+                    app.preferences.update { cur ->
+                        cur.copy(seenUpdateIds = GTaskUpdateNotes.map { it.id }.toSet())
+                    }
+                    toast("All update notes marked read")
+                },
+                onStartInPlaceUpdate = { info ->
+                    val url = info.apkDownloadUrl
+                    if (url.isNullOrBlank()) {
+                        toast("No APK found on release ${info.latestTag}")
+                    } else if (!AppUpdater.canRequestPackageInstalls(app)) {
+                        toast("Allow GTask to install app updates, then tap Update now again")
+                        AppUpdater.installPermissionIntent(app)?.let { intent ->
+                            runCatching { app.startActivity(intent) }
+                        }
+                    } else if (!isDownloadingUpdate) {
+                        isDownloadingUpdate = true
+                        downloadProgress = 0
+                        scope.launch {
+                            val result = AppUpdater.downloadApk(
+                                context = app,
+                                apkUrl = url,
+                                versionTag = info.latestTag,
+                                onProgress = { pct -> downloadProgress = pct }
+                            )
+                            isDownloadingUpdate = false
+                            result.onSuccess { apkFile ->
+                                showUpdatesSheet = false
+                                val ok = AppUpdater.launchInPlaceInstaller(app, apkFile)
+                                if (!ok) toast("Could not launch Android installer")
+                            }.onFailure { err ->
+                                toast(err.message ?: "Update download failed")
+                            }
+                        }
+                    }
+                }
+            )
         }
     }
 }

@@ -67,6 +67,7 @@ import com.arc.app.domain.ParsedWeekDraft
 import com.arc.app.domain.RoadmapPlan
 import com.arc.app.security.SafeUriLauncher
 import com.arc.app.ui.components.ArcCard
+import com.arc.app.ui.components.NotificationCornerBellButton
 import com.arc.app.ui.components.SectionLabel
 import com.arc.app.ui.components.WavyProgressBar
 import com.arc.app.ui.theme.LocalArcPalette
@@ -79,6 +80,9 @@ fun PlansScreen(
     plans: List<RoadmapPlan>,
     onOpenPlan: (Long) -> Unit,
     onNewPlan: () -> Unit,
+    unreadUpdatesCount: Int = 0,
+    isUpdatesOpen: Boolean = false,
+    onOpenUpdates: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val p = LocalArcPalette.current
@@ -89,11 +93,18 @@ fun PlansScreen(
     ) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text("Plans", color = p.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Text("Study roadmaps, split into daily tasks", color = p.mute, fontSize = 13.sp)
                 }
-                IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = p.mute) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NotificationCornerBellButton(
+                        unreadCount = unreadUpdatesCount,
+                        isOpen = isUpdatesOpen,
+                        onClick = onOpenUpdates
+                    )
+                    IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = p.mute) }
+                }
             }
         }
 

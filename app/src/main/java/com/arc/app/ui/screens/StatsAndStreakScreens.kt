@@ -104,6 +104,7 @@ import com.arc.app.ui.components.ArcCard
 import com.arc.app.ui.components.HighContrastChip
 import com.arc.app.ui.components.LiveFlameIcon
 import com.arc.app.ui.components.LivingBadgeMedallion
+import com.arc.app.ui.components.NotificationCornerBellButton
 import com.arc.app.ui.components.SectionLabel
 import com.arc.app.ui.components.WavyProgressBar
 import com.arc.app.ui.components.formatDuration
@@ -128,6 +129,9 @@ fun StatsScreen(
     onOpenDay: (LocalDate) -> Unit,
     onOpenStreak: () -> Unit,
     onLogStudyTime: (title: String, subject: String, minutes: Int) -> Unit,
+    unreadUpdatesCount: Int = 0,
+    isUpdatesOpen: Boolean = false,
+    onOpenUpdates: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val p = LocalArcPalette.current
@@ -164,11 +168,18 @@ fun StatsScreen(
     ) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text("Stats", color = p.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Text("Your rhythm over days and months", color = p.mute, fontSize = 13.sp)
                 }
-                IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = p.mute) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NotificationCornerBellButton(
+                        unreadCount = unreadUpdatesCount,
+                        isOpen = isUpdatesOpen,
+                        onClick = onOpenUpdates
+                    )
+                    IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = p.mute) }
+                }
             }
         }
 

@@ -90,7 +90,8 @@ data class UserSettings(
     val privateLockScreenNotifications: Boolean = true,
     val aiEndpointUrl: String = "https://api.openai.com/v1/chat/completions",
     val aiModelName: String = "gpt-4o-mini",
-    val hasEncryptedApiKey: Boolean = false
+    val hasEncryptedApiKey: Boolean = false,
+    val seenUpdateIds: Set<String> = setOf("2.8", "2.7")
 ) {
     override fun toString(): String =
         "UserSettings(theme=$theme, dailyGoal=$dailyStudyGoalMinutes, hasKey=$hasEncryptedApiKey)"

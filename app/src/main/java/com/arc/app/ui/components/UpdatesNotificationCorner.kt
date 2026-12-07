@@ -1,0 +1,470 @@
+package com.arc.app.ui.components
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.arc.app.BuildConfig
+import com.arc.app.service.AppUpdateInfo
+import com.arc.app.ui.theme.LocalArcPalette
+
+enum class UpdateNoteKind(val label: String) {
+    NEW("New"),
+    FIX("Fixed"),
+    SECURITY("Security")
+}
+
+data class AppUpdateNote(
+    val id: String,
+    val version: String,
+    val kind: UpdateNoteKind,
+    val title: String,
+    val description: String
+)
+
+val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
+    AppUpdateNote(
+        id = "2.15",
+        version = "v2.15",
+        kind = UpdateNoteKind.NEW,
+        title = "Updates Notification Corner",
+        description = "Tap the bell icon anytime to see what changed in each release, filter by New/Fixes/Security, and trigger 1-tap in-place updates."
+    ),
+    AppUpdateNote(
+        id = "2.14",
+        version = "v2.14",
+        kind = UpdateNoteKind.NEW,
+        title = "Winter Noel Pine Forest & Card Snow",
+        description = "Natural multi-tiered evergreen pines behind your workspace (clear of bottom nav icons), sculpted snow on card edges & rare midnight Santa."
+    ),
+    AppUpdateNote(
+        id = "2.11",
+        version = "v2.11",
+        kind = UpdateNoteKind.FIX,
+        title = "Focus Music Island Upgrades",
+        description = "Live song title & album cover art on Android & Web, fixed Android Play/Pause sync, plus draggable & minimizable Web island."
+    ),
+    AppUpdateNote(
+        id = "2.8",
+        version = "v2.8",
+        kind = UpdateNoteKind.SECURITY,
+        title = "Security Hardening Update",
+        description = "SHA-256 APK signing cert pinning, anti-downgrade protection, tapjacking guard, strict CSP & backup sanitization."
+    ),
+    AppUpdateNote(
+        id = "2.7",
+        version = "v2.7",
+        kind = UpdateNoteKind.NEW,
+        title = "In-Place Self-Updater",
+        description = "Update directly without losing tasks, study plans, streaks, themes, or encrypted keys."
+    )
+)
+
+@Composable
+fun NotificationCornerBellButton(
+    unreadCount: Int,
+    isOpen: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = LocalArcPalette.current
+    val pulse = rememberInfiniteTransition(label = "notifPulse")
+    val badgeScale by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = if (unreadCount > 0) 1.12f else 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "badgeScale"
+    )
+
+    Box(
+        modifier = modifier.padding(end = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isOpen) p.accSoft else p.card)
+                .border(
+                    width = 1.dp,
+                    color = if (isOpen) p.acc else p.line,
+                    shape = RoundedCornerShape(12.dp)
+                )
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Notifications,
+                contentDescription = "What's new and updates",
+                tint = if (isOpen) p.acc else p.ink,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        if (unreadCount > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 4.dp, y = (-4).dp)
+                    .scale(badgeScale)
+                    .clip(CircleShape)
+                    .background(Color(0xFFEF4444))
+                    .border(1.5.dp, p.bg, CircleShape)
+                    .padding(horizontal = 5.dp, vertical = 1.5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (unreadCount > 9) "9+" else unreadCount.toString(),
+                    color = Color.White,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 11.sp
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UpdatesNotificationBottomSheet(
+    seenIds: Set<String>,
+    liveUpdate: AppUpdateInfo?,
+    isDownloadingUpdate: Boolean,
+    downloadProgress: Int,
+    onDismiss: () -> Unit,
+    onMarkOneRead: (String) -> Unit,
+    onMarkAllRead: () -> Unit,
+    onStartInPlaceUpdate: (AppUpdateInfo) -> Unit
+) {
+    val p = LocalArcPalette.current
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedFilter by remember { mutableStateOf<UpdateNoteKind?>(null) }
+
+    val filteredNotes = remember(selectedFilter) {
+        if (selectedFilter == null) GTaskUpdateNotes
+        else GTaskUpdateNotes.filter { it.kind == selectedFilter }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = p.card,
+        contentColor = p.ink,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 20.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "What’s New",
+                        color = p.ink,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Surface(
+                        color = p.accSoft,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME}",
+                            color = p.acc,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                TextButton(onClick = onMarkAllRead) {
+                    Text(
+                        text = "Mark all read",
+                        color = p.acc,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            // Filter Chips
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val chips: List<Pair<UpdateNoteKind?, String>> = listOf(
+                    null to "All",
+                    UpdateNoteKind.NEW to "New",
+                    UpdateNoteKind.FIX to "Fixes",
+                    UpdateNoteKind.SECURITY to "Security"
+                )
+                chips.forEach { (kind, label) ->
+                    val active = selectedFilter == kind
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { selectedFilter = kind },
+                        color = if (active) p.ink else Color.Transparent,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, if (active) p.ink else p.line)
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) p.bg else p.mute,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = p.line)
+            Spacer(Modifier.height(10.dp))
+
+            // Live Update Available Banner
+            if (liveUpdate?.hasUpdate == true) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = p.accSoft,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, p.acc.copy(alpha = 0.45f))
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = "Update ${liveUpdate.latestTag} available",
+                                    color = p.acc,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = "In-place update · Keeps all local data",
+                                    color = p.mute,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Button(
+                                onClick = { onStartInPlaceUpdate(liveUpdate) },
+                                enabled = !isDownloadingUpdate,
+                                colors = ButtonDefaults.buttonColors(containerColor = p.acc),
+                                shape = RoundedCornerShape(999.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                    horizontal = 13.dp,
+                                    vertical = 6.dp
+                                )
+                            ) {
+                                Text(
+                                    text = if (isDownloadingUpdate) "${downloadProgress}%" else "Update now",
+                                    color = Color.White,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                        if (isDownloadingUpdate) {
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp)),
+                                color = p.acc,
+                                trackColor = p.line
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
+            // Notification Feed
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(filteredNotes, key = { it.id }) { note ->
+                    val isUnread = note.id !in seenIds
+                    val (tagBg, tagFg) = when (note.kind) {
+                        UpdateNoteKind.NEW -> p.okSoft to p.ok
+                        UpdateNoteKind.FIX -> p.accSoft to p.acc
+                        UpdateNoteKind.SECURITY -> Color(0x2660A5FA) to Color(0xFF60A5FA)
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onMarkOneRead(note.id) },
+                        color = if (isUnread) p.accSoft.copy(alpha = 0.22f) else p.bg,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isUnread) p.acc.copy(alpha = 0.42f) else p.line
+                        )
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isUnread) {
+                                        Box(
+                                            Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(p.acc)
+                                        )
+                                    }
+                                    Surface(color = tagBg, shape = RoundedCornerShape(999.dp)) {
+                                        Text(
+                                            text = note.kind.label.uppercase(),
+                                            color = tagFg,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.4.sp,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = note.version,
+                                    color = p.mute,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                text = note.title,
+                                color = p.ink,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = note.description,
+                                color = p.mute,
+                                fontSize = 12.sp,
+                                lineHeight = 16.5.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = p.line)
+            Spacer(Modifier.height(10.dp))
+
+            // Footer
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (liveUpdate?.hasUpdate == true) "New release ready" else "Synced with GitHub Releases",
+                    color = p.mute,
+                    fontSize = 11.5.sp
+                )
+                Text(
+                    text = "Full Changelog ↗",
+                    color = p.acc,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://github.com/BibhasMahata/GTask/blob/main/CHANGELOG.md")
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}

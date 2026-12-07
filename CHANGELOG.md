@@ -4,7 +4,19 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.14 (Latest) — Natural Multi-Tiered Pine Forest & Proper Placement
+## v2.15 (Latest) — Updates Notification Corner
+### Android
+- **Added:** Top-right **Updates Notification Corner** (`🔔` bell button + pulsing unread badge) right next to Settings across **Today**, **Plans**, **Focus**, and **Stats**.
+- **Added:** **What’s New** bottom sheet (`UpdatesNotificationBottomSheet`) with `All / New / Fixes / Security` filter chips, persistent read/unread tracking (`seen_update_ids` in `ArcPreferences`), **Mark all read**, and a direct **Full Changelog ↗** link.
+- **Added:** Silent background GitHub Releases check that displays an inline **Update available** banner with live download progress and 1-tap in-place APK installation (SHA-256 cert pinned, preserves 100% of local data).
+
+### Web App (PWA)
+- **Added:** Top-right **Updates Notification Corner** (`🔔` bell button + pulsing unread badge) next to Settings across all main tabs, opening a frosted glass **What’s New** popover.
+- **Added:** Category filters (`All / New / Fixes / Security`), tap-to-read + **Mark all read** persisted in `localStorage` (`gtask_pwa_state_v4`), `Escape`/click-outside dismissal, and a live GitHub Releases check with a 1-tap in-place **Update now** banner.
+
+---
+
+## v2.14 — Natural Multi-Tiered Pine Forest & Proper Placement
 ### Android
 - **Changed:** Replaced plain triangle trees with 2 depth layers of **natural multi-tiered evergreen pine silhouettes** (scalloped drooping boughs, trunks, light snow dusting, misty hills, and twinkling fairy lights) in `ChristmasForestBackdrop`.
 - **Fixed:** Placed the pine forest backdrop strictly **behind** screen cards and **above** the 4 bottom navigation icons (`Today · Plans · Focus · Stats`) so it never overlaps navigation controls.
