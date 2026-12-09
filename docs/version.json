@@ -1,0 +1,10 @@
+{
+  "webVersion": "2.16.5",
+  "androidVersion": "2.16.4",
+  "tag": "v2.16.5 (Web)",
+  "notes": [
+    "Fixed Winter Noel card snow-caps poking outside rounded card corners",
+    "Fixed pine forest & bottom snowdrift bleeding across the left sidebar & APK card",
+    "Polished responsive 900px breakpoints, header wrapping & update notification toasts"
+  ]
+}

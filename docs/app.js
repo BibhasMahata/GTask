@@ -1,17 +1,26 @@
-/* GTask Web App (PWA) v2.16.4 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.16.5 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.16.4';
+  const WEB_APP_VERSION = '2.16.5';
+  const ANDROID_APK_VERSION = '2.16.4';
   const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.16.4';
   const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.16.4/GTask-v2.16.4-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
+  const WEB_VERSION_MANIFEST = './version.json';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const CHANGELOG_URL = 'https://github.com/BibhasMahata/GTask/blob/main/CHANGELOG.md';
   const STORAGE_KEY = 'gtask_pwa_state_v4';
   const IDB_NAME = 'gtask_crypto_vault';
 
   const APP_UPDATES = [
+    {
+      id: '2.16.5',
+      ver: 'v2.16.5 (Web)',
+      kind: 'fix',
+      title: 'Web UI & Winter Noel Visual Polish',
+      desc: 'Fixed Winter Noel card snow-caps protruding outside rounded borders, stopped pine forest & snowdrifts from bleeding across the sidebar, and aligned responsive headers & toasts.'
+    },
     {
       id: '2.16.4',
       ver: 'v2.16.4',
@@ -225,6 +234,9 @@
         : base.settings.seenUpdateIds,
       lastNotifiedUpdateTag: typeof rawS.lastNotifiedUpdateTag === 'string'
         ? rawS.lastNotifiedUpdateTag.slice(0, 24)
+        : '',
+      lastAnnouncedWebVersion: typeof rawS.lastAnnouncedWebVersion === 'string'
+        ? rawS.lastAnnouncedWebVersion.slice(0, 24)
         : ''
     };
 
@@ -520,7 +532,8 @@
         aiModel: 'gpt-4o-mini',
         hasEncryptedKey: false,
         seenUpdateIds: ['2.8', '2.7'],
-        lastNotifiedUpdateTag: ''
+        lastNotifiedUpdateTag: '',
+        lastAnnouncedWebVersion: ''
       },
       plans: [],
       tasks: [],
@@ -1968,36 +1981,82 @@
       .slice(0, maxItems);
   }
 
-  async function checkLatestReleaseQuietly() {
-    if (UI.notif.checked) return;
+  function announceWebUpgradeIfNeeded() {
+    const prev = DB.settings.lastAnnouncedWebVersion || '';
+    if (prev === WEB_APP_VERSION) return;
+    DB.settings.lastAnnouncedWebVersion = WEB_APP_VERSION;
+    saveState();
+    const topNote = APP_UPDATES[0];
+    if (topNote) {
+      setTimeout(() => {
+        toast(`🔔 Updated to ${topNote.ver}: ${topNote.title} — tap the bell icon to see what was fixed!`);
+        if ('Notification' in window && Notification.permission === 'granted' && prev) {
+          try {
+            new Notification(`GTask ${topNote.ver} Installed`, { body: topNote.desc });
+          } catch {}
+        }
+      }, 650);
+    }
+  }
+
+  async function checkLatestReleaseQuietly(forceRecheck = false) {
+    if (UI.notif.checked && !forceRecheck) return;
     UI.notif.checked = true;
     try {
-      const res = await fetch(LATEST_RELEASE_API, {
-        headers: { Accept: 'application/vnd.github+json' },
-        cache: 'no-store'
-      });
-      if (!res.ok) return;
-      const rel = await res.json();
-      const tag = String(rel.tag_name || '').trim();
-      const latestVer = tag.replace(/^v/i, '');
-      if (latestVer && compareSemver(latestVer, WEB_APP_VERSION) > 0) {
-        const displayTag = tag || ('v' + latestVer);
-        const bullets = summarizeReleaseNotes(rel.body, 4);
-        UI.notif.latestTag = displayTag;
-        UI.notif.latestVersion = latestVer;
-        UI.notif.releaseBullets = bullets;
+      let bestVer = WEB_APP_VERSION;
+      let bestTag = '';
+      let bestBullets = [];
+
+      // 1. Check Web-specific version manifest (catches Web-only patches immediately without touching Android APK releases)
+      try {
+        const wRes = await fetch(`${WEB_VERSION_MANIFEST}?t=${Date.now()}`, { cache: 'no-store' });
+        if (wRes.ok) {
+          const wJson = await wRes.json();
+          const wv = String(wJson.webVersion || '').replace(/^v/i, '').trim();
+          if (wv && compareSemver(wv, bestVer) > 0) {
+            bestVer = wv;
+            bestTag = String(wJson.tag || ('v' + wv)).trim();
+            bestBullets = Array.isArray(wJson.notes)
+              ? wJson.notes.filter(x => typeof x === 'string').slice(0, 4)
+              : [];
+          }
+        }
+      } catch {}
+
+      // 2. Also check GitHub Releases latest tag
+      try {
+        const res = await fetch(LATEST_RELEASE_API, {
+          headers: { Accept: 'application/vnd.github+json' },
+          cache: 'no-store'
+        });
+        if (res.ok) {
+          const rel = await res.json();
+          const tag = String(rel.tag_name || '').trim();
+          const latestVer = tag.replace(/^v/i, '');
+          if (latestVer && compareSemver(latestVer, bestVer) > 0) {
+            bestVer = latestVer;
+            bestTag = tag || ('v' + latestVer);
+            bestBullets = summarizeReleaseNotes(rel.body, 4);
+          }
+        }
+      } catch {}
+
+      if (bestTag && compareSemver(bestVer, WEB_APP_VERSION) > 0) {
+        UI.notif.latestTag = bestTag;
+        UI.notif.latestVersion = bestVer;
+        UI.notif.releaseBullets = bestBullets;
         UI.notif.hasUpdate = true;
         render();
 
-        if (DB.settings.lastNotifiedUpdateTag !== displayTag) {
-          DB.settings.lastNotifiedUpdateTag = displayTag;
+        if (DB.settings.lastNotifiedUpdateTag !== bestTag) {
+          DB.settings.lastNotifiedUpdateTag = bestTag;
           saveState();
-          const summaryLine = bullets[0] || 'Tap the bell icon to see what was fixed and update in 1 click.';
-          toast(`🔔 GTask ${displayTag} pushed — ${summaryLine}`);
+          const summaryLine = bestBullets[0] || 'Tap the bell icon to see what was fixed and update in 1 click.';
+          toast(`🔔 GTask ${bestTag} pushed — ${summaryLine}`);
           if ('Notification' in window && Notification.permission === 'granted') {
             try {
-              new Notification(`GTask ${displayTag} Update Available`, {
-                body: bullets.length ? bullets.map(b => `• ${b}`).join('\n') : summaryLine
+              new Notification(`GTask ${bestTag} Update Available`, {
+                body: bestBullets.length ? bestBullets.map(b => `• ${b}`).join('\n') : summaryLine
               });
             } catch {}
           }
@@ -2070,7 +2129,7 @@
         ` : ''}
         <a href="${APK_RELEASE_URL}" target="_blank" rel="noopener noreferrer" class="apk-card">
           <div style="display:flex;align-items:center;justify-content:space-between">
-            <span style="font-size:12.5px;font-weight:800;color:var(--acc)">ANDROID APP · v${WEB_APP_VERSION}</span>
+            <span style="font-size:12.5px;font-weight:800;color:var(--acc)">ANDROID APP · v${ANDROID_APK_VERSION}</span>
             ${IC.dl}
           </div>
           <div style="font-size:13px;font-weight:600">Download Hardened APK</div>
@@ -3291,7 +3350,7 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button data-action="check-web-update" class="btn-pri">↻ Check &amp; Update Web App</button>
-          <a href="${APK_DIRECT_URL}" class="btn-ghost">${IC.dl}<span>Android APK (v${WEB_APP_VERSION})</span></a>
+          <a href="${APK_DIRECT_URL}" class="btn-ghost">${IC.dl}<span>Android APK (v${ANDROID_APK_VERSION})</span></a>
           <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer" class="btn-ghost">GitHub ↗</a>
         </div>
       </div>
@@ -4650,7 +4709,9 @@
     const step = ts => {
       if (DB.settings.theme !== 'Winter Noel') { xmasRaf = null; return; }
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = window.innerWidth, h = window.innerHeight;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(1, rect.width || window.innerWidth);
+      const h = Math.max(1, rect.height || window.innerHeight);
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
@@ -4755,5 +4816,7 @@
   UI.focus.vibrate = DB.settings.focusVibrate;
   render();
   syncChristmasCanvas();
+  announceWebUpgradeIfNeeded();
   checkLatestReleaseQuietly();
+  setInterval(() => checkLatestReleaseQuietly(true), 10 * 60 * 1000);
 })();
