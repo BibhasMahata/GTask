@@ -363,6 +363,7 @@ fun NewPlanWizardScreen(
     var draft by remember { mutableStateOf<ParsedRoadmapDraft?>(null) }
     var combineOneTask by remember { mutableStateOf(app.preferences.settings.value.combineTopicAndAssignment) }
     var keepSundaysFree by remember { mutableStateOf(true) }
+    var startOffsetDays by remember { mutableIntStateOf(0) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val docPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -542,10 +543,23 @@ fun NewPlanWizardScreen(
                 }
                 3 -> {
                     val d = draft
-                    val startDate = LocalDate.now()
+                    val startDate = LocalDate.now().plusDays(startOffsetDays.toLong())
                     ArcCard {
-                        Text("Start date", color = p.mute, fontSize = 12.sp)
-                        Text(startDate.format(DateTimeFormatter.ofPattern("EEE, MMM d yyyy")), color = p.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text("Start date", color = p.mute, fontSize = 12.sp)
+                                Text(startDate.format(DateTimeFormatter.ofPattern("EEE, MMM d yyyy")), color = p.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { startOffsetDays = (startOffsetDays - 1).coerceAtLeast(-30) }) { Text("-1d", color = p.acc) }
+                                TextButton(onClick = { startOffsetDays = 0 }) { Text("Today", color = p.mute) }
+                                TextButton(onClick = { startOffsetDays = (startOffsetDays + 1).coerceAtMost(90) }) { Text("+1d", color = p.acc) }
+                            }
+                        }
                     }
                     ArcCard {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

@@ -519,7 +519,9 @@ private fun GTaskRootApp(
                             },
                             onDelete = { id ->
                                 scope.launch {
+                                    tasks.filter { it.planId == id }.forEach { app.alarmScheduler.cancelTaskAlarm(it.id) }
                                     app.repository.deletePlan(id)
+                                    app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
                                     ArcWidgetUpdater.refreshAll(app)
                                     toast("Plan deleted")
                                 }
@@ -543,11 +545,14 @@ private fun GTaskRootApp(
                             app = app,
                             onBack = { route = AppRoute.Tab(MainTab.PLANS) },
                             onPlanCreated = {
+                                scope.launch {
+                                    app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
+                                }
                                 confetti.pop()
                                 ArcWidgetUpdater.refreshAll(app)
                                 currentTab = MainTab.TODAY
                                 route = AppRoute.Tab(MainTab.TODAY)
-                                toast("Study plan created & scheduled")
+                                toast("Study plan & timestamped alarms scheduled")
                             },
                             onToast = ::toast
                         )

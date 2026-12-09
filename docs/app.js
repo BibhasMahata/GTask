@@ -1,10 +1,10 @@
-/* GTask Web App (PWA) v2.16.1 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.16.2 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.16.1';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.16.1';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.16.1/GTask-v2.16.1-release.apk';
+  const WEB_APP_VERSION = '2.16.2';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.16.2';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.16.2/GTask-v2.16.2-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const CHANGELOG_URL = 'https://github.com/BibhasMahata/GTask/blob/main/CHANGELOG.md';
@@ -103,6 +103,41 @@
   function formatLongDate(dayKey) {
     const dt = parseDayKey(dayKey);
     return dt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  }
+
+  function parseLeadingTimeSpec(rawText, fallbackMins = 45) {
+    const trimmed = String(rawText || '').trim();
+    const m = trimmed.match(/^\s*\[?\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*[-–—]\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)?\s*\]?\s+(.+)$/i);
+    if (!m) return { cleanTitle: trimmed, time: '', rangeNote: '', alarm: false, plannedMins: fallbackMins };
+    const h1Raw = parseInt(m[1], 10);
+    const m1Str = m[2] || '';
+    const ap1 = (m[3] || '').toLowerCase();
+    if (!Number.isFinite(h1Raw) || (!m1Str && !ap1)) {
+      return { cleanTitle: trimmed, time: '', rangeNote: '', alarm: false, plannedMins: fallbackMins };
+    }
+    const min1 = m1Str ? parseInt(m1Str, 10) : 0;
+    if (min1 < 0 || min1 > 59) return { cleanTitle: trimmed, time: '', rangeNote: '', alarm: false, plannedMins: fallbackMins };
+    const to24 = (h, ap) => {
+      if (ap === 'am') return (h < 1 || h > 12) ? null : (h === 12 ? 0 : h);
+      if (ap === 'pm') return (h < 1 || h > 12) ? null : (h === 12 ? 12 : h + 12);
+      return (h >= 0 && h <= 23) ? h : null;
+    };
+    const hr1 = to24(h1Raw, ap1);
+    if (hr1 === null) return { cleanTitle: trimmed, time: '', rangeNote: '', alarm: false, plannedMins: fallbackMins };
+    const time = `${pad2(hr1)}:${pad2(min1)}`;
+    let rangeNote = time;
+    let dur = fallbackMins;
+    if (m[4]) {
+      const h2Raw = parseInt(m[4], 10);
+      const min2 = m[5] ? parseInt(m[5], 10) : 0;
+      const hr2 = to24(h2Raw, (m[6] || ap1 || '').toLowerCase());
+      if (hr2 !== null && min2 >= 0 && min2 <= 59) {
+        rangeNote = `${time} – ${pad2(hr2)}:${pad2(min2)}`;
+        const diff = ((hr2 * 60 + min2) - (hr1 * 60 + min1) + 1440) % 1440;
+        if (diff >= 15 && diff <= 720) dur = diff;
+      }
+    }
+    return { cleanTitle: m[7].trim() || trimmed, time, rangeNote, alarm: true, plannedMins: dur };
   }
 
   function fmtDur(secs) {
@@ -4039,6 +4074,7 @@
         const planId = Date.now();
         let cursor = startDay;
         let seq = 1;
+        let hasAnyAlarm = false;
 
         DB.plans.forEach(p => { p.active = false; });
         const newPlan = {
@@ -4063,28 +4099,31 @@
                   cursor = addDays(cursor, 1);
                 }
                 const origin = `${m.title} · ${wk.title} · Day ${dy.dayIndex}`;
+                const tSpec = parseLeadingTimeSpec(dy.topic, 45);
+                const pSpec = parseLeadingTimeSpec(dy.practice, 30);
+                if (tSpec.alarm || pSpec.alarm) hasAnyAlarm = true;
                 if (UI.wiz.oneTaskPerDay || !dy.practice) {
                   DB.tasks.push({
                     id: planId + (seq++),
-                    title: dy.topic,
+                    title: tSpec.cleanTitle,
                     subject: d.title.slice(0, 18),
                     planId,
                     planName: d.title,
                     kindLabel: 'Topic',
                     dueDay: cursor,
-                    time: '',
+                    time: tSpec.time,
                     done: false,
-                    plannedMins: 45,
+                    plannedMins: tSpec.plannedMins,
                     focusedMins: 0,
                     repeat: 'None',
-                    alarm: false,
-                    notes: dy.practice ? `Practice: ${dy.practice}` : '',
+                    alarm: tSpec.alarm,
+                    notes: [tSpec.rangeNote ? `Window: ${tSpec.rangeNote}` : '', dy.practice ? `Practice: ${dy.practice}` : ''].filter(Boolean).join(' · '),
                     origin
                   });
                 } else {
                   DB.tasks.push(
-                    { id: planId + (seq++), title: dy.topic, subject: d.title.slice(0, 18), planId, planName: d.title, kindLabel: 'Topic', dueDay: cursor, time: '', done: false, plannedMins: 45, focusedMins: 0, repeat: 'None', alarm: false, notes: '', origin },
-                    { id: planId + (seq++), title: dy.practice, subject: d.title.slice(0, 18), planId, planName: d.title, kindLabel: 'Practice', dueDay: cursor, time: '', done: false, plannedMins: 30, focusedMins: 0, repeat: 'None', alarm: false, notes: '', origin }
+                    { id: planId + (seq++), title: tSpec.cleanTitle, subject: d.title.slice(0, 18), planId, planName: d.title, kindLabel: 'Topic', dueDay: cursor, time: tSpec.time, done: false, plannedMins: tSpec.plannedMins, focusedMins: 0, repeat: 'None', alarm: tSpec.alarm, notes: tSpec.rangeNote ? `Window: ${tSpec.rangeNote}` : '', origin },
+                    { id: planId + (seq++), title: pSpec.cleanTitle, subject: d.title.slice(0, 18), planId, planName: d.title, kindLabel: 'Practice', dueDay: cursor, time: pSpec.time, done: false, plannedMins: pSpec.plannedMins, focusedMins: 0, repeat: 'None', alarm: pSpec.alarm, notes: pSpec.rangeNote ? `Window: ${pSpec.rangeNote}` : '', origin }
                   );
                 }
                 cursor = addDays(cursor, 1);
@@ -4095,11 +4134,14 @@
         };
         DB.plans.unshift(newPlan);
         saveState();
+        if (hasAnyAlarm && 'Notification' in window && Notification.permission === 'default') {
+          try { Notification.requestPermission().catch(() => {}); } catch {}
+        }
         UI.sub = null;
         UI.tab = 'today';
         paperPop(e.clientX, e.clientY);
         render();
-        toast('Study plan created & scheduled');
+        toast(hasAnyAlarm ? 'Study plan & timestamped alarms scheduled' : 'Study plan created & scheduled');
         break;
       }
 

@@ -110,7 +110,9 @@ class TaskRingScheduler(private val context: Context) {
                 return
             }
         }
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+        runCatching {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+        }
     }
 
     fun scheduleSnooze(taskId: Long, minutes: Int = 10) {
@@ -137,7 +139,19 @@ class TaskRingScheduler(private val context: Context) {
     }
 
     fun rescheduleAll(tasks: List<ArcTask>) {
-        tasks.forEach { if (it.alarmEnabled && !it.isDone) scheduleTaskAlarm(it) else cancelTaskAlarm(it.id) }
+        // Schedule a rolling 21-day window (max 80 nearest upcoming alarms) so large multi-month roadmaps
+        // never hit Android's 500-concurrent-alarms-per-UID limit, while rolling forward automatically each day
+        val todayEpoch = java.time.LocalDate.now().toEpochDay()
+        val horizonEpoch = todayEpoch + 21L
+        val eligible = tasks
+            .filter { it.alarmEnabled && !it.isDone && it.alarmHour != null && it.alarmMinute != null && it.dueEpochDay <= horizonEpoch }
+            .sortedWith(compareBy<ArcTask> { it.dueEpochDay }.thenBy { it.alarmHour ?: 0 }.thenBy { it.alarmMinute ?: 0 })
+            .take(80)
+        val scheduledIds = eligible.map { it.id }.toSet()
+        tasks.forEach { t ->
+            if (t.id !in scheduledIds) cancelTaskAlarm(t.id)
+        }
+        eligible.forEach { scheduleTaskAlarm(it) }
     }
 
     private fun requestCodeForTask(taskId: Long): Int = 41_000 + ((taskId % 20_000L).toInt().coerceAtLeast(0))

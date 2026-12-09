@@ -311,6 +311,75 @@ class ArcRepository(context: Context) {
         reloadAll()
     }
 
+    private data class ParsedLeadTime(
+        val cleanTitle: String,
+        val timeLabel: String,
+        val alarmEnabled: Boolean,
+        val alarmHour: Int?,
+        val alarmMinute: Int?,
+        val plannedMinutes: Int
+    )
+
+    private val leadTimeRx = Regex(
+        """^\s*\[?\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*[-–—]\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)?\s*\]?\s+(.+)$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun to24Hour(rawHour: Int, ampm: String?): Int? {
+        val ap = ampm?.lowercase()
+        return when {
+            ap == "am" -> if (rawHour !in 1..12) null else if (rawHour == 12) 0 else rawHour
+            ap == "pm" -> if (rawHour !in 1..12) null else if (rawHour == 12) 12 else rawHour + 12
+            rawHour in 0..23 -> rawHour
+            else -> null
+        }
+    }
+
+    private fun parseLeadingTimeSpec(rawText: String, fallbackMins: Int): ParsedLeadTime {
+        val trimmed = rawText.trim()
+        val m = leadTimeRx.matchEntire(trimmed)
+            ?: return ParsedLeadTime(trimmed, "", false, null, null, fallbackMins)
+
+        val h1Raw = m.groupValues[1].toIntOrNull()
+        val m1Str = m.groupValues[2]
+        val ap1 = m.groupValues[3].takeIf { it.isNotBlank() }
+        // Require explicit ":MM" or "am/pm" so numbered module titles like "4 Python..." never match
+        if (h1Raw == null || (m1Str.isEmpty() && ap1 == null)) {
+            return ParsedLeadTime(trimmed, "", false, null, null, fallbackMins)
+        }
+        val min1 = if (m1Str.isEmpty()) 0 else (m1Str.toIntOrNull() ?: return ParsedLeadTime(trimmed, "", false, null, null, fallbackMins))
+        if (min1 !in 0..59) return ParsedLeadTime(trimmed, "", false, null, null, fallbackMins)
+        val hr1 = to24Hour(h1Raw, ap1) ?: return ParsedLeadTime(trimmed, "", false, null, null, fallbackMins)
+
+        val cleanRest = m.groupValues[7].trim().ifBlank { trimmed }
+        val startFmt = "%02d:%02d".format(hr1, min1)
+
+        val h2Raw = m.groupValues[4].toIntOrNull()
+        val m2Str = m.groupValues[5]
+        val ap2 = m.groupValues[6].takeIf { it.isNotBlank() }
+        var label = startFmt
+        var dur = fallbackMins
+
+        if (h2Raw != null) {
+            val min2 = if (m2Str.isEmpty()) 0 else (m2Str.toIntOrNull() ?: 0)
+            val hr2 = to24Hour(h2Raw, ap2 ?: ap1)
+            if (hr2 != null && min2 in 0..59) {
+                label = "$startFmt – %02d:%02d".format(hr2, min2)
+                val diff = ((hr2 * 60 + min2) - (hr1 * 60 + min1) + 1440) % 1440
+                if (diff in 15..720) dur = diff
+            }
+        }
+
+        return ParsedLeadTime(
+            cleanTitle = cleanRest,
+            timeLabel = label,
+            alarmEnabled = true,
+            alarmHour = hr1,
+            alarmMinute = min1,
+            plannedMinutes = dur
+        )
+    }
+
     suspend fun commitParsedRoadmap(
         draft: ParsedRoadmapDraft,
         startDate: LocalDate,
@@ -370,37 +439,51 @@ class ArcRepository(context: Context) {
                             put("done", 0)
                         })
                         val origin = "${m.title} · ${w.title} · Day ${d.dayNumber}"
+                        val tSpec = parseLeadingTimeSpec(d.topic, 45)
+                        val pSpec = parseLeadingTimeSpec(d.practice, 30)
                         if (combineTopicAndPractice || d.practice.isBlank()) {
                             db.insert("tasks", null, ArcTask(
-                                title = d.topic,
+                                title = tSpec.cleanTitle,
                                 subject = draft.title.take(18),
                                 planId = planId,
                                 planName = draft.title,
                                 kindLabel = "Topic",
                                 notes = if (d.practice.isNotBlank()) "Practice: ${d.practice}" else "",
                                 dueEpochDay = cursorDate.toEpochDay(),
-                                plannedMinutes = 45,
+                                timeLabel = tSpec.timeLabel,
+                                plannedMinutes = tSpec.plannedMinutes,
+                                alarmEnabled = tSpec.alarmEnabled,
+                                alarmHour = tSpec.alarmHour,
+                                alarmMinute = tSpec.alarmMinute,
                                 planOriginText = origin
                             ).toValues())
                         } else {
                             db.insert("tasks", null, ArcTask(
-                                title = d.topic,
+                                title = tSpec.cleanTitle,
                                 subject = draft.title.take(18),
                                 planId = planId,
                                 planName = draft.title,
                                 kindLabel = "Topic",
                                 dueEpochDay = cursorDate.toEpochDay(),
-                                plannedMinutes = 45,
+                                timeLabel = tSpec.timeLabel,
+                                plannedMinutes = tSpec.plannedMinutes,
+                                alarmEnabled = tSpec.alarmEnabled,
+                                alarmHour = tSpec.alarmHour,
+                                alarmMinute = tSpec.alarmMinute,
                                 planOriginText = origin
                             ).toValues())
                             db.insert("tasks", null, ArcTask(
-                                title = d.practice,
+                                title = pSpec.cleanTitle,
                                 subject = draft.title.take(18),
                                 planId = planId,
                                 planName = draft.title,
                                 kindLabel = "Practice",
                                 dueEpochDay = cursorDate.toEpochDay(),
-                                plannedMinutes = 30,
+                                timeLabel = pSpec.timeLabel,
+                                plannedMinutes = pSpec.plannedMinutes,
+                                alarmEnabled = pSpec.alarmEnabled,
+                                alarmHour = pSpec.alarmHour,
+                                alarmMinute = pSpec.alarmMinute,
                                 planOriginText = origin
                             ).toValues())
                         }

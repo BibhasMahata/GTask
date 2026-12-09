@@ -12,6 +12,9 @@ import com.arc.app.service.AppUpdater
 import com.arc.app.service.FocusSessionManager
 import com.arc.app.service.ReminderScheduler
 import com.arc.app.service.TaskRingScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class ArcApplication : Application() {
     lateinit var keyStore: SecureKeyStore private set
@@ -37,6 +40,9 @@ class ArcApplication : Application() {
         reminderScheduler = ReminderScheduler(this)
 
         runCatching { reminderScheduler.syncSchedule() }
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { alarmScheduler.rescheduleAll(repository.getAllActiveAlarmTasksSync()) }
+        }
         StreakCardExporter.cleanupStaleExports(this)
         AppUpdater.cleanupStaleUpdates(this)
     }
