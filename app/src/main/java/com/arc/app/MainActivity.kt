@@ -671,12 +671,33 @@ private fun GTaskRootApp(
                     toast("All update notes marked read")
                 },
                 onStartInPlaceUpdate = { info ->
-                    val opened = AppUpdater.openUpdateDownloadInBrowser(app, info)
-                    if (opened) {
-                        showUpdatesSheet = false
-                        toast("Opening ${info.latestTag} APK download in your browser")
-                    } else {
-                        toast("Could not open browser for ${info.latestTag}")
+                    val url = info.apkDownloadUrl
+                    if (url.isNullOrBlank()) {
+                        toast("No APK found on release ${info.latestTag}")
+                    } else if (!AppUpdater.canRequestPackageInstalls(app)) {
+                        toast("Allow GTask to install app updates, then tap Update now again")
+                        AppUpdater.installPermissionIntent(app)?.let { intent ->
+                            runCatching { app.startActivity(intent) }
+                        }
+                    } else if (!isDownloadingUpdate) {
+                        isDownloadingUpdate = true
+                        downloadProgress = 0
+                        scope.launch {
+                            val result = AppUpdater.downloadApk(
+                                context = app,
+                                apkUrl = url,
+                                versionTag = info.latestTag,
+                                onProgress = { pct -> downloadProgress = pct }
+                            )
+                            isDownloadingUpdate = false
+                            result.onSuccess { apkFile ->
+                                showUpdatesSheet = false
+                                val ok = AppUpdater.launchInPlaceInstaller(app, apkFile)
+                                if (!ok) toast("Could not launch Android installer")
+                            }.onFailure { err ->
+                                toast(err.message ?: "Update download failed")
+                            }
+                        }
                     }
                 }
             )
