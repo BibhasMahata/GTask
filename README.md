@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://bibhasmahata.github.io/GTask/"><strong>Launch Web App ↗</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.16.4) ↓</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.16.6) ↓</strong></a> &nbsp;·&nbsp;
   <a href="./CHANGELOG.md"><strong>Read Full Changelog</strong></a>
 </p>
 
@@ -26,7 +26,7 @@
 
 ## Why GTask?
 
-Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.16.4`)** is built for deep, quiet work:
+Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.16.6`)** is built for deep, quiet work:
 
 - **Flip to Focus (No Countdown Stress):** Lay your phone face-down and GTask starts counting up automatically — 1 vibration buzz to start, 2 buzzes when you pick it up to pause, with optional Do Not Disturb. On PC/Web, tap Spacebar with synthesized tactile buzz feedback.
 - **Dynamic Island Focus Music Player:**
@@ -90,4 +90,4 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 
 ## Version History
 
-See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.16.4`.
+See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.16.6`.

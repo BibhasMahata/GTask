@@ -71,6 +71,7 @@ import com.arc.app.ui.components.ChristmasForestBackdrop
 import com.arc.app.ui.components.ChristmasSnowAndSantaOverlay
 import com.arc.app.ui.components.ConfettiController
 import com.arc.app.ui.components.ConfettiOverlay
+import com.arc.app.ui.components.AppUpdateNote
 import com.arc.app.ui.components.GTaskUpdateNotes
 import com.arc.app.ui.components.UpdatesNotificationBottomSheet
 import com.arc.app.ui.components.formatDuration
@@ -204,20 +205,37 @@ private fun GTaskRootApp(
     var route by remember { mutableStateOf<AppRoute>(AppRoute.Tab(MainTab.TODAY)) }
     var showUpdatesSheet by remember { mutableStateOf(false) }
     var liveUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var remoteUpdateNotes by remember { mutableStateOf<List<AppUpdateNote>>(emptyList()) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
-        AppUpdater.checkForUpdate(app).onSuccess { info ->
-            liveUpdateInfo = info
-            if (info.hasUpdate) {
-                AppUpdater.notifyNewUpdateIfUnseen(app, info)
+        val upd = AppUpdater.checkForUpdate(app).getOrNull()
+        if (upd != null) {
+            liveUpdateInfo = upd
+            if (upd.hasUpdate) {
+                AppUpdater.notifyNewUpdateIfUnseen(app, upd)
+            }
+        }
+        AppUpdater.fetchLiveAnnouncements().onSuccess { feed ->
+            remoteUpdateNotes = feed.items
+            if (upd?.hasUpdate != true) {
+                AppUpdater.notifyNewAnnouncementIfUnseen(app, feed)
             }
         }
     }
 
-    val unreadUpdatesCount = remember(settings.seenUpdateIds, liveUpdateInfo) {
-        GTaskUpdateNotes.count { it.id !in settings.seenUpdateIds } +
+    val mergedUpdateNotes = remember(remoteUpdateNotes) {
+        val seen = HashSet<String>()
+        buildList {
+            for (n in remoteUpdateNotes + GTaskUpdateNotes) {
+                if (seen.add(n.id)) add(n)
+            }
+        }
+    }
+
+    val unreadUpdatesCount = remember(settings.seenUpdateIds, liveUpdateInfo, mergedUpdateNotes) {
+        mergedUpdateNotes.count { it.id !in settings.seenUpdateIds } +
             if (liveUpdateInfo?.hasUpdate == true) 1 else 0
     }
 
@@ -663,6 +681,7 @@ private fun GTaskRootApp(
         // Updates Notification Corner Bottom Sheet
         if (showUpdatesSheet) {
             UpdatesNotificationBottomSheet(
+                notes = mergedUpdateNotes,
                 seenIds = settings.seenUpdateIds,
                 liveUpdate = liveUpdateInfo,
                 isDownloadingUpdate = isDownloadingUpdate,
@@ -675,7 +694,7 @@ private fun GTaskRootApp(
                 },
                 onMarkAllRead = {
                     app.preferences.update { cur ->
-                        cur.copy(seenUpdateIds = GTaskUpdateNotes.map { it.id }.toSet())
+                        cur.copy(seenUpdateIds = cur.seenUpdateIds + mergedUpdateNotes.map { it.id })
                     }
                     toast("All update notes marked read")
                 },

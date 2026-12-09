@@ -75,6 +75,20 @@ data class AppUpdateNote(
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
     AppUpdateNote(
+        id = "2.16.6",
+        version = "v2.16.6",
+        kind = UpdateNoteKind.NEW,
+        title = "Cross-Platform Live Update Feed",
+        description = "Android and Web now share a live update feed so Android phones also get notified about Web & ecosystem updates automatically."
+    ),
+    AppUpdateNote(
+        id = "2.16.5",
+        version = "v2.16.5 (Web)",
+        kind = UpdateNoteKind.FIX,
+        title = "Web UI & Winter Noel Visual Polish",
+        description = "Fixed Winter Noel card snow-caps protruding outside rounded borders, stopped pine forest & snowdrifts from bleeding across the sidebar, and aligned responsive headers & toasts."
+    ),
+    AppUpdateNote(
         id = "2.16.4",
         version = "v2.16.4",
         kind = UpdateNoteKind.NEW,
@@ -202,6 +216,7 @@ fun NotificationCornerBellButton(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpdatesNotificationBottomSheet(
+    notes: List<AppUpdateNote> = GTaskUpdateNotes,
     seenIds: Set<String>,
     liveUpdate: AppUpdateInfo?,
     isDownloadingUpdate: Boolean,
@@ -216,9 +231,9 @@ fun UpdatesNotificationBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedFilter by remember { mutableStateOf<UpdateNoteKind?>(null) }
 
-    val filteredNotes = remember(selectedFilter) {
-        if (selectedFilter == null) GTaskUpdateNotes
-        else GTaskUpdateNotes.filter { it.kind == selectedFilter }
+    val filteredNotes = remember(selectedFilter, notes) {
+        if (selectedFilter == null) notes
+        else notes.filter { it.kind == selectedFilter }
     }
 
     ModalBottomSheet(

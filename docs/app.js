@@ -1,11 +1,11 @@
-/* GTask Web App (PWA) v2.16.5 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.16.6 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.16.5';
-  const ANDROID_APK_VERSION = '2.16.4';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.16.4';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.16.4/GTask-v2.16.4-release.apk';
+  const WEB_APP_VERSION = '2.16.6';
+  const ANDROID_APK_VERSION = '2.16.6';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.16.6';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.16.6/GTask-v2.16.6-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const WEB_VERSION_MANIFEST = './version.json';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
@@ -14,6 +14,13 @@
   const IDB_NAME = 'gtask_crypto_vault';
 
   const APP_UPDATES = [
+    {
+      id: '2.16.6',
+      ver: 'v2.16.6',
+      kind: 'new',
+      title: 'Cross-Platform Live Update Feed',
+      desc: 'Android and Web now share a live update feed so Android phones also get notified about Web & ecosystem updates automatically.'
+    },
     {
       id: '2.16.5',
       ver: 'v2.16.5 (Web)',
@@ -2012,6 +2019,21 @@
         const wRes = await fetch(`${WEB_VERSION_MANIFEST}?t=${Date.now()}`, { cache: 'no-store' });
         if (wRes.ok) {
           const wJson = await wRes.json();
+          if (Array.isArray(wJson.announcements)) {
+            let added = false;
+            wJson.announcements.slice(0, 15).reverse().forEach(item => {
+              if (!item || typeof item !== 'object') return;
+              const id = String(item.id || '').trim().slice(0, 24);
+              const title = String(item.title || '').trim().slice(0, 120);
+              const desc = String(item.description || '').trim().slice(0, 360);
+              if (!id || !title || !desc || APP_UPDATES.some(u => u.id === id)) return;
+              const kr = String(item.kind || 'new').toLowerCase();
+              const kind = kr.startsWith('fix') ? 'fix' : kr.startsWith('sec') ? 'sec' : 'new';
+              APP_UPDATES.unshift({ id, ver: String(item.version || ('v' + id)).slice(0, 24), kind, title, desc });
+              added = true;
+            });
+            if (added) render();
+          }
           const wv = String(wJson.webVersion || '').replace(/^v/i, '').trim();
           if (wv && compareSemver(wv, bestVer) > 0) {
             bestVer = wv;

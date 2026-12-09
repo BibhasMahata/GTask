@@ -465,10 +465,15 @@ class ReminderScheduler(private val context: Context) {
 class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as? ArcApplication ?: return Result.success()
-        // Background check for newly pushed GitHub Releases (notifies once per new tag with what was fixed)
+        // Background check for newly pushed GitHub Releases & cross-platform Web/ecosystem announcements
         runCatching {
-            AppUpdater.checkForUpdate(applicationContext).onSuccess { info ->
-                AppUpdater.notifyNewUpdateIfUnseen(applicationContext, info)
+            val upd = AppUpdater.checkForUpdate(applicationContext).getOrNull()
+            if (upd?.hasUpdate == true) {
+                AppUpdater.notifyNewUpdateIfUnseen(applicationContext, upd)
+            } else {
+                AppUpdater.fetchLiveAnnouncements().onSuccess { feed ->
+                    AppUpdater.notifyNewAnnouncementIfUnseen(applicationContext, feed)
+                }
             }
         }
         val settings = app.preferences.settings.value

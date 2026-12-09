@@ -13,6 +13,8 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import com.arc.app.MainActivity
+import com.arc.app.ui.components.AppUpdateNote
+import com.arc.app.ui.components.UpdateNoteKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -32,8 +34,16 @@ data class AppUpdateInfo(
     val releaseNotes: String
 )
 
+data class LiveAnnouncementFeed(
+    val latestTag: String,
+    val notes: List<String>,
+    val items: List<AppUpdateNote>
+)
+
 object AppUpdater {
     private const val LATEST_RELEASE_API = "https://api.github.com/repos/BibhasMahata/GTask/releases/latest"
+    private const val LIVE_MANIFEST_RAW_URL = "https://raw.githubusercontent.com/BibhasMahata/GTask/main/docs/version.json"
+    private const val LIVE_MANIFEST_PAGES_URL = "https://bibhasmahata.github.io/GTask/version.json"
     private const val RELEASES_PAGE = "https://github.com/BibhasMahata/GTask/releases"
     private const val EXPECTED_REPO_PREFIX = "https://github.com/BibhasMahata/GTask/releases/download/"
     private const val MAX_APK_BYTES = 50L * 1024L * 1024L // 50 MB hard cap against storage DoS
@@ -124,7 +134,149 @@ object AppUpdater {
                 .build()
 
             nm.notify(UPDATE_NOTIF_ID, notif)
-            prefs.edit().putString("last_notified_update_tag", info.latestTag).apply()
+            prefs.edit()
+                .putString("last_notified_update_tag", info.latestTag)
+                .putString("last_notified_announcement_tag", info.latestTag)
+                .apply()
+        }
+    }
+
+    /**
+     * Fetches the shared cross-platform announcements manifest (docs/version.json)
+     * so Android users also get notified about Web & ecosystem updates even when
+     * no new Android APK reinstall is required.
+     */
+    suspend fun fetchLiveAnnouncements(): Result<LiveAnnouncementFeed> = withContext(Dispatchers.IO) {
+        runCatching {
+            var body: String? = null
+            for (endpoint in listOf(LIVE_MANIFEST_RAW_URL, LIVE_MANIFEST_PAGES_URL)) {
+                val res = runCatching {
+                    val conn = (URL("$endpoint?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        instanceFollowRedirects = false
+                        connectTimeout = 8_000
+                        readTimeout = 8_000
+                        setRequestProperty("Accept", "application/json")
+                        setRequestProperty("User-Agent", "GTask-Android")
+                    }
+                    val code = conn.responseCode
+                    if (code in 200..299) {
+                        val txt = conn.inputStream.bufferedReader().use { it.readText() }
+                        conn.disconnect()
+                        txt
+                    } else {
+                        conn.disconnect()
+                        null
+                    }
+                }.getOrNull()
+                if (!res.isNullOrBlank()) {
+                    body = res
+                    break
+                }
+            }
+            val raw = body ?: throw IllegalStateException("Could not load version manifest")
+            val json = JSONObject(raw)
+            val tag = json.optString("tag", json.optString("webVersion", "")).trim()
+
+            val notesList = mutableListOf<String>()
+            val notesArr = json.optJSONArray("notes")
+            if (notesArr != null) {
+                for (i in 0 until minOf(notesArr.length(), 5)) {
+                    val line = notesArr.optString(i, "").trim()
+                    if (line.isNotBlank()) notesList.add(line)
+                }
+            }
+
+            val itemsList = mutableListOf<AppUpdateNote>()
+            val annArr = json.optJSONArray("announcements")
+            if (annArr != null) {
+                for (i in 0 until minOf(annArr.length(), 20)) {
+                    val obj = annArr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id", "").trim().take(24)
+                    val ver = obj.optString("version", "").trim().take(24)
+                    val title = obj.optString("title", "").trim().take(120)
+                    val desc = obj.optString("description", "").trim().take(360)
+                    val kindRaw = obj.optString("kind", "NEW").uppercase()
+                    val kind = when {
+                        kindRaw.startsWith("FIX") -> UpdateNoteKind.FIX
+                        kindRaw.startsWith("SEC") -> UpdateNoteKind.SECURITY
+                        else -> UpdateNoteKind.NEW
+                    }
+                    if (id.isNotBlank() && title.isNotBlank() && desc.isNotBlank()) {
+                        itemsList.add(AppUpdateNote(id = id, version = ver.ifBlank { "v$id" }, kind = kind, title = title, description = desc))
+                    }
+                }
+            }
+
+            LiveAnnouncementFeed(
+                latestTag = tag,
+                notes = notesList,
+                items = itemsList
+            )
+        }
+    }
+
+    /**
+     * Posts a one-time Android status-bar notification when a new ecosystem/Web update
+     * is published in docs/version.json (without prompting an unnecessary APK download
+     * if the installed Android version is already current).
+     */
+    fun notifyNewAnnouncementIfUnseen(context: Context, feed: LiveAnnouncementFeed) {
+        val tag = feed.latestTag.trim()
+        if (tag.isBlank()) return
+        runCatching {
+            val installedVer = currentVersionName(context)
+            val cleanTagVer = tag.removePrefix("v").removePrefix("V").substringBefore(' ').trim()
+            // Only push a status-bar alert if the announcement tag is newer than the installed Android version
+            if (cleanTagVer.isNotBlank() && compareVersions(cleanTagVer, installedVer) <= 0) return
+
+            val prefs = context.applicationContext.getSharedPreferences("arc_settings", Context.MODE_PRIVATE)
+            val lastAnn = prefs.getString("last_notified_announcement_tag", "") ?: ""
+            val lastUpd = prefs.getString("last_notified_update_tag", "") ?: ""
+            if (tag == lastAnn || tag == lastUpd) return
+
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (nm.getNotificationChannel(UPDATES_CHANNEL_ID) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        UPDATES_CHANNEL_ID,
+                        "App Updates",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                    ).apply {
+                        description = "Notifies when a new GTask update is pushed with release fixes"
+                    }
+                )
+            }
+
+            val bullets = feed.notes.ifEmpty {
+                feed.items.firstOrNull()?.let { listOf("${it.title}: ${it.description}") } ?: emptyList()
+            }
+            val shortText = bullets.firstOrNull() ?: "New GTask update published — tap to see what changed."
+            val bigText = if (bullets.isNotEmpty()) bullets.joinToString("\n") { "• $it" } else shortText
+
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(MainActivity.EXTRA_OPEN_UPDATES_SHEET, true)
+            }
+            val pi = PendingIntent.getActivity(
+                context,
+                4392,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val notif = NotificationCompat.Builder(context, UPDATES_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentTitle("GTask Update · $tag")
+                .setContentText(shortText)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .addAction(0, "See What Changed", pi)
+                .build()
+
+            nm.notify(UPDATE_NOTIF_ID + 1, notif)
+            prefs.edit().putString("last_notified_announcement_tag", tag).apply()
         }
     }
 
