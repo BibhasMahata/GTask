@@ -178,6 +178,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_TAB = "extra_open_tab"
         const val EXTRA_OPEN_TASK_DETAIL_ID = "extra_open_task_detail_id"
         const val EXTRA_OPEN_FOCUS_TASK_ID = "extra_open_focus_task_id"
+        const val EXTRA_OPEN_UPDATES_SHEET = "extra_open_updates_sheet"
     }
 }
 
@@ -209,6 +210,9 @@ private fun GTaskRootApp(
     LaunchedEffect(Unit) {
         AppUpdater.checkForUpdate(app).onSuccess { info ->
             liveUpdateInfo = info
+            if (info.hasUpdate) {
+                AppUpdater.notifyNewUpdateIfUnseen(app, info)
+            }
         }
     }
 
@@ -231,6 +235,11 @@ private fun GTaskRootApp(
         val focusTaskId = i.getLongExtra(MainActivity.EXTRA_OPEN_FOCUS_TASK_ID, -1L)
         val detailTaskId = i.getLongExtra(MainActivity.EXTRA_OPEN_TASK_DETAIL_ID, -1L)
         val openTab = i.getStringExtra(MainActivity.EXTRA_OPEN_TAB)
+        val openUpdates = i.getBooleanExtra(MainActivity.EXTRA_OPEN_UPDATES_SHEET, false)
+
+        if (openUpdates) {
+            showUpdatesSheet = true
+        }
 
         when {
             focusTaskId > 0 -> {

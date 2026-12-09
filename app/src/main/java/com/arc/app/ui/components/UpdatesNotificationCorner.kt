@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arc.app.BuildConfig
 import com.arc.app.service.AppUpdateInfo
+import com.arc.app.service.AppUpdater
 import com.arc.app.ui.theme.LocalArcPalette
 
 enum class UpdateNoteKind(val label: String) {
@@ -73,6 +74,20 @@ data class AppUpdateNote(
 )
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
+    AppUpdateNote(
+        id = "2.16.4",
+        version = "v2.16.4",
+        kind = UpdateNoteKind.NEW,
+        title = "Live Update Notifications & Release Fixes",
+        description = "Automatically alerts you when a new patch is pushed and displays live 'What's Fixed' release notes directly from GitHub before updating."
+    ),
+    AppUpdateNote(
+        id = "2.16.3",
+        version = "v2.16.3",
+        kind = UpdateNoteKind.FIX,
+        title = "Direct In-App Self-Updater & Timestamp Alarms",
+        description = "Restored direct in-app APK download/install with smooth Play Protect compatibility, plus automatic task alarms from imported roadmap timestamps."
+    ),
     AppUpdateNote(
         id = "2.15.1",
         version = "v2.15.1",
@@ -296,13 +311,16 @@ fun UpdatesNotificationBottomSheet(
             HorizontalDivider(color = p.line)
             Spacer(Modifier.height(10.dp))
 
-            // Live Update Available Banner
+            // Live Update Available Banner + Live "What's Fixed" GitHub Release Notes
             if (liveUpdate?.hasUpdate == true) {
+                val releaseBullets = remember(liveUpdate.releaseNotes) {
+                    AppUpdater.summarizeReleaseNotes(liveUpdate.releaseNotes, maxItems = 4)
+                }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = p.accSoft,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, p.acc.copy(alpha = 0.45f))
+                    shape = RoundedCornerShape(15.dp),
+                    border = BorderStroke(1.dp, p.acc.copy(alpha = 0.48f))
                 ) {
                     Column(Modifier.padding(12.dp)) {
                         Row(
@@ -314,22 +332,77 @@ fun UpdatesNotificationBottomSheet(
                                 Text(
                                     text = "Update ${liveUpdate.latestTag} available",
                                     color = p.acc,
-                                    fontSize = 13.sp,
+                                    fontSize = 13.5.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                                 Text(
-                                    text = "In-place update · Keeps all local data",
+                                    text = "Fetched live from GitHub Releases · Keeps all local data",
                                     color = p.mute,
                                     fontSize = 11.sp
                                 )
                             }
+                            Surface(
+                                color = p.acc,
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    text = "NEW PATCH",
+                                    color = Color(0xFF111522),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        if (releaseBullets.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = p.bg.copy(alpha = 0.72f),
+                                shape = RoundedCornerShape(11.dp),
+                                border = BorderStroke(1.dp, p.line)
+                            ) {
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                    Text(
+                                        text = "WHAT’S FIXED IN THIS UPDATE:",
+                                        color = p.acc,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.5.sp
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    releaseBullets.forEach { bullet ->
+                                        Text(
+                                            text = "• $bullet",
+                                            color = p.ink,
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 16.sp,
+                                            modifier = Modifier.padding(vertical = 1.5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(9.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "In-app verified update",
+                                color = p.mute,
+                                fontSize = 11.sp
+                            )
                             Button(
                                 onClick = { onStartInPlaceUpdate(liveUpdate) },
                                 enabled = !isDownloadingUpdate,
                                 colors = ButtonDefaults.buttonColors(containerColor = p.acc),
                                 shape = RoundedCornerShape(999.dp),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                    horizontal = 13.dp,
+                                    horizontal = 14.dp,
                                     vertical = 6.dp
                                 )
                             ) {

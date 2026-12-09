@@ -1,10 +1,10 @@
-/* GTask Web App (PWA) v2.16.3 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.16.4 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.16.3';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.16.3';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.16.3/GTask-v2.16.3-release.apk';
+  const WEB_APP_VERSION = '2.16.4';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.16.4';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.16.4/GTask-v2.16.4-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
   const CHANGELOG_URL = 'https://github.com/BibhasMahata/GTask/blob/main/CHANGELOG.md';
@@ -12,6 +12,20 @@
   const IDB_NAME = 'gtask_crypto_vault';
 
   const APP_UPDATES = [
+    {
+      id: '2.16.4',
+      ver: 'v2.16.4',
+      kind: 'new',
+      title: 'Live Push Update Alerts & Release Fixes',
+      desc: 'Automatically notifies you when a new patch is pushed and displays live "What\'s Fixed" release notes directly from GitHub before updating.'
+    },
+    {
+      id: '2.16.3',
+      ver: 'v2.16.3',
+      kind: 'fix',
+      title: 'Direct In-App Self-Updater & Timestamp Alarms',
+      desc: 'Restored direct in-app Android APK downloader/installer and auto-scheduled task alarms from imported .md timestamps.'
+    },
     {
       id: '2.15.1',
       ver: 'v2.15.1',
@@ -208,7 +222,10 @@
       hasEncryptedKey: Boolean(preserveVaultFlag),
       seenUpdateIds: Array.isArray(rawS.seenUpdateIds)
         ? rawS.seenUpdateIds.filter(x => typeof x === 'string' && x.length <= 24).slice(0, 50)
-        : base.settings.seenUpdateIds
+        : base.settings.seenUpdateIds,
+      lastNotifiedUpdateTag: typeof rawS.lastNotifiedUpdateTag === 'string'
+        ? rawS.lastNotifiedUpdateTag.slice(0, 24)
+        : ''
     };
 
     const cleanTasks = (Array.isArray(parsed.tasks) ? parsed.tasks : []).slice(0, 5000).map((t, idx) => {
@@ -502,7 +519,8 @@
         aiEndpoint: 'https://api.openai.com/v1/chat/completions',
         aiModel: 'gpt-4o-mini',
         hasEncryptedKey: false,
-        seenUpdateIds: ['2.8', '2.7']
+        seenUpdateIds: ['2.8', '2.7'],
+        lastNotifiedUpdateTag: ''
       },
       plans: [],
       tasks: [],
@@ -629,6 +647,7 @@
       filter: 'all',      // 'all' | 'new' | 'fix' | 'sec'
       latestTag: '',
       latestVersion: '',
+      releaseBullets: [],
       hasUpdate: false,
       checked: false
     },
@@ -1887,12 +1906,24 @@
         </div>
         <div class="np-list">
           ${UI.notif.hasUpdate ? `
-            <div class="np-update-banner">
-              <div>
-                <div style="font-size:12px;font-weight:800;color:var(--acc)">Update ${esc(UI.notif.latestTag || ('v' + UI.notif.latestVersion))} available</div>
-                <div style="font-size:11px;color:var(--mute);margin-top:2px">In-place update · Keeps all local data</div>
+            <div class="np-update-banner" style="flex-direction:column;align-items:stretch;gap:8px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <div>
+                  <div style="font-size:13px;font-weight:800;color:var(--acc)">Update ${esc(UI.notif.latestTag || ('v' + UI.notif.latestVersion))} available</div>
+                  <div style="font-size:11px;color:var(--mute);margin-top:1px">Fetched live from GitHub Releases · Keeps all local data</div>
+                </div>
+                <span style="font-size:9.5px;font-weight:800;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:var(--acc);color:#111522">New Patch</span>
               </div>
-              <button data-action="check-web-update" class="np-ub-cta">Update now</button>
+              ${UI.notif.releaseBullets && UI.notif.releaseBullets.length ? `
+                <div style="background:color-mix(in srgb, var(--bg) 78%, transparent);border:1px solid var(--line);border-radius:11px;padding:8px 10px;font-size:11.5px;line-height:1.45;color:var(--ink)">
+                  <div style="font-size:10px;font-weight:800;color:var(--acc);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">What’s fixed in this update:</div>
+                  ${UI.notif.releaseBullets.map(b => `<div style="margin-top:2px">• ${esc(b)}</div>`).join('')}
+                </div>
+              ` : ''}
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span style="font-size:11px;color:var(--mute)">In-place verified update</span>
+                <button data-action="check-web-update" class="np-ub-cta">Update now</button>
+              </div>
             </div>
           ` : ''}
           ${filtered.map(u => {
@@ -1921,6 +1952,22 @@
     `;
   }
 
+  function summarizeReleaseNotes(rawBody, maxItems = 4) {
+    return String(rawBody || '')
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .filter(l => l && !l.startsWith('#') && !l.startsWith('*(') && !l.startsWith('---'))
+      .map(l => l
+        .replace(/^[-*•]\s*/, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .trim()
+      )
+      .filter(l => l.length >= 6)
+      .slice(0, maxItems);
+  }
+
   async function checkLatestReleaseQuietly() {
     if (UI.notif.checked) return;
     UI.notif.checked = true;
@@ -1934,10 +1981,27 @@
       const tag = String(rel.tag_name || '').trim();
       const latestVer = tag.replace(/^v/i, '');
       if (latestVer && compareSemver(latestVer, WEB_APP_VERSION) > 0) {
-        UI.notif.latestTag = tag || ('v' + latestVer);
+        const displayTag = tag || ('v' + latestVer);
+        const bullets = summarizeReleaseNotes(rel.body, 4);
+        UI.notif.latestTag = displayTag;
         UI.notif.latestVersion = latestVer;
+        UI.notif.releaseBullets = bullets;
         UI.notif.hasUpdate = true;
         render();
+
+        if (DB.settings.lastNotifiedUpdateTag !== displayTag) {
+          DB.settings.lastNotifiedUpdateTag = displayTag;
+          saveState();
+          const summaryLine = bullets[0] || 'Tap the bell icon to see what was fixed and update in 1 click.';
+          toast(`🔔 GTask ${displayTag} pushed — ${summaryLine}`);
+          if ('Notification' in window && Notification.permission === 'granted') {
+            try {
+              new Notification(`GTask ${displayTag} Update Available`, {
+                body: bullets.length ? bullets.map(b => `• ${b}`).join('\n') : summaryLine
+              });
+            } catch {}
+          }
+        }
       }
     } catch {}
   }

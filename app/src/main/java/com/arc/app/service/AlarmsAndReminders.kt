@@ -465,6 +465,12 @@ class ReminderScheduler(private val context: Context) {
 class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as? ArcApplication ?: return Result.success()
+        // Background check for newly pushed GitHub Releases (notifies once per new tag with what was fixed)
+        runCatching {
+            AppUpdater.checkForUpdate(applicationContext).onSuccess { info ->
+                AppUpdater.notifyNewUpdateIfUnseen(applicationContext, info)
+            }
+        }
         val settings = app.preferences.settings.value
         val hour = LocalTime.now().hour
         val today = LocalDate.now().toEpochDay()

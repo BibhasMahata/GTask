@@ -1,5 +1,8 @@
 package com.arc.app.service
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -7,7 +10,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
+import com.arc.app.MainActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -32,6 +37,96 @@ object AppUpdater {
     private const val RELEASES_PAGE = "https://github.com/BibhasMahata/GTask/releases"
     private const val EXPECTED_REPO_PREFIX = "https://github.com/BibhasMahata/GTask/releases/download/"
     private const val MAX_APK_BYTES = 50L * 1024L * 1024L // 50 MB hard cap against storage DoS
+    private const val UPDATES_CHANNEL_ID = "gtask_updates_channel"
+    private const val UPDATE_NOTIF_ID = 4390
+
+    /**
+     * Parses raw GitHub Release markdown into 1–5 clean human-readable bullet strings
+     * showing what was fixed/added in the newly pushed release.
+     */
+    fun summarizeReleaseNotes(rawNotes: String, maxItems: Int = 4): List<String> {
+        if (rawNotes.isBlank()) return emptyList()
+        return rawNotes.lineSequence()
+            .map { it.trim() }
+            .filter { line ->
+                line.isNotEmpty() &&
+                    !line.startsWith("#") &&
+                    !line.startsWith("*(") &&
+                    !line.startsWith("---")
+            }
+            .map { line ->
+                line.removePrefix("- ")
+                    .removePrefix("* ")
+                    .removePrefix("• ")
+                    .replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1")
+                    .replace(Regex("`([^`]+)`"), "$1")
+                    .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
+                    .trim()
+            }
+            .filter { it.length >= 6 }
+            .take(maxItems)
+            .toList()
+    }
+
+    /**
+     * Posts an Android status-bar notification (once per new release tag) showing
+     * what was fixed in the newly pushed update; tapping opens GTask directly into
+     * the Notification Corner bottom sheet.
+     */
+    fun notifyNewUpdateIfUnseen(context: Context, info: AppUpdateInfo) {
+        if (!info.hasUpdate || info.latestTag.isBlank()) return
+        runCatching {
+            val prefs = context.applicationContext.getSharedPreferences("arc_settings", Context.MODE_PRIVATE)
+            val lastTag = prefs.getString("last_notified_update_tag", "") ?: ""
+            if (lastTag == info.latestTag) return
+
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (nm.getNotificationChannel(UPDATES_CHANNEL_ID) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(
+                        UPDATES_CHANNEL_ID,
+                        "App Updates",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                    ).apply {
+                        description = "Notifies when a new GTask update is pushed with release fixes"
+                    }
+                )
+            }
+
+            val bullets = summarizeReleaseNotes(info.releaseNotes, maxItems = 4)
+            val shortText = bullets.firstOrNull()
+                ?: "Tap to see what was fixed and update in-app (all local data stays intact)."
+            val bigText = if (bullets.isNotEmpty()) {
+                bullets.joinToString("\n") { "• $it" }
+            } else {
+                shortText
+            }
+
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(MainActivity.EXTRA_OPEN_UPDATES_SHEET, true)
+            }
+            val pi = PendingIntent.getActivity(
+                context,
+                4391,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val notif = NotificationCompat.Builder(context, UPDATES_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("GTask ${info.latestTag} Update Available")
+                .setContentText(shortText)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .addAction(0, "See What's Fixed & Update", pi)
+                .build()
+
+            nm.notify(UPDATE_NOTIF_ID, notif)
+            prefs.edit().putString("last_notified_update_tag", info.latestTag).apply()
+        }
+    }
 
     fun currentVersionName(context: Context): String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "2.8"

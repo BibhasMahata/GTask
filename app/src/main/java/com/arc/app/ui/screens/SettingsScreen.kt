@@ -197,6 +197,33 @@ fun SettingsScreen(
                         )
                     }
                 }
+                if (updateInfo?.hasUpdate == true && !updateInfo?.releaseNotes.isNullOrBlank()) {
+                    val bullets = remember(updateInfo?.releaseNotes) {
+                        AppUpdater.summarizeReleaseNotes(updateInfo?.releaseNotes.orEmpty(), maxItems = 4)
+                    }
+                    if (bullets.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = p.bg,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, p.line)
+                        ) {
+                            Column(Modifier.padding(10.dp)) {
+                                Text(
+                                    "WHAT’S FIXED IN ${updateInfo?.latestTag?.uppercase() ?: "THIS UPDATE"}:",
+                                    color = p.acc,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                bullets.forEach { b ->
+                                    Text("• $b", color = p.ink, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                }
+                            }
+                        }
+                    }
+                }
                 if (downloadingUpdate) {
                     Spacer(Modifier.height(10.dp))
                     LinearProgressIndicator(
