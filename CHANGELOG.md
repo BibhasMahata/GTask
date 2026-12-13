@@ -4,6 +4,47 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
+## v2.16.6 (Latest) — Cross-Platform Live Update Feed
+### Android & Web App
+- **Added:** Shared live update manifest (`docs/version.json`) synced across both Android (`AppUpdater.fetchLiveAnnouncements` + `notifyNewAnnouncementIfUnseen`) and Web (`app.js`), so Android phones also receive status-bar notifications and Notification Corner cards for Web & ecosystem updates without requiring an unnecessary APK reinstall.
+
+---
+
+## v2.16.5 (Web Patch) — Winter Noel Card Snow-Caps & Sidebar Fix
+### Web App (PWA)
+- **Fixed:** Clipped Winter Noel `.arc-card` and `.swipe-card` snow-caps cleanly inside rounded card borders (`overflow: hidden`, matching Android's smooth scalloped top curve) so white corners never poke outside card edges.
+- **Fixed:** Aligned `.christmas-forest-bg` and `#christmas-canvas` strictly to the workspace (`left: 272px` on desktop `>= 900px`; `bottom: 58px` on mobile `< 900px`) so pine trees and bottom snowdrifts never bleed over the left sidebar or APK card.
+- **Added:** Automatic one-time Web upgrade announcement toast & browser alert (`announceWebUpgradeIfNeeded`) plus background 10-minute version polling.
+
+---
+
+## v2.16.4 — Automatic Push Update Alerts & Live Release Fix Notes
+### Android & Web App
+- **Added:** Android status-bar update notifications (`BigTextStyle`, checked on app launch and every 6 hours via `ReminderWorker`) listing what was fixed in each newly pushed release; tapping opens GTask directly into the Notification Corner bottom sheet.
+- **Added:** Live **"What’s Fixed in This Update"** summary parsed directly from GitHub Releases inside the Notification Corner and **Settings → App Updates** on both Android and Web.
+
+---
+
+## v2.16.3 — Direct In-App Self-Updater Restored
+### Android
+- **Restored:** Direct in-app streaming APK download, live progress bar, SHA-256 signing certificate verification, and direct Android Package Installer launch (`REQUEST_INSTALL_PACKAGES`), while keeping `BIND_NOTIFICATION_LISTENER_SERVICE` removed so Play Protect Enhanced Fraud Protection does not block sideloading.
+
+---
+
+## v2.16.2 — Auto-Scheduled Roadmap Timestamp Alarms
+### Android & Web App
+- **Added:** Automatic timestamp parsing on roadmap imports — tasks starting with `[10:15am-1:00pm]` or `[3:30pm-6:30pm]` automatically extract real start times (`10:15` / `15:30`), real planned durations (`165m` / `180m`), enable task alarms, and schedule rolling 21-day Android exact alarms & Web alarm rings.
+- **Added:** `-1d / Today / +1d` quick start-date controls on Step 3 of Android's New Plan Wizard.
+
+---
+
+## v2.16 & v2.16.1 — Dedicated Release Signing & Smooth Sideloading
+### Android
+- **Changed:** Switched release APK signing from the generic debug key to a dedicated 4,096-bit RSA release certificate (`CN=BibhasMahata, O=GTask`, kept outside Git).
+- **Removed:** Removed `GTaskMediaListenerService` (`BIND_NOTIFICATION_LISTENER_SERVICE`) so Google Play Protect Enhanced Fraud Protection does not block sideloaded installs; music controls & 30–40% volume capping continue operating directly via `AudioManager`.
+
+---
+
 ## v2.15.1 (Patch) — Android Flip-to-Focus Sensor Fix
 ### Android
 - **Fixed:** `FaceDownDetector` no longer gets blocked by `TYPE_PROXIMITY` staying "far" on raised phone cases, dark desks, or virtual/under-display proximity sensors.
