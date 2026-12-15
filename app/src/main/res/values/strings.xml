@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">GTask</string>
-    <string name="widget_study_counter">Study Time</string>
-    <string name="widget_study_breakdown">Subjects</string>
-    <string name="widget_task_reminder">Today &amp; Upcoming</string>
+    <string name="widget_study_counter">Focus Goal Dial (2×2)</string>
+    <string name="widget_study_breakdown">Study Rhythm Graph (4×2)</string>
+    <string name="widget_task_reminder">Up Next &amp; Schedule Agenda (4×3)</string>
+    <string name="widget_streak_heatmap">35-Day Streak Heatmap (4×2)</string>
+    <string name="widget_active_plan">Active Study Roadmap (4×2)</string>
+
+    <string name="widget_desc_dial">Radial daily focus goal ring, live streak badge, and 1-tap Flip-to-Focus launcher.</string>
+    <string name="widget_desc_chart">Interactive 7-day focus bar graph and top subjects chart — tap right on the widget to switch views.</string>
+    <string name="widget_desc_agenda">Check off tasks directly from your home screen, toggle Today/Upcoming work, and start Focus in 1 tap.</string>
+    <string name="widget_desc_heatmap">5-week GitHub-style focus consistency matrix, live streak counter, and collector crest badge.</string>
+    <string name="widget_desc_plan">Tracks your active study roadmap completion %, current milestone, and next timestamped block.</string>
 </resources>

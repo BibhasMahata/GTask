@@ -218,10 +218,37 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.arc.app.widget.REMINDERS_REFRESH" />
                 <action android:name="com.arc.app.widget.REMINDERS_CYCLE_MODE" />
+                <action android:name="com.arc.app.widget.REMINDERS_TOGGLE_TASK" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_task_reminder" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.StreakHeatmapWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_streak_heatmap">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.arc.app.widget.STREAK_HEATMAP_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_streak_heatmap" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ActivePlanWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_active_plan">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.arc.app.widget.ACTIVE_PLAN_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_active_plan" />
         </receiver>
     </application>
 </manifest>

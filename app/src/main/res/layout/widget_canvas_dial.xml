@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_canvas"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_study_counter"
+        android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="22"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/hit_header"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="60" />
+
+            <FrameLayout
+                android:id="@+id/hit_streak"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="40" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/hit_main"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="53" />
+
+        <FrameLayout
+            android:id="@+id/hit_cta"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="25" />
+    </LinearLayout>
+</FrameLayout>

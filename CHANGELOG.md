@@ -4,7 +4,22 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.16.6 (Latest) — Cross-Platform Live Update Feed
+## v2.17 (Latest) — 5 Distinct Theme-Synced Home-Screen Widgets
+### Android
+- **Redesigned & Expanded (3 → 5 Widgets):** Replaced the identical 3-line text cards with **5 distinct, interactive, high-DPI Canvas home-screen widgets** synced directly to your active GTask palette (including *Living Sky*, *Obsidian Gold*, *Cyber Neon*, and *Winter Noel* frosted snow-caps):
+  1. **Focus Goal Dial (`2×2`):** Radial daily goal progress ring, live streak badge, and 1-tap `▶ Start Flip Focus` button that launches directly into an armed Flip-to-Focus session.
+  2. **Study Rhythm Graph (`4×2`):** Interactive `⇄ Subjects` / `⇄ 7-Day Bars` toggle right on the widget switching between a 7-day vertical gradient bar graph (with dashed daily goal reference line & daily average) and horizontal multi-color top subject bars.
+  3. **Up Next & Schedule Agenda (`4×3`):** Featured `UP NEXT` block with 1-tap Focus `▶` button, interactive circular checkboxes to mark tasks done directly from the home screen, `Today ⇄ Upcoming` mode switcher, and `＋` Quick-Add shortcut.
+  4. **35-Day Streak Heatmap (`4×2`):** 5-week (`7×5`) GitHub-style daily consistency matrix, active & best streak counter, and current unlocked collector crest badge.
+  5. **Active Study Roadmap (`4×2`):** Live course roadmap progress bar, `Day X of Y` pace pill, completion `%` badge, and next scheduled block with 1-tap Focus `▶` launch.
+- **Added:** Automatic widget repainting whenever you switch GTask themes or app icons, log study sessions, complete tasks, or update active study plans, plus distinct Android 12+ widget picker previews.
+
+### Web App (PWA)
+- **Updated:** Synced release announcements, `version.json`, and Android APK download links to **`v2.17`**.
+
+---
+
+## v2.16.6 — Cross-Platform Live Update Feed
 ### Android & Web App
 - **Added:** Shared live update manifest (`docs/version.json`) synced across both Android (`AppUpdater.fetchLiveAnnouncements` + `notifyNewAnnouncementIfUnseen`) and Web (`app.js`), so Android phones also receive status-bar notifications and Notification Corner cards for Web & ecosystem updates without requiring an unnecessary APK reinstall.
 

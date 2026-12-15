@@ -1,11 +1,11 @@
-/* GTask Web App (PWA) v2.16.6 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.17 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.16.6';
-  const ANDROID_APK_VERSION = '2.16.6';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.16.6';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.16.6/GTask-v2.16.6-release.apk';
+  const WEB_APP_VERSION = '2.17';
+  const ANDROID_APK_VERSION = '2.17';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.17';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.17/GTask-v2.17-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const WEB_VERSION_MANIFEST = './version.json';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
@@ -14,6 +14,13 @@
   const IDB_NAME = 'gtask_crypto_vault';
 
   const APP_UPDATES = [
+    {
+      id: '2.17',
+      ver: 'v2.17',
+      kind: 'new',
+      title: '5 Redesigned Theme-Synced Home-Screen Widgets',
+      desc: 'All-new distinct Android widgets synced to your live GTask theme: 2×2 Focus Goal Dial with 1-tap Flip Focus, 4×2 interactive 7-Day Rhythm Bar Graph ⇄ Subjects chart, 4×3 checkable Up Next Agenda, 4×2 35-Day Streak Heatmap, and 4×2 Active Study Roadmap tracker.'
+    },
     {
       id: '2.16.6',
       ver: 'v2.16.6',

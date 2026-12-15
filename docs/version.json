@@ -1,12 +1,19 @@
 {
-  "webVersion": "2.16.6",
-  "androidVersion": "2.16.6",
-  "tag": "v2.16.6",
+  "webVersion": "2.17",
+  "androidVersion": "2.17",
+  "tag": "v2.17",
   "notes": [
-    "Synced live update announcements across both Android & Web (Android phones now also receive Web & ecosystem update notifications)",
-    "Fixed Winter Noel card snow-caps & sidebar overlap on the Web App"
+    "Redesigned Android home-screen widgets into 5 distinct, interactive, theme-synced Canvas widgets: Focus Goal Dial (2×2), 7-Day Study Rhythm Bar Graph ⇄ Subjects (4×2), Checkable Up Next Agenda (4×3), 35-Day Streak Heatmap (4×2), and Active Study Roadmap Tracker (4×2)",
+    "All 5 widgets repaint automatically to match your active GTask theme (including Living Sky & Winter Noel snow-caps)"
   ],
   "announcements": [
+    {
+      "id": "2.17",
+      "version": "v2.17",
+      "kind": "NEW",
+      "title": "5 Redesigned Theme-Synced Home-Screen Widgets",
+      "description": "All-new distinct Android widgets synced to your live GTask theme: 2×2 Focus Goal Dial with 1-tap Flip Focus, 4×2 interactive 7-Day Rhythm Bar Graph ⇄ Subjects chart, 4×3 checkable Up Next Agenda, 4×2 35-Day Streak Heatmap, and 4×2 Active Study Roadmap tracker."
+    },
     {
       "id": "2.16.6",
       "version": "v2.16.6",

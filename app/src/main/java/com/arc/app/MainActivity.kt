@@ -180,6 +180,10 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_TASK_DETAIL_ID = "extra_open_task_detail_id"
         const val EXTRA_OPEN_FOCUS_TASK_ID = "extra_open_focus_task_id"
         const val EXTRA_OPEN_UPDATES_SHEET = "extra_open_updates_sheet"
+        const val EXTRA_OPEN_STREAK = "extra_open_streak"
+        const val EXTRA_OPEN_PLAN_ID = "extra_open_plan_id"
+        const val EXTRA_ARM_FOCUS = "extra_arm_focus"
+        const val EXTRA_OPEN_QUICK_ADD = "extra_open_quick_add"
     }
 }
 
@@ -204,6 +208,7 @@ private fun GTaskRootApp(
     var currentTab by remember { mutableStateOf(MainTab.TODAY) }
     var route by remember { mutableStateOf<AppRoute>(AppRoute.Tab(MainTab.TODAY)) }
     var showUpdatesSheet by remember { mutableStateOf(false) }
+    var autoOpenQuickAdd by remember { mutableStateOf(false) }
     var liveUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var remoteUpdateNotes by remember { mutableStateOf<List<AppUpdateNote>>(emptyList()) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
@@ -247,13 +252,17 @@ private fun GTaskRootApp(
     }
 
     // Validated deep link handler
-    LaunchedEffect(pendingIntent, tasks.size) {
+    LaunchedEffect(pendingIntent, tasks.size, plans.size) {
         val i = pendingIntent ?: return@LaunchedEffect
         deepLinkFlow.value = null
         val focusTaskId = i.getLongExtra(MainActivity.EXTRA_OPEN_FOCUS_TASK_ID, -1L)
         val detailTaskId = i.getLongExtra(MainActivity.EXTRA_OPEN_TASK_DETAIL_ID, -1L)
+        val openPlanId = i.getLongExtra(MainActivity.EXTRA_OPEN_PLAN_ID, -1L)
         val openTab = i.getStringExtra(MainActivity.EXTRA_OPEN_TAB)
         val openUpdates = i.getBooleanExtra(MainActivity.EXTRA_OPEN_UPDATES_SHEET, false)
+        val openStreak = i.getBooleanExtra(MainActivity.EXTRA_OPEN_STREAK, false)
+        val armFocus = i.getBooleanExtra(MainActivity.EXTRA_ARM_FOCUS, false)
+        val openQuickAdd = i.getBooleanExtra(MainActivity.EXTRA_OPEN_QUICK_ADD, false)
 
         if (openUpdates) {
             showUpdatesSheet = true
@@ -272,6 +281,33 @@ private fun GTaskRootApp(
                     )
                     currentTab = MainTab.FOCUS
                     route = AppRoute.Tab(MainTab.FOCUS)
+                    if (armFocus && focusState.phase == FocusPhase.SETUP) {
+                        app.focusManager.armSession()
+                    }
+                }
+            }
+            armFocus -> {
+                currentTab = MainTab.FOCUS
+                route = AppRoute.Tab(MainTab.FOCUS)
+                if (focusState.phase == FocusPhase.SETUP) {
+                    app.focusManager.armSession()
+                }
+            }
+            openQuickAdd -> {
+                currentTab = MainTab.TODAY
+                route = AppRoute.Tab(MainTab.TODAY)
+                autoOpenQuickAdd = true
+            }
+            openStreak -> {
+                route = AppRoute.Streak
+            }
+            openPlanId > 0 -> {
+                if (plans.any { it.id == openPlanId }) {
+                    currentTab = MainTab.PLANS
+                    route = AppRoute.PlanDetail(openPlanId)
+                } else {
+                    currentTab = MainTab.PLANS
+                    route = AppRoute.Tab(MainTab.PLANS)
                 }
             }
             detailTaskId > 0 -> {
@@ -416,6 +452,8 @@ private fun GTaskRootApp(
                                     }
                                 },
                                 onOpenStreak = { route = AppRoute.Streak },
+                                autoOpenQuickAdd = autoOpenQuickAdd,
+                                onConsumedQuickAdd = { autoOpenQuickAdd = false },
                                 unreadUpdatesCount = unreadUpdatesCount,
                                 isUpdatesOpen = showUpdatesSheet,
                                 onOpenUpdates = { showUpdatesSheet = true },
@@ -541,6 +579,7 @@ private fun GTaskRootApp(
                             onSetActive = { id ->
                                 scope.launch {
                                     app.repository.setActivePlan(id)
+                                    ArcWidgetUpdater.refreshAll(app)
                                     toast("Plan set as active")
                                 }
                             },
@@ -610,6 +649,7 @@ private fun GTaskRootApp(
                                         )
                                     }
                                     applyLauncherIcon(app, option)
+                                    ArcWidgetUpdater.refreshAll(app)
                                     val themeNote = option.pairedTheme?.let { " + ${it.title} theme" } ?: ""
                                     toast("Applied ${option.title} icon$themeNote")
                                 }
@@ -625,6 +665,7 @@ private fun GTaskRootApp(
                             onUpdateSettings = { transform ->
                                 app.preferences.update(transform)
                                 app.reminderScheduler.syncSchedule()
+                                ArcWidgetUpdater.refreshAll(app)
                             },
                             onSelectAppIcon = { option ->
                                 val unlocked = maxOf(bestStreak, streakDays) >= option.requiredStreakDays
@@ -638,6 +679,7 @@ private fun GTaskRootApp(
                                         )
                                     }
                                     applyLauncherIcon(app, option)
+                                    ArcWidgetUpdater.refreshAll(app)
                                     val themeNote = option.pairedTheme?.let { " + ${it.title} theme" } ?: ""
                                     toast("Applied ${option.title} icon$themeNote")
                                 }

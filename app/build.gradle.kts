@@ -43,8 +43,8 @@ android {
         applicationId = "com.arc.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "2.16.6"
+        versionCode = 25
+        versionName = "2.17"
         vectorDrawables {
             useSupportLibrary = true
         }

@@ -75,6 +75,13 @@ data class AppUpdateNote(
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
     AppUpdateNote(
+        id = "2.17",
+        version = "v2.17",
+        kind = UpdateNoteKind.NEW,
+        title = "5 Redesigned Theme-Synced Home-Screen Widgets",
+        description = "All-new distinct Android widgets synced to your live GTask theme: 2×2 Focus Goal Dial with 1-tap Flip Focus, 4×2 interactive 7-Day Rhythm Bar Graph ⇄ Subjects chart, 4×3 checkable Up Next Agenda, 4×2 35-Day Streak Heatmap, and 4×2 Active Study Roadmap tracker."
+    ),
+    AppUpdateNote(
         id = "2.16.6",
         version = "v2.16.6",
         kind = UpdateNoteKind.NEW,

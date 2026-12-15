@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:initialLayout="@layout/widget_gtask_card"
-    android:minWidth="180dp"
-    android:minHeight="110dp"
+    android:description="@string/widget_desc_dial"
+    android:initialLayout="@layout/widget_canvas_dial"
+    android:minWidth="120dp"
+    android:minHeight="120dp"
     android:previewImage="@drawable/widget_preview_study_counter"
     android:previewLayout="@layout/widget_preview_study_counter"
     android:resizeMode="horizontal|vertical"
-    android:targetCellWidth="3"
+    android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />

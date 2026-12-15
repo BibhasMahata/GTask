@@ -47,6 +47,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +95,8 @@ fun TodayScreen(
     onAddTask: (ArcTask) -> Unit,
     onMoveOverdueToToday: () -> Unit,
     onOpenStreak: () -> Unit,
+    autoOpenQuickAdd: Boolean = false,
+    onConsumedQuickAdd: () -> Unit = {},
     unreadUpdatesCount: Int = 0,
     isUpdatesOpen: Boolean = false,
     onOpenUpdates: () -> Unit = {},
@@ -110,6 +113,13 @@ fun TodayScreen(
 
     var filter by remember { mutableStateOf(TaskFilter.TODAY) }
     var showQuickAdd by remember { mutableStateOf(false) }
+
+    LaunchedEffect(autoOpenQuickAdd) {
+        if (autoOpenQuickAdd) {
+            showQuickAdd = true
+            onConsumedQuickAdd()
+        }
+    }
 
     val filteredTasks = when (filter) {
         TaskFilter.ALL -> tasks.filter { !it.isDone }

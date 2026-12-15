@@ -3,8 +3,9 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
+    android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -16,34 +17,50 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Study Time"
-            android:textColor="#F1F4FA"
-            android:textSize="13sp"
+            android:text="FOCUS GOAL"
+            android:textColor="#96A2BF"
+            android:textSize="10sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="↻"
+            android:text="🔥 12d"
             android:textColor="#E08A1E"
-            android:textSize="15sp"
+            android:textSize="10sp"
             android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="◎ 2h 15m"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="75% of 3h goal"
+            android:textColor="#96A2BF"
+            android:textSize="10sp" />
     </LinearLayout>
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text="2h 15m"
-        android:textColor="#FFFFFF"
-        android:textSize="26sp"
+        android:gravity="center"
+        android:paddingVertical="4dp"
+        android:text="▶ Start Flip Focus"
+        android:textColor="#E08A1E"
+        android:textSize="11sp"
         android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Goal 3h · 5-day streak"
-        android:textColor="#96A2BF"
-        android:textSize="12sp" />
 </LinearLayout>

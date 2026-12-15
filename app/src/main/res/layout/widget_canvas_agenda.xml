@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_canvas"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_task_reminder"
+        android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Header row (17%) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="17"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/hit_header_main"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="56" />
+
+            <FrameLayout
+                android:id="@+id/hit_mode_toggle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="28" />
+
+            <FrameLayout
+                android:id="@+id/hit_quick_add"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="16" />
+        </LinearLayout>
+
+        <!-- Featured UP NEXT card (25%) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="25"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/hit_feat_chk"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="14" />
+
+            <FrameLayout
+                android:id="@+id/hit_feat_body"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="68" />
+
+            <FrameLayout
+                android:id="@+id/hit_feat_play"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="18" />
+        </LinearLayout>
+
+        <!-- Task Row 1 (19%) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="19"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/hit_chk_1"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="15" />
+
+            <FrameLayout
+                android:id="@+id/hit_row_1"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="85" />
+        </LinearLayout>
+
+        <!-- Task Row 2 (19%) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="19"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/hit_chk_2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="15" />
+
+            <FrameLayout
+                android:id="@+id/hit_row_2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="85" />
+        </LinearLayout>
+
+        <!-- Task Row 3 (20%) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="20"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/hit_chk_3"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="15" />
+
+            <FrameLayout
+                android:id="@+id/hit_row_3"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="85" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
