@@ -158,10 +158,17 @@ fun PlansScreen(
                         Text("$pct% done", color = p.mute, fontSize = 12.sp)
                         val targetEp = plan.targetEndEpochDay
                         if (targetEp != null) {
-                            val dLeft = (targetEp - todayEpoch).toInt().coerceAtLeast(1)
+                            val rawDiff = (targetEp - todayEpoch).toInt()
                             val rem = pTasks.count { !it.isDone }
-                            val rate = String.format(java.util.Locale.US, "%.1f", rem.toFloat() / dLeft.toFloat())
-                            Text("🎯 ${dLeft}d left · $rate/day", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            when {
+                                rem == 0 -> Text("✓ Complete", color = p.ok, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                rawDiff < 0 -> Text("⚠ Expired ${-rawDiff}d ago", color = p.warn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                rawDiff == 0 -> Text("⚡ Due today ($rem left)", color = p.warn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                else -> {
+                                    val rate = String.format(java.util.Locale.US, "%.1f", rem.toFloat() / rawDiff.toFloat())
+                                    Text("🎯 ${rawDiff}d left · $rate/day", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         } else {
                             Text("${plan.months.size} month${if (plan.months.size == 1) "" else "s"} · ${plan.totalDays} days", color = p.mute, fontSize = 12.sp)
                         }
@@ -247,10 +254,21 @@ fun PlanDetailScreen(
                 Spacer(Modifier.height(4.dp))
                 val targetEp = plan.targetEndEpochDay
                 if (targetEp != null) {
-                    val dLeft = (targetEp - todayEpoch).toInt().coerceAtLeast(1)
-                    val perDay = remBlocks.toFloat() / dLeft.toFloat()
-                    val perDayFmt = String.format(java.util.Locale.US, "%.1f", perDay)
-                    val tight = perDay > 2.2f
+                    val rawDiff = (targetEp - todayEpoch).toInt()
+                    val dateFmtStr = LocalDate.ofEpochDay(targetEp).format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
+                    val warnTone = remBlocks > 0 && (rawDiff <= 0 || (remBlocks.toFloat() / rawDiff.toFloat()) > 2.2f)
+                    val headlineText = when {
+                        remBlocks == 0 -> "Target: $dateFmtStr"
+                        rawDiff < 0 -> "Target: $dateFmtStr (Expired ${-rawDiff}d ago)"
+                        rawDiff == 0 -> "Target: $dateFmtStr (Due today)"
+                        else -> "Target: $dateFmtStr (${rawDiff}d left)"
+                    }
+                    val pillText = when {
+                        remBlocks == 0 -> "✓ Complete"
+                        rawDiff < 0 -> "⚠ $remBlocks overdue"
+                        rawDiff == 0 -> "⚡ $remBlocks due today"
+                        else -> String.format(java.util.Locale.US, "%.1f / day", remBlocks.toFloat() / rawDiff.toFloat())
+                    }
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -258,20 +276,20 @@ fun PlanDetailScreen(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "Target: ${LocalDate.ofEpochDay(targetEp).format(DateTimeFormatter.ofPattern("MMM d, yyyy"))} (${dLeft}d left)",
-                                color = p.ink,
+                                headlineText,
+                                color = if (rawDiff < 0 && remBlocks > 0) p.warn else p.ink,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            Text("$remBlocks blocks remaining", color = p.mute, fontSize = 12.sp)
+                            Text("$remBlocks block${if (remBlocks == 1) "" else "s"} remaining", color = p.mute, fontSize = 12.sp)
                         }
                         Surface(
-                            color = if (tight) p.warnSoft else p.okSoft,
+                            color = if (warnTone) p.warnSoft else p.okSoft,
                             shape = RoundedCornerShape(999.dp)
                         ) {
                             Text(
-                                if (remBlocks == 0) "✓ Complete" else "$perDayFmt / day",
-                                color = if (tight) p.warn else p.ok,
+                                pillText,
+                                color = if (warnTone) p.warn else p.ok,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)

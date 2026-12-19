@@ -1,11 +1,11 @@
-/* GTask Web App (PWA) v2.19.1 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.19.2 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.19.1';
-  const ANDROID_APK_VERSION = '2.19.1';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.19.1';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.19.1/GTask-v2.19.1-release.apk';
+  const WEB_APP_VERSION = '2.19.2';
+  const ANDROID_APK_VERSION = '2.19.2';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.19.2';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.19.2/GTask-v2.19.2-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const WEB_VERSION_MANIFEST = './version.json';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
@@ -14,6 +14,13 @@
   const IDB_NAME = 'gtask_crypto_vault';
 
   const APP_UPDATES = [
+    {
+      id: '2.19.2',
+      ver: 'v2.19.2',
+      kind: 'fix',
+      title: 'Mobile Layout, Smart Sunday Catch-Up, Alarm & Stability Polish',
+      desc: 'Fixed mobile horizontal overflow on Today/Stats/Streak, clamped Floating Music Island on window resize, prevented missed one-time Android alarms from re-ringing the next day, respected Keep Sundays Free during Smart Catch-Up, and fixed past-deadline Exam Pace & locked-crest share captions.'
+    },
     {
       id: '2.19.1',
       ver: 'v2.19.1',
@@ -305,7 +312,9 @@
         done: Boolean(t.done),
         plannedMins: Number.isFinite(Number(t.plannedMins)) ? Math.max(0, Math.min(1440, Math.round(Number(t.plannedMins)))) : 0,
         focusedMins: Number.isFinite(Number(t.focusedMins)) ? Math.max(0, Math.min(100000, Math.round(Number(t.focusedMins)))) : 0,
-        recur: ['Never', 'Daily', 'Weekly', 'Weekdays'].includes(t.recur) ? t.recur : 'Never',
+        recur: ['Never', 'Daily', 'Weekly', 'Weekdays'].includes(t.recur)
+          ? t.recur
+          : (['Daily', 'Weekly', 'Weekdays'].includes(t.repeat) ? t.repeat : 'Never'),
         alarm: Boolean(t.alarm)
       };
     }).filter(Boolean);
@@ -364,6 +373,7 @@
         startDay: sanitizeDayKey(pl.startDay, toDayKey()),
         targetDay: pl.targetDay ? sanitizeDayKey(pl.targetDay, '') : '',
         active: Boolean(pl.active),
+        keepSundaysFree: typeof pl.keepSundaysFree === 'boolean' ? pl.keepSundaysFree : true,
         months
       };
     }).filter(Boolean);
@@ -374,7 +384,7 @@
   /* ==================== THEMES & LIVE THEME (WEATHER + SEASONS + SKY) ==================== */
   const THEMES = {
     'Live Theme':      { sw: ['#38BDF8', '#F59E0B'], kind: 'Weather · Season · Sky', dynamic: true },
-    'Warm Paper':      { sw: ['#FBF7F0', '#C2562F'], kind: 'Light', p: { bg: '#FBF7F0', card: '#FFFFFF', ink: '#2B2520', mute: '#7A6F66', line: '#ECE4D8', acc: '#C2562F', accSoft: '#F6E3DA', ok: '#3E7C59', okSoft: '#E2F0E6', warn: '#B7791F', warnSoft: '#FBEFD9', dark: false } },
+    'Warm Paper':      { sw: ['#FBF7F0', '#C2562F'], kind: 'Light', p: { bg: '#FBF7F0', card: '#FFFFFF', ink: '#2B2520', mute: '#62574F', line: '#ECE4D8', acc: '#C2562F', accSoft: '#F6E3DA', ok: '#3E7C59', okSoft: '#E2F0E6', warn: '#B7791F', warnSoft: '#FBEFD9', dark: false } },
     'Warm Paper Auto': { sw: ['#FBF7F0', '#2A2420'], kind: 'Follows system', auto: true },
     'Espresso Ink':    { sw: ['#2A2420', '#E0A04A'], kind: 'Dark', p: { bg: '#1E1A17', card: '#2A2420', ink: '#F5EFE6', mute: '#A89F96', line: '#3B332D', acc: '#E0A04A', accSoft: '#3D2F1D', ok: '#58A87A', okSoft: '#1F3528', warn: '#E5B55C', warnSoft: '#3A2F1B', dark: true } },
     'Sage Linen':      { sw: ['#F3F1E7', '#2F6B4F'], kind: 'Light', p: { bg: '#F3F1E7', card: '#FCFBF7', ink: '#222B24', mute: '#68736A', line: '#E2DFD3', acc: '#2F6B4F', accSoft: '#DFECE5', ok: '#2F6B4F', okSoft: '#DFECE5', warn: '#B7791F', warnSoft: '#F7EED8', dark: false } },
@@ -385,7 +395,7 @@
     'Cyber Neon':      { sw: ['#05070C', '#18E6F2'], kind: 'Neon', p: { bg: '#05070C', card: '#0E1320', ink: '#E8FDFF', mute: '#7EA2B0', line: '#1C293B', acc: '#06B6D4', accSoft: '#102C36', ok: '#39E58C', okSoft: '#103022', warn: '#FFD166', warnSoft: '#332A14', dark: true } },
     'Synthwave Pulse': { sw: ['#170B26', '#FF3DBB'], kind: 'Neon', p: { bg: '#170B26', card: '#231238', ink: '#FCEEFF', mute: '#B394C9', line: '#3A2159', acc: '#FF3DBB', accSoft: '#3D1640', ok: '#4ADE80', okSoft: '#173324', warn: '#FBBF24', warnSoft: '#3B2C16', dark: true } },
     'Winter Noel':     { sw: ['#0E1B18', '#D94646'], kind: 'Christmas ❄', p: { bg: '#0E1B18', card: '#162723', ink: '#F8FAFC', mute: '#9FB6AF', line: '#243D36', acc: '#D94646', accSoft: '#3A1B20', ok: '#4ADE80', okSoft: '#153425', warn: '#F5C451', warnSoft: '#382F16', dark: true } },
-    'Spring Blossom':  { sw: ['#FFF5F9', '#DB2777'], kind: 'Petals 🌸', p: { bg: '#FFF5F9', card: '#FFFFFF', ink: '#2D1B24', mute: '#856574', line: '#F5D8E6', acc: '#DB2777', accSoft: '#FCE7F3', ok: '#2E8B57', okSoft: '#E2F2E8', warn: '#D97706', warnSoft: '#FEF3C7', dark: false } },
+    'Spring Blossom':  { sw: ['#FFF5F9', '#DB2777'], kind: 'Petals 🌸', p: { bg: '#FFF5F9', card: '#FFFFFF', ink: '#2D1B24', mute: '#6B4C5B', line: '#F5D8E6', acc: '#DB2777', accSoft: '#FCE7F3', ok: '#2E8B57', okSoft: '#E2F2E8', warn: '#D97706', warnSoft: '#FEF3C7', dark: false } },
     'Monsoon Rain':    { sw: ['#0D171E', '#38BDF8'], kind: 'Rain 🌧', p: { bg: '#0D171E', card: '#152632', ink: '#ECF6FA', mute: '#8AA9BA', line: '#223B4B', acc: '#38BDF8', accSoft: '#123247', ok: '#2DD4BF', okSoft: '#123535', warn: '#FBBF24', warnSoft: '#362D16', dark: true } },
     'Autumn Study':    { sw: ['#1A110D', '#EA580C'], kind: 'Leaves 🍂', p: { bg: '#1A110D', card: '#281A14', ink: '#FFF5EC', mute: '#C2A08B', line: '#3E281E', acc: '#EA580C', accSoft: '#422012', ok: '#84CC16', okSoft: '#233314', warn: '#F59E0B', warnSoft: '#3D2812', dark: true } },
     'Crimson Ember':   { sw: ['#16090D', '#F43F5E'], kind: '5m Streak', reqDays: 150, p: { bg: '#14090C', card: '#211015', ink: '#FFEEF1', mute: '#C2959F', line: '#3A1D26', acc: '#F43F5E', accSoft: '#3F1522', ok: '#4ADE80', okSoft: '#173124', warn: '#FB923C', warnSoft: '#3D2214', dark: true } },
@@ -1022,7 +1032,29 @@
     UI.music.artUrl = '';
     startAmbientAudio(tr.id, 35);
     renderMusicIsland();
+    if (UI.tab === 'focus' && !UI.sub && UI.focus.phase === 'setup') {
+      document.querySelectorAll('[data-action="play-ambient"]').forEach(btn => {
+        btn.classList.toggle('on', Number(btn.dataset.idx) === i);
+      });
+    }
   }
+
+  function clampMusicIslandPos() {
+    if (!UI.music.pos || !UI.music.visible) return;
+    const layer = $('music-island-layer');
+    const w = (layer && layer.offsetWidth) || (UI.music.minimized ? 132 : 300);
+    const h = (layer && layer.offsetHeight) || 64;
+    const maxL = Math.max(8, window.innerWidth - w - 8);
+    const maxT = Math.max(8, window.innerHeight - h - 8);
+    UI.music.pos.x = Math.max(8, Math.min(maxL, UI.music.pos.x));
+    UI.music.pos.y = Math.max(8, Math.min(maxT, UI.music.pos.y));
+    if (layer && !layer.classList.contains('hidden')) {
+      layer.classList.add('custom-pos');
+      layer.style.left = `${UI.music.pos.x}px`;
+      layer.style.top = `${UI.music.pos.y}px`;
+    }
+  }
+  window.addEventListener('resize', clampMusicIslandPos);
 
   function bindIslandDrag(layer) {
     const pill = layer.querySelector('.music-island');
@@ -1072,6 +1104,10 @@
     layer.classList.remove('hidden');
     layer.classList.toggle('mini', !!m.minimized);
     if (m.pos) {
+      const maxL = Math.max(8, window.innerWidth - (m.minimized ? 132 : 300) - 8);
+      const maxT = Math.max(8, window.innerHeight - 64 - 8);
+      m.pos.x = Math.max(8, Math.min(maxL, m.pos.x));
+      m.pos.y = Math.max(8, Math.min(maxT, m.pos.y));
       layer.classList.add('custom-pos');
       layer.style.left = `${m.pos.x}px`;
       layer.style.top = `${m.pos.y}px`;
@@ -1870,10 +1906,11 @@
     t.done = !t.done;
     if (t.done) {
       paperPop(ev && ev.clientX, ev && ev.clientY);
-      if (t.repeat && t.repeat !== 'None') {
+      const recurRule = (t.recur && t.recur !== 'Never') ? t.recur : ((t.repeat && t.repeat !== 'None') ? t.repeat : 'Never');
+      if (recurRule !== 'Never') {
         let nextDay = addDays(t.dueDay, 1);
-        if (t.repeat === 'Weekly') nextDay = addDays(t.dueDay, 7);
-        if (t.repeat === 'Weekdays') {
+        if (recurRule === 'Weekly') nextDay = addDays(t.dueDay, 7);
+        if (recurRule === 'Weekdays') {
           let dt = parseDayKey(nextDay);
           while (dt.getDay() === 0 || dt.getDay() === 6) {
             dt.setDate(dt.getDate() + 1);
@@ -1884,6 +1921,7 @@
           ...t,
           id: Date.now() + Math.floor(Math.random() * 1000),
           dueDay: nextDay,
+          recur: recurRule,
           done: false,
           focusedMins: 0
         });
@@ -1926,7 +1964,7 @@
     };
     return {
       tag: 'MASTERY', edition: 'MASTERY EDITION',
-      s1L: 'TASKS DONE', s1V: `${doneCount} tasks`, s1S: 'Completed cleanly',
+      s1L: 'TASKS DONE', s1V: `${doneCount} task${doneCount === 1 ? '' : 's'}`, s1S: 'Completed cleanly',
       s2L: 'SUBJECTS', s2V: `${subjMap.size} active`, s2S: `${m.tier} tier`,
       quote: m.q3, streakDays
     };
@@ -2435,11 +2473,19 @@
             ${activePlan ? (() => {
               let paceRow = '';
               if (activePlan.targetDay) {
-                const dLeft = Math.max(1, Math.round((parseDayKey(activePlan.targetDay) - parseDayKey(today)) / 86400000));
+                const rawDiff = Math.round((parseDayKey(activePlan.targetDay) - parseDayKey(today)) / 86400000);
                 const remBlocks = DB.tasks.filter(x => x.planId === activePlan.id && !x.done).length;
-                const perDay = (remBlocks / dLeft).toFixed(1);
-                const tight = (remBlocks / dLeft) > 2.2;
-                paceRow = `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px"><span style="color:var(--mute)">Deadline ${esc(formatHumanDate(activePlan.targetDay))} (${dLeft}d left)</span><span style="font-weight:700;color:${tight ? 'var(--warn)' : 'var(--ok)'}">${remBlocks === 0 ? '✓ Finished ahead!' : `${tight ? '⚡' : '✓'} ${perDay} blocks/day needed`}</span></div>`;
+                if (remBlocks === 0) {
+                  paceRow = `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px"><span style="color:var(--mute)">Deadline ${esc(formatHumanDate(activePlan.targetDay))}</span><span style="font-weight:700;color:var(--ok)">✓ Finished ahead!</span></div>`;
+                } else if (rawDiff < 0) {
+                  paceRow = `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px"><span style="color:var(--warn);font-weight:600">Deadline passed (${Math.abs(rawDiff)}d ago)</span><span style="font-weight:700;color:var(--warn)">⚠ ${remBlocks} block${remBlocks === 1 ? '' : 's'} left</span></div>`;
+                } else if (rawDiff === 0) {
+                  paceRow = `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px"><span style="color:var(--warn);font-weight:600">Deadline Today</span><span style="font-weight:700;color:var(--warn)">⚡ ${remBlocks} block${remBlocks === 1 ? '' : 's'} due today</span></div>`;
+                } else {
+                  const perDay = (remBlocks / rawDiff).toFixed(1);
+                  const tight = (remBlocks / rawDiff) > 2.2;
+                  paceRow = `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px"><span style="color:var(--mute)">Deadline ${esc(formatHumanDate(activePlan.targetDay))} (${rawDiff}d left)</span><span style="font-weight:700;color:${tight ? 'var(--warn)' : 'var(--ok)'}">${tight ? '⚡' : '✓'} ${perDay} blocks/day needed</span></div>`;
+                }
               }
               return `
               <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:13px">
@@ -2524,7 +2570,7 @@
                       ${badge}
                       ${when ? `<span>${esc(when)}</span>` : ''}
                       ${t.alarm ? `<span style="color:var(--acc);display:inline-flex;align-items:center;gap:3px">${IC.bell}Alarm</span>` : ''}
-                      ${t.repeat && t.repeat !== 'None' ? `<span style="display:inline-flex;align-items:center;gap:3px">${IC.rep}${esc(t.repeat)}</span>` : ''}
+                      ${((t.recur && t.recur !== 'Never') || (t.repeat && t.repeat !== 'None')) ? `<span style="display:inline-flex;align-items:center;gap:3px">${IC.rep}${esc(t.recur && t.recur !== 'Never' ? t.recur : t.repeat)}</span>` : ''}
                       ${t.focusedMins ? `<span>${t.focusedMins}m focused</span>` : ''}
                     </div>
                   </button>
@@ -2610,9 +2656,17 @@
               <div>
                 <label style="font-size:12px;color:var(--mute)">Repeat</label>
                 <select id="td-repeat" class="inp" style="margin-top:4px">
-                  ${['None', 'Daily', 'Weekdays', 'Weekly'].map(r => `<option value="${r}" ${t.repeat === r ? 'selected' : ''}>${r}</option>`).join('')}
+                  ${(() => {
+                    const curR = (t.recur && t.recur !== 'Never') ? t.recur : ((t.repeat && t.repeat !== 'None') ? t.repeat : 'Never');
+                    return [['Never', 'None'], ['Daily', 'Daily'], ['Weekdays', 'Weekdays'], ['Weekly', 'Weekly']]
+                      .map(([val, lbl]) => `<option value="${val}" ${curR === val ? 'selected' : ''}>${lbl}</option>`).join('');
+                  })()}
                 </select>
               </div>
+            </div>
+            <div>
+              <label style="font-size:12px;color:var(--mute)">Planned focus minutes (optional)</label>
+              <input type="number" id="td-planned-mins" class="inp" min="0" max="1440" value="${t.plannedMins || ''}" placeholder="e.g. 45" style="margin-top:4px" />
             </div>
             <div style="display:flex;align-items:center;justify-content:space-between;padding-top:6px">
               <div>
@@ -2666,9 +2720,12 @@
                 <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute);margin-top:8px">
                   <span>${prog.pct}% done (${prog.done}/${prog.total} days)</span>
                   ${p.targetDay ? (() => {
-                    const dl = Math.max(1, Math.round((parseDayKey(p.targetDay) - parseDayKey(toDayKey())) / 86400000));
+                    const rawDl = Math.round((parseDayKey(p.targetDay) - parseDayKey(toDayKey())) / 86400000);
                     const rem = DB.tasks.filter(x => x.planId === p.id && !x.done).length;
-                    return `<span style="color:var(--acc);font-weight:700">🎯 ${dl}d left · ${(rem / dl).toFixed(1)}/day</span>`;
+                    if (rem === 0) return `<span style="color:var(--ok);font-weight:700">✓ Complete</span>`;
+                    if (rawDl < 0) return `<span style="color:var(--warn);font-weight:700">⚠ Expired ${Math.abs(rawDl)}d ago</span>`;
+                    if (rawDl === 0) return `<span style="color:var(--warn);font-weight:700">⚡ Due today (${rem} left)</span>`;
+                    return `<span style="color:var(--acc);font-weight:700">🎯 ${rawDl}d left · ${(rem / rawDl).toFixed(1)}/day</span>`;
                   })() : `<span>${(p.months || []).length} month${(p.months || []).length === 1 ? '' : 's'} ›</span>`}
                 </div>
               </div>
@@ -2720,16 +2777,34 @@
         const overdueCnt = pTasks.filter(x => !x.done && x.dueDay < today).length;
         let targetInfo = '';
         if (plan.targetDay) {
-          const dLeft = Math.max(1, Math.round((parseDayKey(plan.targetDay) - parseDayKey(today)) / 86400000));
-          const perDay = (remBlocks / dLeft).toFixed(1);
-          const tight = (remBlocks / dLeft) > 2.2;
+          const rawDiff = Math.round((parseDayKey(plan.targetDay) - parseDayKey(today)) / 86400000);
+          let subBadge = '';
+          let pillText = '';
+          let warnStyle = false;
+          if (remBlocks === 0) {
+            subBadge = `Target: ${formatHumanDate(plan.targetDay)}`;
+            pillText = '✓ Complete';
+          } else if (rawDiff < 0) {
+            subBadge = `Target: ${formatHumanDate(plan.targetDay)} (Expired ${Math.abs(rawDiff)}d ago)`;
+            pillText = `⚠ ${remBlocks} overdue`;
+            warnStyle = true;
+          } else if (rawDiff === 0) {
+            subBadge = `Target: ${formatHumanDate(plan.targetDay)} (Due today)`;
+            pillText = `⚡ ${remBlocks} due today`;
+            warnStyle = true;
+          } else {
+            const perDay = (remBlocks / rawDiff).toFixed(1);
+            warnStyle = (remBlocks / rawDiff) > 2.2;
+            subBadge = `Target: ${formatHumanDate(plan.targetDay)} (${rawDiff}d left)`;
+            pillText = `${perDay} blocks/day`;
+          }
           targetInfo = `
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px">
               <div>
-                <div style="font-size:13.5px;font-weight:700">Target: ${esc(formatHumanDate(plan.targetDay))} (${dLeft}d left)</div>
-                <div style="font-size:12px;color:var(--mute)">${remBlocks} blocks remaining</div>
+                <div style="font-size:13.5px;font-weight:700;color:${rawDiff < 0 && remBlocks > 0 ? 'var(--warn)' : 'var(--ink)'}">${esc(subBadge)}</div>
+                <div style="font-size:12px;color:var(--mute)">${remBlocks} block${remBlocks === 1 ? '' : 's'} remaining</div>
               </div>
-              <span class="pill" style="background:${tight ? 'var(--warnSoft)' : 'var(--okSoft)'};color:${tight ? 'var(--warn)' : 'var(--ok)'};padding:5px 11px;font-weight:800">${remBlocks === 0 ? '✓ Complete' : `${perDay} blocks/day`}</span>
+              <span class="pill" style="background:${warnStyle ? 'var(--warnSoft)' : 'var(--okSoft)'};color:${warnStyle ? 'var(--warn)' : 'var(--ok)'};padding:5px 11px;font-weight:800">${esc(pillText)}</span>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
               <button data-action="adjust-plan-target" data-id="${plan.id}" data-delta="-7" class="chip">-7d</button>
@@ -2755,7 +2830,7 @@
             ${targetInfo}
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
               <button data-action="shift-plan-1d" data-id="${plan.id}" class="btn-pri" style="font-size:12.5px;padding:8px 14px">⏭ Shift Plan +1 Day</button>
-              ${overdueCnt > 0 ? `<button data-action="spread-plan-3d" data-id="${plan.id}" class="btn-soft" style="font-size:12.5px;padding:8px 14px">⚖ Spread ${overdueCnt} Overdue Across 3 Days</button>` : ''}
+              <button data-action="spread-plan-3d" data-id="${plan.id}" class="btn-soft" style="font-size:12.5px;padding:8px 14px" ${overdueCnt === 0 ? 'disabled title="No overdue blocks yet"' : ''}>⚖ Spread Over 3d${overdueCnt > 0 ? ` (${overdueCnt})` : ''}</button>
             </div>
           </div>
         `;
@@ -2769,7 +2844,7 @@
                 <div style="font-size:16px">${esc(m.title)}</div>
                 ${m.objective ? `<div style="font-size:12.5px;color:var(--mute);font-weight:400;margin-top:2px">${esc(m.objective)}</div>` : ''}
               </div>
-              <span style="font-size:12px;color:var(--acc)">Expand ▾</span>
+              <span class="acc-toggle-lbl" style="font-size:12px;color:var(--acc);flex-shrink:0"></span>
             </summary>
             <div style="padding:0 16px 16px;border-top:1px solid var(--line)">
               ${(m.weeks || []).map((w, wi) => `
@@ -3112,7 +3187,7 @@
 
     const linkedTask = f.taskId ? DB.tasks.find(t => t.id === f.taskId) : null;
 
-    layer.style.background = `radial-gradient(circle at 50% 45%, ${haloCol} 0%, #08080D 66%)`;
+    layer.style.background = `radial-gradient(circle at 50% 45%, ${haloCol} 0%, #08080D 66%), #08080D`;
     layer.innerHTML = `
       <div style="text-align:center;max-width:480px">
         <div style="font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.5);font-weight:700">Working on</div>
@@ -3931,10 +4006,16 @@
       const m = MILESTONES[UI.selectedMilestoneIdx] || MILESTONES[0];
       const slot = UI.cardSlot % 3;
       const info = getPassStatsForSlot(m, slot);
-      const captions = [
-        `Unlocked ${m.badge} (${m.label}) on GTask! ${streakDays} unbroken days — ${info.s1V} (${info.s1S}) & ${info.s2V}. #GTask #DeepWork`,
-        `${streakDays} quiet days in a row. Earned ${m.badge} · ${m.label}. “${info.quote}”`,
-        `${m.badge} · ${m.label} · ${streakDays} days unbroken.`
+      const isUnlocked = streakDays >= m.days;
+      const dayWord = streakDays === 1 ? 'day' : 'days';
+      const captions = isUnlocked ? [
+        `Unlocked ${m.badge} (${m.label}) on GTask! ${streakDays} unbroken ${dayWord} — ${info.s1V} (${info.s1S}) & ${info.s2V}. #GTask #DeepWork`,
+        `${streakDays} quiet ${dayWord} in a row. Earned ${m.badge} · ${m.label}. “${info.quote}”`,
+        `${m.badge} · ${m.label} · ${streakDays} ${dayWord} unbroken.`
+      ] : [
+        `Chasing ${m.badge} (${m.label}) on GTask! ${streakDays}/${m.days} unbroken ${dayWord} — ${info.s1V} (${info.s1S}) & ${info.s2V}. #GTask #DeepWork`,
+        `${streakDays} quiet ${dayWord} in a row toward ${m.badge} (${m.days}d). “${info.quote}”`,
+        `Road to ${m.badge} (${m.label}) · ${streakDays}/${m.days} ${dayWord} on GTask.`
       ];
       const cap = captions[UI.shareVibe % 3];
       layer.innerHTML = `
@@ -4317,7 +4398,9 @@
           t.dueDay = $('td-date')?.value || t.dueDay;
           t.time = $('td-time')?.value || '';
           t.subject = ($('td-subject')?.value || '').trim() || 'Personal';
-          t.repeat = $('td-repeat')?.value || 'None';
+          t.recur = $('td-repeat')?.value || 'Never';
+          delete t.repeat;
+          t.plannedMins = Math.max(0, Math.min(1440, Math.round(Number($('td-planned-mins')?.value || 0))));
           t.alarm = !!$('td-alarm')?.classList.contains('on');
           saveState();
           toast('Task updated');
@@ -4356,14 +4439,38 @@
         const pid = el.dataset.id ? Number(el.dataset.id) : null;
         const cands = DB.tasks.filter(t => !t.done && (pid === null || t.planId === pid));
         if (!cands.length) { toast('No pending blocks to shift'); break; }
+        const planSkipSun = new Map(DB.plans.map(p => [p.id, p.keepSundaysFree !== false]));
+        const skipSundayIfNeeded = (dayStr, taskPlanId) => {
+          const skip = taskPlanId ? (planSkipSun.get(taskPlanId) ?? false) : false;
+          return (skip && parseDayKey(dayStr).getDay() === 0) ? addDays(dayStr, 1) : dayStr;
+        };
+        const addStudyDays = (dayStr, steps, skipSun) => {
+          let cur = dayStr;
+          for (let i = 0; i < steps; i++) {
+            cur = addDays(cur, 1);
+            if (skipSun && parseDayKey(cur).getDay() === 0) cur = addDays(cur, 1);
+          }
+          return cur;
+        };
         const overdueDays = cands.filter(t => t.dueDay < today).map(t => t.dueDay).sort();
-        const delta = overdueDays.length
-          ? Math.max(1, Math.round((parseDayKey(today) - parseDayKey(overdueDays[0])) / 86400000))
-          : 1;
-        cands.forEach(t => { t.dueDay = addDays(t.dueDay, delta); });
-        if (pid) {
-          const pl = DB.plans.find(p => p.id === pid);
-          if (pl) pl.startDay = addDays(pl.startDay, delta);
+        if (overdueDays.length) {
+          const baseDelta = Math.max(1, Math.round((parseDayKey(today) - parseDayKey(overdueDays[0])) / 86400000));
+          cands.forEach(t => {
+            t.dueDay = skipSundayIfNeeded(addDays(t.dueDay, baseDelta), t.planId);
+          });
+          if (pid) {
+            const pl = DB.plans.find(p => p.id === pid);
+            if (pl) pl.startDay = skipSundayIfNeeded(addDays(pl.startDay, baseDelta), pid);
+          }
+        } else {
+          cands.forEach(t => {
+            const skip = t.planId ? (planSkipSun.get(t.planId) ?? false) : false;
+            t.dueDay = addStudyDays(t.dueDay, 1, skip);
+          });
+          if (pid) {
+            const pl = DB.plans.find(p => p.id === pid);
+            if (pl) pl.startDay = addStudyDays(pl.startDay, 1, pl.keepSundaysFree !== false);
+          }
         }
         saveState();
         render();
@@ -4379,10 +4486,26 @@
           .filter(t => !t.done && t.dueDay < today && (pid === null || t.planId === pid))
           .sort((a, b) => a.dueDay.localeCompare(b.dueDay));
         if (!missed.length) { toast('No overdue tasks to spread'); break; }
-        missed.forEach((t, idx) => { t.dueDay = addDays(today, idx % 3); });
+        const planSkipSun = new Map(DB.plans.map(p => [p.id, p.keepSundaysFree !== false]));
+        const buildSlots = skipSun => {
+          const slots = [];
+          let cur = today;
+          while (slots.length < 3) {
+            if (!(skipSun && parseDayKey(cur).getDay() === 0)) slots.push(cur);
+            cur = addDays(cur, 1);
+          }
+          return slots;
+        };
+        const sunFreeSlots = buildSlots(true);
+        const allDaySlots = buildSlots(false);
+        missed.forEach((t, idx) => {
+          const skip = t.planId ? (planSkipSun.get(t.planId) ?? false) : false;
+          const slots = skip ? sunFreeSlots : allDaySlots;
+          t.dueDay = slots[idx % slots.length];
+        });
         saveState();
         render();
-        toast(`Balanced ${missed.length} overdue blocks across the next 3 days`);
+        toast(`Balanced ${missed.length} overdue blocks across the next 3 study days`);
         break;
       }
 
@@ -4688,7 +4811,7 @@
           done: false,
           plannedMins: Math.max(0, Number($('qa-mins')?.value || 0)),
           focusedMins: 0,
-          repeat: 'None',
+          recur: 'Never',
           alarm: !!$('qa-alarm')?.classList.contains('on'),
           notes: ($('qa-notes')?.value || '').trim(),
           origin: ''
@@ -4912,15 +5035,15 @@
                     done: false,
                     plannedMins: tSpec.plannedMins,
                     focusedMins: 0,
-                    repeat: 'None',
+                    recur: 'Never',
                     alarm: tSpec.alarm,
                     notes: [tSpec.rangeNote ? `Window: ${tSpec.rangeNote}` : '', dy.practice ? `Practice: ${dy.practice}` : ''].filter(Boolean).join(' · '),
                     origin
                   });
                 } else {
                   DB.tasks.push(
-                    { id: planId + (seq++), title: tSpec.cleanTitle, subject: d.title.slice(0, 18), planId, planName: d.title, kindLabel: 'Topic', dueDay: cursor, time: tSpec.time, done: false, plannedMins: tSpec.plannedMins, focusedMins: 0, repeat: 'None', alarm: tSpec.alarm, notes: tSpec.rangeNote ? `Window: ${tSpec.rangeNote}` : '', origin },
-                    { id: planId + (seq++), title: pSpec.cleanTitle, subject: d.title.slice(0, 18), planId, planName: d.title, kindLabel: 'Practice', dueDay: cursor, time: pSpec.time, done: false, plannedMins: pSpec.plannedMins, focusedMins: 0, repeat: 'None', alarm: pSpec.alarm, notes: pSpec.rangeNote ? `Window: ${pSpec.rangeNote}` : '', origin }
+                    { id: planId + (seq++), title: tSpec.cleanTitle, subject: d.title.slice(0, 18), planId, planName: d.title, kindLabel: 'Topic', dueDay: cursor, time: tSpec.time, done: false, plannedMins: tSpec.plannedMins, focusedMins: 0, recur: 'Never', alarm: tSpec.alarm, notes: tSpec.rangeNote ? `Window: ${tSpec.rangeNote}` : '', origin },
+                    { id: planId + (seq++), title: pSpec.cleanTitle, subject: d.title.slice(0, 18), planId, planName: d.title, kindLabel: 'Practice', dueDay: cursor, time: pSpec.time, done: false, plannedMins: pSpec.plannedMins, focusedMins: 0, recur: 'Never', alarm: pSpec.alarm, notes: pSpec.rangeNote ? `Window: ${pSpec.rangeNote}` : '', origin }
                   );
                 }
                 cursor = addDays(cursor, 1);
@@ -5830,8 +5953,8 @@
     } catch {}
     UI.incomingBeamCode = token;
     UI.incomingBeamSummary = 'Scanned Quick-Beam bundle ready — merge directly into GTask Android App (1 tap) or into this browser!';
-    try {
-      if (typeof DecompressionStream === 'function') {
+    if (typeof DecompressionStream === 'function') {
+      try {
         let b64 = token.slice(7).trim().replace(/-/g, '+').replace(/_/g, '/');
         while (b64.length % 4) b64 += '=';
         const bin = atob(b64);
@@ -5844,8 +5967,12 @@
         const tc = (compact.t || []).length;
         const sc = (compact.s || []).length;
         UI.incomingBeamSummary = `Contains ${tc} study task${tc === 1 ? '' : 's'} & ${sc} focus session${sc === 1 ? '' : 's'} ready to merge.`;
+      } catch {
+        UI.incomingBeamCode = '';
+        toast('Invalid or corrupted #beam Quick-Beam sync link');
+        return;
       }
-    } catch {}
+    }
     UI.modal = 'incomingBeam';
     render();
   }
@@ -5883,17 +6010,25 @@
       parsedObj = safeJsonParse(raw);
     } else if (raw.startsWith('GTASK1:')) {
       if (typeof DecompressionStream !== 'function') throw new Error('Use .gtask JSON file on this browser');
-      let b64 = raw.slice(7).trim().replace(/-/g, '+').replace(/_/g, '/');
-      while (b64.length % 4) b64 += '=';
-      const bin = atob(b64);
-      const arr = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-      const ds = new DecompressionStream('deflate-raw');
-      const writer = ds.writable.getWriter();
-      writer.write(arr);
-      writer.close();
-      const jsonStr = await new Response(ds.readable).text();
-      const compact = safeJsonParse(jsonStr);
+      let compact = null;
+      try {
+        let b64 = raw.slice(7).trim().replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const bin = atob(b64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        const ds = new DecompressionStream('deflate-raw');
+        const writer = ds.writable.getWriter();
+        writer.write(arr);
+        writer.close();
+        const jsonStr = await new Response(ds.readable).text();
+        compact = safeJsonParse(jsonStr);
+      } catch {
+        throw new Error('Invalid or corrupted GTASK1 sync code');
+      }
+      if (!compact || typeof compact !== 'object') {
+        throw new Error('Invalid or corrupted GTASK1 sync code');
+      }
       parsedObj = {
         plans: [],
         tasks: (compact.t || []).map((r, i) => ({
@@ -6178,6 +6313,7 @@
   render();
   checkIncomingBeamHash();
   window.addEventListener('hashchange', () => checkIncomingBeamHash());
+  window.addEventListener('popstate', () => checkIncomingBeamHash());
   syncChristmasCanvas();
   refreshLiveWeatherQuietlyIfDue();
   setInterval(refreshLiveWeatherQuietlyIfDue, 15 * 60 * 1000);

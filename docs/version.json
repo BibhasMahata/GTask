@@ -1,12 +1,19 @@
 {
-  "webVersion": "2.19.1",
-  "androidVersion": "2.19.1",
-  "tag": "v2.19.1",
+  "webVersion": "2.19.2",
+  "androidVersion": "2.19.2",
+  "tag": "v2.19.2",
   "notes": [
-    "Added live 100% offline Quick-Beam QR code generator + live webcam/image QR scanner inside the Web App so phones can scan laptop sync QRs directly",
-    "Added 1-tap phone camera deep-link handoff (#beam=GTASK1:... -> gtask://beam) into GTask Android with zero Android camera permission, plus 1-tap Clipboard Paste & Merge"
+    "Fixed mobile (390px) horizontal overflow on Today/Stats/Streak, clamped Floating Music Island on window resize, and fixed Focus Dial backdrop bleed-through on light themes",
+    "Prevented missed one-time Android task alarms from re-ringing tomorrow, respected Keep Sundays Free during Smart Catch-Up, and fixed expired Exam Pace & locked-crest share captions"
   ],
   "announcements": [
+    {
+      "id": "2.19.2",
+      "version": "v2.19.2",
+      "kind": "FIX",
+      "title": "Mobile Layout, Smart Sunday Catch-Up, Alarm & Stability Polish",
+      "description": "Fixed mobile horizontal overflow on Today/Stats/Streak, clamped Floating Music Island on window resize, prevented missed one-time Android alarms from re-ringing the next day, respected Keep Sundays Free during Smart Catch-Up, and fixed past-deadline Exam Pace & locked-crest share captions."
+    },
     {
       "id": "2.19.1",
       "version": "v2.19.1",
@@ -20,13 +27,6 @@
       "kind": "NEW",
       "title": "Live Theme: Real-Time Weather, 4 Seasons & Day/Night Sky",
       "description": "Living Sky is now Live Theme! Type your city once (zero GPS permission, asked only when picking Live Theme) and GTask automatically adapts to live Rain, Storms & Snow, cycles through Spring Blossoms, Summer Fireflies, Monsoon Rain, Autumn Leaves & Winter Snow, and keeps standalone seasonal themes pinnable."
-    },
-    {
-      "id": "2.18",
-      "version": "v2.18",
-      "kind": "NEW",
-      "title": "Study Superpowers, Offline Phone↔Laptop Sync & Weekly Wrapped",
-      "description": "8 major additions across Android & Web: 1-tap Smart Catch-Up Rescheduler, Course Expiry / Exam Pace Tracker, +3d/+7d Spaced Repetition, Android Quick Settings Flip-to-Focus Tile, Gentle Interval Buzz, Pick-Up Discipline Stats, 100% offline .gtask & QR Quick-Beam sync, Weekly Study Wrapped PNG share cards, and Monsoon Rain & Autumn Study ambient themes!"
     }
   ]
 }

@@ -84,12 +84,15 @@ a {
 .workspace-wrap {
   flex: 1;
   width: 100%;
+  min-width: 0;
+  overflow-x: clip;
   display: flex;
   justify-content: center;
 }
 
 .workspace {
   width: 100%;
+  min-width: 0;
   max-width: 1060px;
   padding: 16px 18px 104px;
   outline: none;
@@ -312,7 +315,7 @@ a {
 /* Responsive Grids */
 .grid-2 {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -324,9 +327,23 @@ a {
 
 .today-layout {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+}
+
+.grid-2 > *,
+.grid-3 > *,
+.today-layout > *,
+.arc-card {
+  min-width: 0;
+}
+
+details > summary .acc-toggle-lbl::after {
+  content: "Expand ▾";
+}
+details[open] > summary .acc-toggle-lbl::after {
+  content: "Collapse ▴";
 }
 
 @media (min-width: 820px) {
@@ -729,6 +746,7 @@ a {
   position: fixed;
   inset: 0;
   z-index: 50;
+  background-color: #08080D;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -931,16 +949,24 @@ a {
 
 .music-island-layer {
   position: fixed;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 16px;
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   z-index: 95;
-  width: min(300px, calc(100vw - 28px));
+  width: min(300px, calc(100vw - 32px));
   pointer-events: none;
   touch-action: none;
 }
 
+@media (min-width: 900px) {
+  .music-island-layer {
+    right: 24px;
+    bottom: 24px;
+  }
+}
+
 .music-island-layer.custom-pos {
+  right: auto;
+  bottom: auto;
   transform: none;
 }
 

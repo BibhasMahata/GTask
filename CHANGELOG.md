@@ -4,7 +4,23 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.19.1 (Latest Patch) — Web App Quick-Beam QR Code & 1-Tap Phone Camera Sync
+## v2.19.2 (Latest Patch) — Full QA Stability, Mobile Layout & Alarm/Schedule Fixes
+### Android & Web App (PWA)
+- **Fixed (Smart Catch-Up `Keep Sundays Free`):** **`⏭ Shift Schedule +1d`** and **`⚖ Spread Over 3d`** now skip Sundays automatically whenever a roadmap has `Keep Sundays free` enabled, and `Spread Over 3d` is now always accessible directly inside Web Plan Detail.
+- **Fixed (Exam Pace Past/Today Deadlines):** Replaced clamped `"1d left"` math on past target dates with explicit **`Due today`** (`0d`) and **`Expired Xd ago`** amber warning states across Today, Plans, and Plan Detail on both Android and Web.
+- **Fixed (Locked Crest Share Captions & Grammar):** Sharing a locked milestone preview now generates an honest `"Chasing ... (X/Yd)"` progress caption instead of `"Unlocked ..."`, and fixed singular/plural day & task counts on collector passes.
+
+### Android
+- **Fixed (One-Time Missed Alarm Re-Ringing):** `TaskRingScheduler` no longer rolls unchecked one-time (`RecurrenceRule.NONE`) tasks whose scheduled timestamp already passed onto the next day; only recurring tasks (`Daily`, `Weekdays`, `Weekly`) advance to their next occurrence.
+
+### Web App (PWA)
+- **Fixed (Mobile `390×844` Horizontal Overflow):** Switched mobile `.today-layout` and `.grid-2` columns to `minmax(0, 1fr)` with `min-width: 0; overflow-x: clip`, eliminating horizontal scrolling and right-edge clipping on Today, Stats, and Streak & Crests.
+- **Fixed (Focus Dial Light-Theme Backdrop & Floating Music Island):** Added solid `#08080D` backing beneath the Focus Dial halo gradient so light themes never bleed through, moved the default Music Island anchor to bottom-right so it never overlaps page headers, clamped dragged island coordinates on `window.resize`, and synced active Focus soundscape preset chips on Next/Prev.
+- **Fixed (Sync & Detail Polish):** Unified task recurrence field (`recur`) across Web Task Detail and `.gtask` exports, added editable planned focus minutes in Web Task Detail, added dynamic `Expand ▾ / Collapse ▴` month accordion labels, improved light-theme muted text contrast on *Warm Paper* & *Spring Blossom*, and replaced raw browser stream errors on malformed `#beam=` links with a clear validation message.
+
+---
+
+## v2.19.1 (Patch) — Web App Quick-Beam QR Code & 1-Tap Phone Camera Sync
 ### Web App (PWA) & Android
 - **Fixed & Added (Web App Offline Quick-Beam QR Code):** Added a pure-JS ISO/IEC 18004 Reed-Solomon QR code matrix generator (`Versions 1–15`, 100% offline, zero external CDNs) inside **Settings → Phone ↔ Laptop Quick-Beam QR**, rendering a crisp scannable QR code on `<canvas>` with **`💾 Save QR PNG`**, **`📋 Copy Sync Code`**, and toggleable **`✨ 1-Tap Phone Camera Link`** vs **`🔒 Raw GTASK1 Code`** modes.
 - **Added (2-Way Webcam / Image QR Scanner on Web):** Added a **`📷 Scan / Paste`** tab inside the Web Quick-Beam modal supporting live browser camera QR scanning (`BarcodeDetector` + `getUserMedia`) and **`🖼️ Scan QR Image`** screenshot decoding alongside text/JSON paste.

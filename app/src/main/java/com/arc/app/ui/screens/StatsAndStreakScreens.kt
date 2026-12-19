@@ -1334,8 +1334,8 @@ fun StreakAndBadgesScreen(
                                 )
                             }
                         }
-                        if (hasExclusiveTheme && milestoneRewardOption.pairedTheme != null) {
-                            val pt = milestoneRewardOption.pairedTheme
+                        val pt = milestoneRewardOption.pairedTheme
+                        if (pt != null) {
                             Spacer(Modifier.height(10.dp))
                             Row(
                                 Modifier
@@ -1598,10 +1598,20 @@ private fun SharePassBottomSheetContent(
     val ctx = LocalContext.current
     var vibe by remember { mutableIntStateOf(0) } // 0 Hype, 1 Chill, 2 Minimal
 
-    val caption = when (vibe) {
-        0 -> "Unlocked ${milestone.badgeName} (${milestone.label}) on GTask! $streakDays unbroken days — $s1Val ($s1Sub) & $s2Val. #GTask #DeepFocus"
-        1 -> "$streakDays quiet days in a row. Earned ${milestone.badgeName} · ${milestone.label}. “$quote”"
-        else -> "${milestone.badgeName} · ${milestone.label} · $streakDays days unbroken."
+    val isUnlocked = streakDays >= milestone.days
+    val dayWord = if (streakDays == 1) "day" else "days"
+    val caption = if (isUnlocked) {
+        when (vibe) {
+            0 -> "Unlocked ${milestone.badgeName} (${milestone.label}) on GTask! $streakDays unbroken $dayWord — $s1Val ($s1Sub) & $s2Val. #GTask #DeepFocus"
+            1 -> "$streakDays quiet $dayWord in a row. Earned ${milestone.badgeName} · ${milestone.label}. “$quote”"
+            else -> "${milestone.badgeName} · ${milestone.label} · $streakDays $dayWord unbroken."
+        }
+    } else {
+        when (vibe) {
+            0 -> "Chasing ${milestone.badgeName} (${milestone.label}) on GTask! $streakDays/${milestone.days} unbroken $dayWord — $s1Val ($s1Sub) & $s2Val. #GTask #DeepFocus"
+            1 -> "$streakDays quiet $dayWord in a row toward ${milestone.badgeName} (${milestone.days}d). “$quote”"
+            else -> "Road to ${milestone.badgeName} (${milestone.label}) · $streakDays/${milestone.days} $dayWord on GTask."
+        }
     }
 
     fun exportAndShare(pkg: String?) {

@@ -86,9 +86,29 @@ class TaskRingScheduler(private val context: Context) {
         }
         val now = LocalDateTime.now()
         val time = LocalTime.of(task.alarmHour.coerceIn(0, 23), task.alarmMinute.coerceIn(0, 59))
-        val targetDate = if (!task.dueDate.isAfter(now.toLocalDate())) {
-            if (now.toLocalDate().atTime(time).isAfter(now)) now.toLocalDate() else now.toLocalDate().plusDays(1)
-        } else task.dueDate
+        val targetDate = when {
+            task.dueDate.atTime(time).isAfter(now) -> task.dueDate
+            task.recurrence == com.arc.app.domain.RecurrenceRule.NONE -> {
+                // Missed one-time task timestamp has already passed — do NOT re-arm it for tomorrow
+                cancelTaskAlarm(task.id)
+                return
+            }
+            task.recurrence == com.arc.app.domain.RecurrenceRule.WEEKDAYS -> {
+                var cand = if (now.toLocalDate().atTime(time).isAfter(now)) now.toLocalDate() else now.toLocalDate().plusDays(1)
+                while (cand.dayOfWeek == java.time.DayOfWeek.SATURDAY || cand.dayOfWeek == java.time.DayOfWeek.SUNDAY) {
+                    cand = cand.plusDays(1)
+                }
+                cand
+            }
+            task.recurrence == com.arc.app.domain.RecurrenceRule.WEEKLY -> {
+                var cand = task.dueDate
+                while (!cand.atTime(time).isAfter(now)) cand = cand.plusDays(7)
+                cand
+            }
+            else -> {
+                if (now.toLocalDate().atTime(time).isAfter(now)) now.toLocalDate() else now.toLocalDate().plusDays(1)
+            }
+        }
         val triggerAt = targetDate.atTime(time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
         // Hardened: pass only trusted taskId — service loads title/notes/ringtone from local DB
@@ -144,7 +164,11 @@ class TaskRingScheduler(private val context: Context) {
         val todayEpoch = java.time.LocalDate.now().toEpochDay()
         val horizonEpoch = todayEpoch + 21L
         val eligible = tasks
-            .filter { it.alarmEnabled && !it.isDone && it.alarmHour != null && it.alarmMinute != null && it.dueEpochDay <= horizonEpoch }
+            .filter {
+                it.alarmEnabled && !it.isDone && it.alarmHour != null && it.alarmMinute != null &&
+                    it.dueEpochDay <= horizonEpoch &&
+                    (it.recurrence != com.arc.app.domain.RecurrenceRule.NONE || it.dueEpochDay >= todayEpoch)
+            }
             .sortedWith(compareBy<ArcTask> { it.dueEpochDay }.thenBy { it.alarmHour ?: 0 }.thenBy { it.alarmMinute ?: 0 })
             .take(80)
         val scheduledIds = eligible.map { it.id }.toSet()

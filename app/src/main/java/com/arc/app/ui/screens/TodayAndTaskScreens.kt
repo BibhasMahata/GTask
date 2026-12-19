@@ -266,11 +266,25 @@ fun TodayScreen(
                         }
                         val targetEpoch = activePlan.targetEndEpochDay
                         if (targetEpoch != null) {
-                            val daysLeft = (targetEpoch - todayEpoch).toInt().coerceAtLeast(1)
+                            val rawDiff = (targetEpoch - todayEpoch).toInt()
                             val remBlocks = tasks.count { it.planId == activePlan.id && !it.isDone }
-                            val perDay = String.format(java.util.Locale.US, "%.1f", remBlocks.toFloat() / daysLeft.toFloat())
                             val targetFmt = LocalDate.ofEpochDay(targetEpoch).format(DateTimeFormatter.ofPattern("MMM d"))
-                            val tight = (remBlocks.toFloat() / daysLeft.toFloat()) > 2.2f
+                            val warnTone = remBlocks > 0 && (rawDiff <= 0 || (remBlocks.toFloat() / rawDiff.toFloat()) > 2.2f)
+                            val leftLabel = when {
+                                remBlocks == 0 -> "Deadline $targetFmt"
+                                rawDiff < 0 -> "Deadline passed (${-rawDiff}d ago)"
+                                rawDiff == 0 -> "Deadline Today"
+                                else -> "Deadline $targetFmt (${rawDiff}d left)"
+                            }
+                            val rightLabel = when {
+                                remBlocks == 0 -> "✓ Finished ahead!"
+                                rawDiff < 0 -> "⚠ $remBlocks block${if (remBlocks == 1) "" else "s"} left"
+                                rawDiff == 0 -> "⚡ $remBlocks due today"
+                                else -> {
+                                    val perDay = String.format(java.util.Locale.US, "%.1f", remBlocks.toFloat() / rawDiff.toFloat())
+                                    "${if (warnTone) "⚡" else "✓"} $perDay blocks/day needed"
+                                }
+                            }
                             Spacer(Modifier.height(6.dp))
                             Row(
                                 Modifier.fillMaxWidth(),
@@ -278,13 +292,13 @@ fun TodayScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Deadline $targetFmt (${daysLeft}d left)",
-                                    color = p.mute,
+                                    leftLabel,
+                                    color = if (rawDiff < 0 && remBlocks > 0) p.warn else p.mute,
                                     fontSize = 12.sp
                                 )
                                 Text(
-                                    if (remBlocks == 0) "✓ Finished ahead!" else "${if (tight) "⚡" else "✓"} $perDay blocks/day needed",
-                                    color = if (tight) p.warn else p.ok,
+                                    rightLabel,
+                                    color = if (warnTone) p.warn else p.ok,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )

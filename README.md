@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://bibhasmahata.github.io/GTask/"><strong>Launch Web App ↗</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.19.1) ↓</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.19.2) ↓</strong></a> &nbsp;·&nbsp;
   <a href="./CHANGELOG.md"><strong>Read Full Changelog</strong></a>
 </p>
 
@@ -26,11 +26,11 @@
 
 ## Why GTask?
 
-Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.19.1`)** is built for deep, quiet work:
+Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.19.2`)** is built for deep, quiet work:
 
 - **Flip to Focus (No Countdown Stress):** Lay your phone face-down and GTask starts counting up automatically — 1 vibration buzz to start, 2 buzzes when you pick it up to pause, with optional Do Not Disturb. On PC/Web, tap Spacebar with synthesized tactile buzz feedback.
 - **Dynamic Island Focus Music Player:**
-  - **Android:** Native **30% / 35% / 40% Music Volume Cap** via `AudioManager` while Focus Mode is active (auto-restores your original volume when done), quick-launch for **Spotify** & **YouTube Music**, and live **song title, artist, album cover art & accurate Play/Pause sync** via `MediaSessionManager`.
+  - **Android:** Native **30% / 35% / 40% Music Volume Cap** via `AudioManager` while Focus Mode is active (auto-restores your original volume when done), quick-launch for **Spotify** & **YouTube Music**, and hardware-synced Play/Pause/Prev/Next transport controls with zero notification-listener permissions (Play-Protect-clean sideloading).
   - **Web App:** Sleek floating **draggable & minimizable** glass music island with YouTube / YouTube Music cover art & marquee title, animated glowing wave ribbons, plus **3 offline Focus Soundscapes** (*Warm Brown Noise*, *Midnight Rain*, *Velvet Lo-Fi Drone*).
 - **19 Themes (Featuring Weather- & Season-Aware "Live Theme"):**
   - **Live Theme** (evolved from *Living Sky*) blends **real-time local weather** (type your city once — zero GPS permission, asked **only** when selecting *Live Theme*), **calendar seasons** (*Spring Blossoms 🌸*, *Summer Sun & Night Fireflies ✨*, *Monsoon Rain 🌧️*, *Autumn Leaves 🍂*, *Winter Snow ❄️*), and **6 day/night sky phases** across both the app and Android home-screen widgets!
@@ -64,7 +64,7 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 |---|---|---|
 | Tasks, Plans, Roadmaps & Stats | Room SQLite (`gtask_v3.db`) | `localStorage` + JSON Backup |
 | Face-Down Focus Tracker | Hardware accelerometer + proximity + DND | Spacebar / button + synthesized PC buzz |
-| Focus Music Island | Live Spotify / YT Music title, cover & **30–40% volume cap** | Draggable & minimizable island + YouTube & 3 offline soundscapes |
+| Focus Music Island | Hardware-synced Play/Pause/Skip, Spotify / YT Music quick-launch & **30–40% volume cap** | Draggable & minimizable island + YouTube & 3 offline soundscapes |
 | Themes & Dynamic Icons | 19 themes (incl. weather/season **Live Theme**) + 6 launcher icons | 19 themes (incl. weather/season **Live Theme**) + live favicon/icon switching |
 | Phone ↔ Laptop Sync & Sharing | `.gtask` bundle + offline Quick-Beam QR (`gtask://beam` 1-tap import) + Weekly Wrapped PNG | `.gtask` bundle + live offline Quick-Beam QR & Webcam/Image Scanner + Weekly Wrapped PNG |
 | Quick Settings & Haptics | System **Flip to Focus** Quick Settings Tile + Gentle Interval Buzz (`25m–60m`) | Gentle Interval Buzz (`25m–60m`) + Spacebar PC buzz |
@@ -98,4 +98,4 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 
 ## Version History
 
-See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.19.1`.
+See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.19.2`.

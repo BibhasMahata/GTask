@@ -288,22 +288,41 @@ class ArcRepository(context: Context) {
             !t.isDone && (planId == null || t.planId == planId)
         }
         if (candidates.isEmpty()) return@withContext 0
-        val earliestOverdue = candidates.filter { it.dueEpochDay < today }.minOfOrNull { it.dueEpochDay }
-        val delta = if (earliestOverdue != null) {
-            (today - earliestOverdue) + (safeDays - 1)
-        } else {
-            safeDays.toLong()
+        val planSkipSunday = _plans.value.associate { it.id to it.keepSundaysFree }
+        fun skipSundayIfNeeded(epochDay: Long, skipSun: Boolean): Long =
+            if (skipSun && LocalDate.ofEpochDay(epochDay).dayOfWeek == java.time.DayOfWeek.SUNDAY) epochDay + 1L else epochDay
+        fun addStudyDays(epochDay: Long, steps: Int, skipSun: Boolean): Long {
+            var cur = epochDay
+            repeat(steps) {
+                cur += 1L
+                if (skipSun && LocalDate.ofEpochDay(cur).dayOfWeek == java.time.DayOfWeek.SUNDAY) cur += 1L
+            }
+            return cur
         }
+
+        val earliestOverdue = candidates.filter { it.dueEpochDay < today }.minOfOrNull { it.dueEpochDay }
+        val overdueDelta = earliestOverdue?.let { (today - it) + (safeDays - 1) }
         db.beginTransaction()
         try {
             candidates.forEach { t ->
-                val cv = ContentValues().apply { put("due_epoch_day", t.dueEpochDay + delta) }
+                val skipSun = t.planId?.let { planSkipSunday[it] } ?: false
+                val nextDue = if (overdueDelta != null) {
+                    skipSundayIfNeeded(t.dueEpochDay + overdueDelta, skipSun)
+                } else {
+                    addStudyDays(t.dueEpochDay, safeDays, skipSun)
+                }
+                val cv = ContentValues().apply { put("due_epoch_day", nextDue) }
                 db.update("tasks", cv, "id = ?", arrayOf(t.id.toString()))
             }
             if (planId != null) {
                 val plan = _plans.value.firstOrNull { it.id == planId }
                 if (plan != null) {
-                    val pcv = ContentValues().apply { put("start_epoch_day", plan.startEpochDay + delta) }
+                    val nextStart = if (overdueDelta != null) {
+                        skipSundayIfNeeded(plan.startEpochDay + overdueDelta, plan.keepSundaysFree)
+                    } else {
+                        addStudyDays(plan.startEpochDay, safeDays, plan.keepSundaysFree)
+                    }
+                    val pcv = ContentValues().apply { put("start_epoch_day", nextStart) }
                     db.update("roadmap_plans", pcv, "id = ?", arrayOf(planId.toString()))
                 }
             }
@@ -317,7 +336,7 @@ class ArcRepository(context: Context) {
 
     /**
      * 1-Tap Smart Catch-Up: Distributes pending overdue tasks evenly across today .. today + (spanDays - 1)
-     * without shifting future milestones that are still on schedule.
+     * without shifting future milestones that are still on schedule, while respecting Keep Sundays Free.
      */
     suspend fun spreadOverdueOverNextDays(spanDays: Int = 3, planId: Long? = null): Int = withContext(Dispatchers.IO) {
         val safeSpan = spanDays.coerceIn(2, 7)
@@ -326,11 +345,27 @@ class ArcRepository(context: Context) {
             .filter { !it.isDone && it.dueEpochDay < today && (planId == null || it.planId == planId) }
             .sortedWith(compareBy({ it.dueEpochDay }, { it.id }))
         if (overdue.isEmpty()) return@withContext 0
+        val planSkipSunday = _plans.value.associate { it.id to it.keepSundaysFree }
+        fun buildSlots(skipSun: Boolean): List<Long> {
+            val out = ArrayList<Long>(safeSpan)
+            var cur = today
+            while (out.size < safeSpan) {
+                if (!(skipSun && LocalDate.ofEpochDay(cur).dayOfWeek == java.time.DayOfWeek.SUNDAY)) {
+                    out.add(cur)
+                }
+                cur += 1L
+            }
+            return out
+        }
+        val sunFreeSlots = buildSlots(true)
+        val allDaySlots = buildSlots(false)
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
             overdue.forEachIndexed { idx, t ->
-                val targetDay = today + (idx % safeSpan)
+                val skipSun = t.planId?.let { planSkipSunday[it] } ?: false
+                val slots = if (skipSun) sunFreeSlots else allDaySlots
+                val targetDay = slots[idx % slots.size]
                 val cv = ContentValues().apply { put("due_epoch_day", targetDay) }
                 db.update("tasks", cv, "id = ?", arrayOf(t.id.toString()))
             }

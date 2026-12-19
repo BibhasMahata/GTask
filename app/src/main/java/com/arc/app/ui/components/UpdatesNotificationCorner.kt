@@ -75,6 +75,13 @@ data class AppUpdateNote(
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
     AppUpdateNote(
+        id = "2.19.2",
+        version = "v2.19.2",
+        kind = UpdateNoteKind.FIX,
+        title = "Mobile Layout, Smart Sunday Catch-Up, Alarm & Stability Polish",
+        description = "Fixed mobile horizontal overflow on Today/Stats/Streak, clamped Floating Music Island on window resize, prevented missed one-time Android alarms from re-ringing the next day, respected Keep Sundays Free during Smart Catch-Up, and fixed past-deadline Exam Pace & locked-crest share captions."
+    ),
+    AppUpdateNote(
         id = "2.19.1",
         version = "v2.19.1",
         kind = UpdateNoteKind.FIX,
