@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://bibhasmahata.github.io/GTask/"><strong>Launch Web App ↗</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.19) ↓</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.19.1) ↓</strong></a> &nbsp;·&nbsp;
   <a href="./CHANGELOG.md"><strong>Read Full Changelog</strong></a>
 </p>
 
@@ -26,7 +26,7 @@
 
 ## Why GTask?
 
-Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.19`)** is built for deep, quiet work:
+Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.19.1`)** is built for deep, quiet work:
 
 - **Flip to Focus (No Countdown Stress):** Lay your phone face-down and GTask starts counting up automatically — 1 vibration buzz to start, 2 buzzes when you pick it up to pause, with optional Do Not Disturb. On PC/Web, tap Spacebar with synthesized tactile buzz feedback.
 - **Dynamic Island Focus Music Player:**
@@ -41,7 +41,7 @@ Most study timers trap you behind subscriptions, noisy gamification, or cloud ac
   - **Course Expiry / Exam Pace Tracker:** Pin a target deadline to any roadmap to see live daily block velocity (`Xd left · Y blocks/day needed`).
   - **1-Tap Spaced Repetition (`+3d & +7d`):** Queue 15-minute recall check-ins directly from any completed study topic.
 - **Phone ↔ Laptop Offline Sync & Weekly Study Wrapped:**
-  - Transfer full roadmaps, timestamped tasks, and streaks between Android and Web via universal **`.gtask` bundles** or **Quick-Beam QR / `GTASK1:` codes** (100% offline, zero servers), and export high-DPI **Weekly "Study Wrapped" PNG cards** from Stats.
+  - Transfer full roadmaps, timestamped tasks, and streaks between Android and Web via universal **`.gtask` bundles** or **2-way Quick-Beam QR codes** (100% offline pure-JS & Kotlin QR matrix generators + 1-tap phone camera `gtask://beam` handoff + Web webcam/image QR scanner, zero servers), and export high-DPI **Weekly "Study Wrapped" PNG cards** from Stats.
 - **Local Syllabus & Roadmap Importer:** Drop in a `.docx`, `.pdf`, `.md`, or `.txt` study roadmap and parse it 100% on-device into structured Months, Weeks, Days, Goals, and Self-Checks.
 - **In-Place Self-Updater & Updates Notification Corner (Zero Data Loss):** Tap the top-right **🔔 Bell** corner on Android or Web anytime to browse categorized release highlights (*New · Fixes · Security*), track unread updates, and trigger 1-tap in-place updates (verified with SHA-256 signing certificate pinning on Android) while keeping all your tasks, plans, streaks, themes, and encrypted keys intact.
 
@@ -66,7 +66,7 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 | Face-Down Focus Tracker | Hardware accelerometer + proximity + DND | Spacebar / button + synthesized PC buzz |
 | Focus Music Island | Live Spotify / YT Music title, cover & **30–40% volume cap** | Draggable & minimizable island + YouTube & 3 offline soundscapes |
 | Themes & Dynamic Icons | 19 themes (incl. weather/season **Live Theme**) + 6 launcher icons | 19 themes (incl. weather/season **Live Theme**) + live favicon/icon switching |
-| Phone ↔ Laptop Sync & Sharing | `.gtask` bundle + offline Quick-Beam QR + Weekly Wrapped PNG | `.gtask` bundle + `GTASK1` Quick-Beam + Weekly Wrapped PNG |
+| Phone ↔ Laptop Sync & Sharing | `.gtask` bundle + offline Quick-Beam QR (`gtask://beam` 1-tap import) + Weekly Wrapped PNG | `.gtask` bundle + live offline Quick-Beam QR & Webcam/Image Scanner + Weekly Wrapped PNG |
 | Quick Settings & Haptics | System **Flip to Focus** Quick Settings Tile + Gentle Interval Buzz (`25m–60m`) | Gentle Interval Buzz (`25m–60m`) + Spacebar PC buzz |
 | Home-Screen Widgets | **5 interactive theme-synced widgets** (*Focus Goal Dial*, *7-Day Rhythm Bar Graph*, *Up Next Agenda*, *35-Day Streak Heatmap*, *Active Study Roadmap*) | Installable Desktop & Mobile PWA |
 | In-App Updates & What's New | **🔔 Notification Corner** + **Settings → App Updates** (in-place, keeps all data) | **🔔 Notification Corner** + **Settings → Check & Update Web App** (keeps all data) |
@@ -98,4 +98,4 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 
 ## Version History
 
-See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.19`.
+See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.19.1`.

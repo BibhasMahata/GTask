@@ -1260,17 +1260,22 @@ class ArcRepository(context: Context) {
     }
 
     /**
-     * Imports either a `GTASK1:` compressed Quick-Beam QR code OR raw `.gtask` JSON text!
+     * Imports either a `GTASK1:` compressed Quick-Beam QR code, a `#beam=GTASK1:...` / `gtask://beam?code=...`
+     * Smart Link URL, OR raw `.gtask` JSON text!
      */
     suspend fun importQuickBeamOrJson(codeOrJson: String): Triple<Int, Int, Int> = withContext(Dispatchers.IO) {
         val trimmed = codeOrJson.trim()
         if (trimmed.startsWith("{")) {
             return@withContext importUniversalSyncJson(trimmed, merge = true)
         }
-        if (!trimmed.startsWith("GTASK1:")) {
+        val decodedCandidate = if (trimmed.contains("%3A", ignoreCase = true)) {
+            runCatching { java.net.URLDecoder.decode(trimmed, "UTF-8") }.getOrDefault(trimmed)
+        } else trimmed
+        val extracted = Regex("GTASK1:[A-Za-z0-9_-]+").find(decodedCandidate)?.value ?: decodedCandidate
+        if (!extracted.startsWith("GTASK1:")) {
             throw IllegalArgumentException("Unrecognized sync code — expected GTASK1:... or .gtask JSON")
         }
-        val b64 = trimmed.removePrefix("GTASK1:").trim()
+        val b64 = extracted.removePrefix("GTASK1:").trim()
         val compressed = Base64.decode(b64, Base64.URL_SAFE)
         val inflater = Inflater(true)
         inflater.setInput(compressed)

@@ -75,6 +75,13 @@ data class AppUpdateNote(
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
     AppUpdateNote(
+        id = "2.19.1",
+        version = "v2.19.1",
+        kind = UpdateNoteKind.FIX,
+        title = "Web App Quick-Beam QR Code & 1-Tap Phone Camera Sync",
+        description = "Added a live 100% offline Quick-Beam QR code generator and webcam/image QR scanner directly inside the Web App, plus 1-tap phone camera deep-link handoff (gtask://beam) into GTask Android with zero Android camera permission."
+    ),
+    AppUpdateNote(
         id = "2.19",
         version = "v2.19",
         kind = UpdateNoteKind.NEW,

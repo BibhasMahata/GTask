@@ -4,7 +4,15 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.19 (Latest) — Weather- & Season-Aware "Live Theme"
+## v2.19.1 (Latest Patch) — Web App Quick-Beam QR Code & 1-Tap Phone Camera Sync
+### Web App (PWA) & Android
+- **Fixed & Added (Web App Offline Quick-Beam QR Code):** Added a pure-JS ISO/IEC 18004 Reed-Solomon QR code matrix generator (`Versions 1–15`, 100% offline, zero external CDNs) inside **Settings → Phone ↔ Laptop Quick-Beam QR**, rendering a crisp scannable QR code on `<canvas>` with **`💾 Save QR PNG`**, **`📋 Copy Sync Code`**, and toggleable **`✨ 1-Tap Phone Camera Link`** vs **`🔒 Raw GTASK1 Code`** modes.
+- **Added (2-Way Webcam / Image QR Scanner on Web):** Added a **`📷 Scan / Paste`** tab inside the Web Quick-Beam modal supporting live browser camera QR scanning (`BarcodeDetector` + `getUserMedia`) and **`🖼️ Scan QR Image`** screenshot decoding alongside text/JSON paste.
+- **Added (1-Tap Phone Camera Deep-Link Handoff — Zero Android Camera Permission):** Scanning the Web App's Smart Link QR (`#beam=GTASK1:...`, kept 100% client-side in the URL fragment) with any phone camera opens an instant handoff sheet that launches **GTask Android** via `gtask://beam?code=...` (`MainActivity`), automatically merging tasks, rescheduling alarms, and refreshing all 5 home-screen widgets — plus added Smart Link QR mode and a 1-tap **`⚡ Paste & Merge`** clipboard button on Android.
+
+---
+
+## v2.19 — Weather- & Season-Aware "Live Theme"
 ### Android & Web App (PWA)
 - **Changed & Expanded (`Living Sky` → `Live Theme`):** Upgraded *Living Sky* into **Live Theme**, an adaptive atmosphere engine combining **real-time local weather**, **calendar seasons**, and **day/night sky phases** across the workspace and all 5 Android home-screen widgets:
   - **Live Weather Overrides:** Automatically shifts into soothing **Monsoon Rain** raindrops whenever it is actively raining/storming in your city, or **Live Snowfall** when snowing.

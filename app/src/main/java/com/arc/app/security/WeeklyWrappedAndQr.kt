@@ -256,7 +256,9 @@ object QrMatrixGenerator {
         VerSpec(10, 274, 18, 2, 68, 2, 69, intArrayOf(6, 28, 50)),
         VerSpec(11, 324, 20, 4, 81, alignCenters = intArrayOf(6, 30, 54)),
         VerSpec(12, 370, 24, 2, 92, 2, 93, intArrayOf(6, 32, 58)),
-        VerSpec(13, 428, 26, 4, 107, alignCenters = intArrayOf(6, 34, 62))
+        VerSpec(13, 428, 26, 4, 107, alignCenters = intArrayOf(6, 34, 62)),
+        VerSpec(14, 461, 30, 3, 115, 1, 116, intArrayOf(6, 26, 46, 66)),
+        VerSpec(15, 523, 22, 5, 87, 1, 88, intArrayOf(6, 26, 48, 70))
     )
 
     fun encodeToBitmap(payload: String, sizePx: Int = 520): Bitmap {

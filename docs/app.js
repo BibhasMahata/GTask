@@ -1,11 +1,11 @@
-/* GTask Web App (PWA) v2.19 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.19.1 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.19';
-  const ANDROID_APK_VERSION = '2.19';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.19';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.19/GTask-v2.19-release.apk';
+  const WEB_APP_VERSION = '2.19.1';
+  const ANDROID_APK_VERSION = '2.19.1';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.19.1';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.19.1/GTask-v2.19.1-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const WEB_VERSION_MANIFEST = './version.json';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
@@ -14,6 +14,13 @@
   const IDB_NAME = 'gtask_crypto_vault';
 
   const APP_UPDATES = [
+    {
+      id: '2.19.1',
+      ver: 'v2.19.1',
+      kind: 'fix',
+      title: 'Web App Quick-Beam QR Code & 1-Tap Phone Camera Sync',
+      desc: 'Added a live 100% offline Quick-Beam QR code generator and webcam/image QR scanner directly inside the Web App, plus 1-tap phone camera deep-link handoff (gtask://beam) into GTask Android with zero Android camera permission.'
+    },
     {
       id: '2.19',
       ver: 'v2.19',
@@ -710,7 +717,13 @@
     selectedMilestoneIdx: 0,
     cardSlot: 0,
     shareVibe: 0,
-    modal: null,          // null | 'quickAdd' | 'logTime' | 'sharePass' | 'confirmClear'
+    modal: null,          // null | 'quickAdd' | 'logTime' | 'sharePass' | 'liveCity' | 'qrBeam' | 'incomingBeam' | 'confirmClear'
+    qrTab: 'show',        // 'show' | 'scan'
+    qrMode: 'link',       // 'link' | 'raw'
+    qrPayloadCache: '',
+    qrCameraActive: false,
+    incomingBeamCode: '',
+    incomingBeamSummary: '',
     notif: {
       open: false,
       filter: 'all',      // 'all' | 'new' | 'fix' | 'sec'
@@ -3860,6 +3873,9 @@
   function renderModalLayer(streakDays) {
     const layer = $('modal-layer');
     if (!layer) return;
+    if (UI.modal !== 'qrBeam' || UI.qrTab !== 'scan') {
+      stopWebQrCameraScan(false);
+    }
     if (!UI.modal) {
       layer.classList.add('hidden');
       layer.innerHTML = '';
@@ -3971,20 +3987,84 @@
         </div>
       `;
     } else if (UI.modal === 'qrBeam') {
+      const isShow = UI.qrTab !== 'scan';
+      const isLink = UI.qrMode !== 'raw';
       layer.innerHTML = `
-        <div class="modal-sheet">
+        <div class="modal-sheet" style="max-width:460px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-            <span style="font-size:18px;font-weight:800">Phone ↔ Laptop Quick-Beam</span>
+            <span style="font-size:18px;font-weight:800">📷 Phone ↔ Laptop Quick-Beam QR</span>
             <button data-action="close-modal" class="btn-ghost" style="padding:5px 11px;font-size:12px">Close</button>
           </div>
-          <p style="font-size:12.5px;color:var(--mute);line-height:1.45;margin-bottom:10px">
-            Copy this device's compact <code>GTASK1:...</code> Quick-Beam code (or full <code>.gtask</code> bundle) and paste it into GTask Android (<b>Settings → Phone ↔ Laptop Offline Sync → Quick-Beam</b>), or paste your phone's code below:
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;background:rgba(0,0,0,.22);padding:4px;border-radius:12px;border:1px solid var(--line);margin-bottom:12px">
+            <button data-action="set-qr-tab" data-tab="show" class="${isShow ? 'btn-soft' : 'btn-ghost'}" style="padding:8px 10px;font-size:12.5px;font-weight:700;border:${isShow ? '1px solid var(--acc)' : 'none'}">📱 Show QR for Phone</button>
+            <button data-action="set-qr-tab" data-tab="scan" class="${!isShow ? 'btn-soft' : 'btn-ghost'}" style="padding:8px 10px;font-size:12.5px;font-weight:700;border:${!isShow ? '1px solid var(--acc)' : 'none'}">📷 Scan / Paste</button>
+          </div>
+
+          ${isShow ? `
+            <div style="background:rgba(255,255,255,.02);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:10px">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
+                <button data-action="set-qr-mode" data-mode="link" class="chip ${isLink ? 'on' : ''}" style="font-size:11.5px;padding:4px 11px">✨ 1-Tap Phone Camera Link</button>
+                <button data-action="set-qr-mode" data-mode="raw" class="chip ${!isLink ? 'on' : ''}" style="font-size:11.5px;padding:4px 11px">🔒 Raw GTASK1 Code</button>
+              </div>
+
+              <div style="background:#FFFFFF;padding:11px;border-radius:15px;box-shadow:0 10px 28px rgba(0,0,0,.35);display:inline-flex">
+                <canvas id="web-qr-canvas" width="448" height="448" style="width:212px;height:212px;display:block;border-radius:4px;image-rendering:pixelated"></canvas>
+              </div>
+
+              <div style="font-size:12px;color:var(--mute);text-align:center;line-height:1.45">
+                ${isLink
+                  ? 'Point your <b>Android phone\'s regular Camera / Google Lens</b> at this QR and tap the link to merge straight into <b>GTask Android</b> (or Mobile Web)!'
+                  : 'Encodes raw offline <code>GTASK1:...</code> deflated bundle for air-gapped QR scanners &amp; direct paste.'}
+              </div>
+              <div id="web-qr-stats" style="font-size:11px;font-weight:700;color:var(--ok)">Generating offline QR…</div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+              <button data-action="copy-quick-beam" class="btn-soft" style="font-weight:700">📋 Copy Sync Code</button>
+              <button data-action="download-qr-png" class="btn-ghost" style="font-weight:700">💾 Save QR PNG</button>
+            </div>
+          ` : `
+            <div style="background:rgba(0,0,0,.18);border:1px dashed var(--line);border-radius:15px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:10px">
+              <div style="width:186px;height:186px;border-radius:14px;border:2px solid var(--acc);overflow:hidden;background:#080b12;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative">
+                <video id="qr-scan-video" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;display:${UI.qrCameraActive ? 'block' : 'none'}"></video>
+                ${UI.qrCameraActive ? '' : `<span style="font-size:28px">📱</span><span style="font-size:11.5px;color:var(--mute);margin-top:4px">Hold Phone QR Here</span>`}
+              </div>
+              <div id="qr-scan-hint" style="font-size:12px;color:var(--mute);text-align:center;line-height:1.4">
+                Scan the QR displayed on <b>GTask Android (Settings → Quick-Beam QR)</b> via webcam, or select a QR screenshot:
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%">
+                <button data-action="toggle-qr-camera" class="btn-pri" style="font-size:12.5px">${UI.qrCameraActive ? '⏹ Stop Camera' : '📷 Start Camera Scan'}</button>
+                <button data-action="pick-qr-image" class="btn-soft" style="font-size:12.5px">🖼️ Scan QR Image</button>
+              </div>
+            </div>
+
+            <textarea id="qr-beam-input" class="textarea" style="min-height:72px" placeholder="Or paste GTASK1:... code, #beam=... link, or .gtask JSON from your Android phone here..."></textarea>
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <button data-action="close-modal" class="btn-ghost" style="flex:1">Cancel</button>
+              <button data-action="import-quick-beam" class="btn-pri" style="flex:2">⚡ Merge Synced Data</button>
+            </div>
+          `}
+        </div>
+      `;
+      if (isShow) {
+        setTimeout(() => paintWebQuickBeamQr(), 0);
+      }
+    } else if (UI.modal === 'incomingBeam') {
+      const deepHref = `gtask://beam?code=${encodeURIComponent(UI.incomingBeamCode || '')}`;
+      layer.innerHTML = `
+        <div class="modal-sheet" style="max-width:430px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <span style="font-size:18px;font-weight:800">📲 Quick-Beam Sync Bundle</span>
+            <button data-action="close-modal" class="btn-ghost" style="padding:5px 11px;font-size:12px">Close</button>
+          </div>
+          <p style="font-size:13px;color:var(--mute);line-height:1.45;margin-bottom:10px">
+            ${esc(UI.incomingBeamSummary || 'Scanned offline study tasks & focus streak bundle ready to merge.')}
           </p>
-          <button data-action="copy-quick-beam" class="btn-soft" style="width:100%;margin-bottom:10px;font-weight:700">📋 Copy This Browser's GTASK1 Sync Code</button>
-          <textarea id="qr-beam-input" class="textarea" style="min-height:80px" placeholder="Paste GTASK1:... code or .gtask JSON from your Android phone here..."></textarea>
-          <div style="display:flex;gap:8px;margin-top:10px">
-            <button data-action="close-modal" class="btn-ghost" style="flex:1">Cancel</button>
-            <button data-action="import-quick-beam" class="btn-pri" style="flex:2">Merge Synced Data</button>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <a href="${esc(deepHref)}" class="btn-pri" style="text-decoration:none;text-align:center;justify-content:center;padding:11px 14px;font-weight:800">📲 Open &amp; Merge in GTask Android App</a>
+            <button data-action="accept-incoming-beam" class="btn-soft" style="padding:10px 14px;font-weight:700">🌐 Merge into This Web Browser Instead</button>
+            <button data-action="close-modal" class="btn-ghost" style="padding:8px 14px">Dismiss</button>
           </div>
         </div>
       `;
@@ -4380,20 +4460,68 @@
       }
 
       case 'open-qr-beam':
+        UI.qrTab = 'show';
         UI.modal = 'qrBeam';
+        render();
+        break;
+
+      case 'set-qr-tab':
+        UI.qrTab = el.dataset.tab === 'scan' ? 'scan' : 'show';
+        if (UI.qrTab !== 'scan') stopWebQrCameraScan(false);
+        render();
+        break;
+
+      case 'set-qr-mode':
+        UI.qrMode = el.dataset.mode === 'raw' ? 'raw' : 'link';
         render();
         break;
 
       case 'copy-quick-beam': {
         buildQuickBeamCode().then(code => {
-          navigator.clipboard.writeText(code).then(() => toast('GTASK1 Quick-Beam code copied!')).catch(() => toast('Could not access clipboard'));
+          const payload = UI.qrMode === 'raw' ? code : buildSmartBeamUrl(code);
+          navigator.clipboard.writeText(payload).then(() => toast('Quick-Beam sync payload copied!')).catch(() => toast('Could not access clipboard'));
         });
+        break;
+      }
+
+      case 'download-qr-png': {
+        const cv = $('web-qr-canvas');
+        if (!cv) { toast('Open the QR tab first'); break; }
+        const a = document.createElement('a');
+        a.href = cv.toDataURL('image/png');
+        a.download = `gtask-quick-beam-qr-${toDayKey()}.png`;
+        a.click();
+        toast('Saved Quick-Beam QR PNG!');
+        break;
+      }
+
+      case 'toggle-qr-camera': {
+        if (UI.qrCameraActive) {
+          stopWebQrCameraScan(true);
+        } else {
+          startWebQrCameraScan();
+        }
+        break;
+      }
+
+      case 'pick-qr-image':
+        $('qr-image-input')?.click();
+        break;
+
+      case 'accept-incoming-beam': {
+        if (!UI.incomingBeamCode) { UI.modal = null; render(); break; }
+        importQuickBeamOrJsonWeb(UI.incomingBeamCode).then(msg => {
+          UI.incomingBeamCode = '';
+          UI.modal = null;
+          render();
+          toast(msg);
+        }).catch(err => toast(err.message || 'Invalid sync bundle'));
         break;
       }
 
       case 'import-quick-beam': {
         const raw = ($('qr-beam-input')?.value || '').trim();
-        if (!raw) { toast('Paste a GTASK1 code or .gtask JSON first'); break; }
+        if (!raw) { toast('Paste a GTASK1 code, #beam link, or .gtask JSON first'); break; }
         importQuickBeamOrJsonWeb(raw).then(msg => {
           UI.modal = null;
           render();
@@ -5220,6 +5348,13 @@
     }
   });
 
+  $('qr-image-input')?.addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    decodeWebQrImageFile(file);
+  });
+
   // Scheduled task alarm checker & Living Sky clock sync
   setInterval(() => {
     applyThemeVars();
@@ -5359,11 +5494,369 @@
     }, 'image/png');
   }
 
+  /* ==================== PURE-JS OFFLINE QR MATRIX & 2-WAY QUICK-BEAM ==================== */
+  const WebQrMatrix = (() => {
+    const SPECS = [
+      { ver: 1,  dataBytes: 19,  ec: 7,  b1c: 1, b1d: 19,  b2c: 0, b2d: 0, align: [] },
+      { ver: 2,  dataBytes: 34,  ec: 10, b1c: 1, b1d: 34,  b2c: 0, b2d: 0, align: [6, 18] },
+      { ver: 3,  dataBytes: 55,  ec: 15, b1c: 1, b1d: 55,  b2c: 0, b2d: 0, align: [6, 22] },
+      { ver: 4,  dataBytes: 80,  ec: 20, b1c: 1, b1d: 80,  b2c: 0, b2d: 0, align: [6, 26] },
+      { ver: 5,  dataBytes: 108, ec: 26, b1c: 1, b1d: 108, b2c: 0, b2d: 0, align: [6, 30] },
+      { ver: 6,  dataBytes: 136, ec: 18, b1c: 2, b1d: 68,  b2c: 0, b2d: 0, align: [6, 34] },
+      { ver: 7,  dataBytes: 156, ec: 20, b1c: 2, b1d: 78,  b2c: 0, b2d: 0, align: [6, 22, 38] },
+      { ver: 8,  dataBytes: 194, ec: 24, b1c: 2, b1d: 97,  b2c: 0, b2d: 0, align: [6, 24, 42] },
+      { ver: 9,  dataBytes: 232, ec: 30, b1c: 2, b1d: 116, b2c: 0, b2d: 0, align: [6, 26, 46] },
+      { ver: 10, dataBytes: 274, ec: 18, b1c: 2, b1d: 68,  b2c: 2, b2d: 69, align: [6, 28, 50] },
+      { ver: 11, dataBytes: 324, ec: 20, b1c: 4, b1d: 81,  b2c: 0, b2d: 0, align: [6, 30, 54] },
+      { ver: 12, dataBytes: 370, ec: 24, b1c: 2, b1d: 92,  b2c: 2, b2d: 93, align: [6, 32, 58] },
+      { ver: 13, dataBytes: 428, ec: 26, b1c: 4, b1d: 107, b2c: 0, b2d: 0, align: [6, 34, 62] },
+      { ver: 14, dataBytes: 461, ec: 30, b1c: 3, b1d: 115, b2c: 1, b2d: 116, align: [6, 26, 46, 66] },
+      { ver: 15, dataBytes: 523, ec: 22, b1c: 5, b1d: 87,  b2c: 1, b2d: 88, align: [6, 26, 48, 70] }
+    ];
+
+    function gfMul(x, y) {
+      let res = 0;
+      for (let i = 7; i >= 0; i--) {
+        res = ((res << 1) ^ ((res >>> 7) * 0x11D)) & 0xFF;
+        if ((y >>> i) & 1) res ^= x;
+      }
+      return res;
+    }
+
+    function rsRemainder(data, degree) {
+      const gen = new Uint8Array(degree);
+      gen[degree - 1] = 1;
+      let root = 1;
+      for (let i = 0; i < degree; i++) {
+        for (let j = 0; j < degree; j++) {
+          gen[j] = gfMul(gen[j], root) ^ (j + 1 < degree ? gen[j + 1] : 0);
+        }
+        root = gfMul(root, 0x02);
+      }
+      const res = new Uint8Array(degree);
+      for (let k = 0; k < data.length; k++) {
+        const factor = data[k] ^ res[0];
+        res.copyWithin(0, 1);
+        res[degree - 1] = 0;
+        for (let j = 0; j < degree; j++) res[j] ^= gfMul(gen[j], factor);
+      }
+      return res;
+    }
+
+    function encodeMatrix(str) {
+      const raw = new TextEncoder().encode(str);
+      const maxCap = SPECS[SPECS.length - 1].dataBytes - 3;
+      const data = raw.length > maxCap ? raw.slice(0, maxCap) : raw;
+      const spec = SPECS.find(s => data.length + 3 <= s.dataBytes) || SPECS[SPECS.length - 1];
+      const ver = spec.ver;
+      const size = ver * 4 + 17;
+
+      const bits = [];
+      const pushBits = (val, cnt) => { for (let i = cnt - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+      pushBits(0b0100, 4);
+      pushBits(data.length, ver <= 9 ? 8 : 16);
+      for (let i = 0; i < data.length; i++) pushBits(data[i], 8);
+      const capBits = spec.dataBytes * 8;
+      pushBits(0, Math.min(4, capBits - bits.length));
+      while (bits.length % 8 !== 0) bits.push(0);
+      const pads = [0xEC, 0x11];
+      let pIdx = 0;
+      while (bits.length < capBits) pushBits(pads[pIdx++ % 2], 8);
+
+      const dataCw = new Uint8Array(spec.dataBytes);
+      for (let i = 0; i < spec.dataBytes; i++) {
+        let v = 0;
+        for (let b = 0; b < 8; b++) v = (v << 1) | bits[i * 8 + b];
+        dataCw[i] = v;
+      }
+
+      const blocksD = [], blocksE = [];
+      let off = 0;
+      for (let i = 0; i < spec.b1c; i++) {
+        const blk = dataCw.slice(off, off + spec.b1d); off += spec.b1d;
+        blocksD.push(blk); blocksE.push(rsRemainder(blk, spec.ec));
+      }
+      for (let i = 0; i < spec.b2c; i++) {
+        const blk = dataCw.slice(off, off + spec.b2d); off += spec.b2d;
+        blocksD.push(blk); blocksE.push(rsRemainder(blk, spec.ec));
+      }
+
+      const inter = [];
+      const maxD = Math.max(spec.b1d, spec.b2d);
+      for (let i = 0; i < maxD; i++) for (let b = 0; b < blocksD.length; b++) if (i < blocksD[b].length) inter.push(blocksD[b][i]);
+      for (let i = 0; i < spec.ec; i++) for (let e = 0; e < blocksE.length; e++) inter.push(blocksE[e][i]);
+
+      const mod = Array.from({ length: size }, () => new Uint8Array(size));
+      const fn = Array.from({ length: size }, () => new Uint8Array(size));
+      const setFn = (x, y, dark) => {
+        if (x >= 0 && x < size && y >= 0 && y < size) { mod[y][x] = dark ? 1 : 0; fn[y][x] = 1; }
+      };
+      const finder = (cx, cy) => {
+        for (let dy = -4; dy <= 4; dy++) {
+          for (let dx = -4; dx <= 4; dx++) {
+            const d = Math.max(Math.abs(dx), Math.abs(dy));
+            setFn(cx + dx, cy + dy, d !== 2 && d !== 4);
+          }
+        }
+      };
+      finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+      for (let i = 0; i < size; i++) {
+        if (!fn[6][i]) setFn(i, 6, i % 2 === 0);
+        if (!fn[i][6]) setFn(6, i, i % 2 === 0);
+      }
+      for (let ai = 0; ai < spec.align.length; ai++) {
+        for (let aj = 0; aj < spec.align.length; aj++) {
+          const cy = spec.align[ai], cx = spec.align[aj];
+          if ((cx === 6 && cy === 6) || (cx === 6 && cy === size - 7) || (cx === size - 7 && cy === 6)) continue;
+          for (let dy = -2; dy <= 2; dy++)
+            for (let dx = -2; dx <= 2; dx++)
+              setFn(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+        }
+      }
+      for (let i = 0; i <= 8; i++) if (i !== 6) { setFn(8, i, false); setFn(i, 8, false); }
+      for (let i = 0; i <= 7; i++) { setFn(size - 1 - i, 8, false); setFn(8, size - 1 - i, false); }
+      setFn(8, size - 8, true);
+
+      if (ver >= 7) {
+        let rem = ver;
+        for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1F25);
+        const vBits = (ver << 12) | rem;
+        for (let i = 0; i < 18; i++) {
+          const bit = ((vBits >>> i) & 1) !== 0;
+          const a = size - 11 + (i % 3), b = Math.floor(i / 3);
+          setFn(a, b, bit); setFn(b, a, bit);
+        }
+      }
+
+      let bitIdx = 0, totalBits = inter.length * 8, right = size - 1, up = true;
+      while (right >= 1) {
+        if (right === 6) right = 5;
+        for (let v = 0; v < size; v++) {
+          const y = up ? size - 1 - v : v;
+          for (let j = 0; j < 2; j++) {
+            const x = right - j;
+            if (!fn[y][x]) {
+              const dark = bitIdx < totalBits ? ((inter[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1) : 0;
+              mod[y][x] = dark;
+              bitIdx++;
+            }
+          }
+        }
+        up = !up; right -= 2;
+      }
+
+      for (let y = 0; y < size; y++)
+        for (let x = 0; x < size; x++)
+          if (!fn[y][x] && (x + y) % 2 === 0) mod[y][x] ^= 1;
+
+      const fmtData = (0b01 << 3) | 0;
+      let fRem = fmtData;
+      for (let i = 0; i < 10; i++) fRem = (fRem << 1) ^ ((fRem >>> 9) * 0x537);
+      const fBits = ((fmtData << 10) | fRem) ^ 0x5412;
+      for (let i = 0; i <= 5; i++) setFn(8, i, ((fBits >>> i) & 1) !== 0);
+      setFn(8, 7, ((fBits >>> 6) & 1) !== 0);
+      setFn(8, 8, ((fBits >>> 7) & 1) !== 0);
+      setFn(7, 8, ((fBits >>> 8) & 1) !== 0);
+      for (let i = 9; i <= 14; i++) setFn(14 - i, 8, ((fBits >>> i) & 1) !== 0);
+      for (let i = 0; i <= 7; i++) setFn(size - 1 - i, 8, ((fBits >>> i) & 1) !== 0);
+      for (let i = 8; i <= 14; i++) setFn(8, size - 15 + i, ((fBits >>> i) & 1) !== 0);
+      setFn(8, size - 8, true);
+
+      return { mod, ver, size };
+    }
+
+    function drawToCanvas(canvas, payload) {
+      const { mod, ver, size } = encodeMatrix(payload);
+      const quiet = 3;
+      const total = size + quiet * 2;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, W);
+      const cell = W / total;
+      ctx.fillStyle = '#0D1322';
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          if (mod[y][x]) {
+            ctx.fillRect((x + quiet) * cell, (y + quiet) * cell, cell + 0.35, cell + 0.35);
+          }
+        }
+      }
+      return { ver, size, bytes: payload.length };
+    }
+
+    return { drawToCanvas };
+  })();
+
+  function buildSmartBeamUrl(gtaskCode) {
+    const base = 'https://bibhasmahata.github.io/GTask/';
+    return `${base}#beam=${gtaskCode}`;
+  }
+
+  function extractQuickBeamPayload(rawInput) {
+    const s = String(rawInput || '').trim();
+    if (!s) return '';
+    if (s.startsWith('{')) return s;
+    let candidate = s;
+    try {
+      if (candidate.includes('%3A') || candidate.includes('%3a')) {
+        candidate = decodeURIComponent(candidate);
+      }
+    } catch {}
+    const m = candidate.match(/GTASK1:[A-Za-z0-9_-]+/);
+    return m ? m[0] : s;
+  }
+
+  async function paintWebQuickBeamQr() {
+    const cv = $('web-qr-canvas');
+    if (!cv) return;
+    try {
+      const today = toDayKey();
+      const taskCnt = DB.tasks.filter(t => !t.done && t.dueDay >= addDays(today, -2)).slice(0, 6).length;
+      const sessCnt = DB.sessions.slice(0, 7).length;
+      const code = await buildQuickBeamCode();
+      if (!code.startsWith('GTASK1:')) {
+        const st = $('web-qr-stats');
+        if (st) st.textContent = 'Browser lacks CompressionStream — use Export .gtask Bundle';
+        return;
+      }
+      const payload = UI.qrMode === 'raw' ? code : buildSmartBeamUrl(code);
+      UI.qrPayloadCache = payload;
+      const info = WebQrMatrix.drawToCanvas(cv, payload);
+      const st = $('web-qr-stats');
+      if (st) {
+        st.textContent = `QR v${info.ver} (${info.size}×${info.size}) · ${taskCnt} tasks & ${sessCnt} focus sessions · 100% offline`;
+      }
+    } catch (err) {
+      const st = $('web-qr-stats');
+      if (st) st.textContent = err.message || 'Could not generate QR';
+    }
+  }
+
+  let qrScanStream = null;
+  let qrScanTimer = null;
+
+  function stopWebQrCameraScan(rerender = false) {
+    if (qrScanTimer) {
+      clearInterval(qrScanTimer);
+      qrScanTimer = null;
+    }
+    if (qrScanStream) {
+      try { qrScanStream.getTracks().forEach(t => t.stop()); } catch {}
+      qrScanStream = null;
+    }
+    const wasActive = UI.qrCameraActive;
+    UI.qrCameraActive = false;
+    if (rerender && wasActive) render();
+  }
+
+  async function startWebQrCameraScan() {
+    if (typeof window.BarcodeDetector !== 'function') {
+      toast('Live camera QR scan needs Chrome/Edge — or scan your phone\'s Smart Link QR with any phone/tablet, or paste code below!');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      toast('Camera access unavailable in this browser');
+      return;
+    }
+    try {
+      stopWebQrCameraScan(false);
+      qrScanStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
+      });
+      UI.qrCameraActive = true;
+      render();
+      const vid = $('qr-scan-video');
+      if (!vid) { stopWebQrCameraScan(false); return; }
+      vid.srcObject = qrScanStream;
+      await vid.play().catch(() => {});
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      qrScanTimer = setInterval(async () => {
+        if (!UI.qrCameraActive || !vid || vid.readyState < 2) return;
+        try {
+          const codes = await detector.detect(vid);
+          if (codes && codes.length) {
+            const rawVal = codes[0].rawValue || '';
+            const token = extractQuickBeamPayload(rawVal);
+            if (token.startsWith('GTASK1:') || token.startsWith('{')) {
+              stopWebQrCameraScan(false);
+              const msg = await importQuickBeamOrJsonWeb(token);
+              UI.modal = null;
+              render();
+              toast(msg);
+            }
+          }
+        } catch {}
+      }, 320);
+    } catch {
+      stopWebQrCameraScan(false);
+      render();
+      toast('Camera permission denied or no webcam found');
+    }
+  }
+
+  async function decodeWebQrImageFile(file) {
+    if (typeof window.BarcodeDetector !== 'function') {
+      toast('QR image decoding requires Chrome/Edge — or paste the GTASK1 code directly below');
+      return;
+    }
+    try {
+      const bmp = await createImageBitmap(file);
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      const codes = await detector.detect(bmp);
+      if (bmp.close) bmp.close();
+      if (!codes || !codes.length) {
+        toast('No QR code detected in that image');
+        return;
+      }
+      const token = extractQuickBeamPayload(codes[0].rawValue || '');
+      const msg = await importQuickBeamOrJsonWeb(token);
+      UI.modal = null;
+      render();
+      toast(msg);
+    } catch (err) {
+      toast(err.message || 'Could not decode QR image');
+    }
+  }
+
+  async function checkIncomingBeamHash() {
+    const h = String(window.location.hash || '');
+    if (!h.includes('beam=')) return;
+    const token = extractQuickBeamPayload(h);
+    if (!token.startsWith('GTASK1:')) return;
+    try {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch {}
+    UI.incomingBeamCode = token;
+    UI.incomingBeamSummary = 'Scanned Quick-Beam bundle ready — merge directly into GTask Android App (1 tap) or into this browser!';
+    try {
+      if (typeof DecompressionStream === 'function') {
+        let b64 = token.slice(7).trim().replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const bin = atob(b64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        const ds = new DecompressionStream('deflate-raw');
+        const w = ds.writable.getWriter();
+        w.write(arr); w.close();
+        const compact = safeJsonParse(await new Response(ds.readable).text());
+        const tc = (compact.t || []).length;
+        const sc = (compact.s || []).length;
+        UI.incomingBeamSummary = `Contains ${tc} study task${tc === 1 ? '' : 's'} & ${sc} focus session${sc === 1 ? '' : 's'} ready to merge.`;
+      }
+    } catch {}
+    UI.modal = 'incomingBeam';
+    render();
+  }
+
   async function buildQuickBeamCode() {
     const today = toDayKey();
     const obj = {
       g: DB.settings.dailyGoalMins,
-      t: DB.tasks.filter(t => !t.done && t.dueDay >= addDays(today, -2)).slice(0, 6)
+      t: DB.tasks.filter(t => !t.done && t.dueDay >= addDays(today, -2))
+        .sort((a, b) => (a.dueDay + (a.time || '99')).localeCompare(b.dueDay + (b.time || '99')))
+        .slice(0, 6)
         .map(t => [t.title.slice(0, 36), (t.subject || 'Study').slice(0, 14), t.dueDay, t.time || '']),
       s: DB.sessions.slice(0, 7).map(s => [s.dayKey, s.secs || 60, (s.subject || 'Focus').slice(0, 12)])
     };
@@ -5383,7 +5876,8 @@
     return JSON.stringify(DB);
   }
 
-  async function importQuickBeamOrJsonWeb(raw) {
+  async function importQuickBeamOrJsonWeb(rawInput) {
+    const raw = extractQuickBeamPayload(rawInput);
     let parsedObj = null;
     if (raw.startsWith('{')) {
       parsedObj = safeJsonParse(raw);
@@ -5682,6 +6176,8 @@
   UI.focus.silence = DB.settings.focusSilence;
   UI.focus.vibrate = DB.settings.focusVibrate;
   render();
+  checkIncomingBeamHash();
+  window.addEventListener('hashchange', () => checkIncomingBeamHash());
   syncChristmasCanvas();
   refreshLiveWeatherQuietlyIfDue();
   setInterval(refreshLiveWeatherQuietlyIfDue, 15 * 60 * 1000);

@@ -981,11 +981,15 @@ fun SettingsScreen(
     }
 
     if (showQrBeamDialog) {
+        var smartLinkQrMode by remember { mutableStateOf(true) }
         val beamCode = remember(showQrBeamDialog) {
             app.repository.exportQuickBeamCode(settings.dailyStudyGoalMinutes)
         }
-        val qrBitmap = remember(beamCode) {
-            runCatching { QrMatrixGenerator.encodeToBitmap(beamCode, 460) }.getOrNull()
+        val qrPayload = remember(beamCode, smartLinkQrMode) {
+            if (smartLinkQrMode) "https://bibhasmahata.github.io/GTask/#beam=$beamCode" else beamCode
+        }
+        val qrBitmap = remember(qrPayload) {
+            runCatching { QrMatrixGenerator.encodeToBitmap(qrPayload, 480) }.getOrNull()
         }
         AlertDialog(
             onDismissRequest = { showQrBeamDialog = false },
@@ -997,8 +1001,24 @@ fun SettingsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        HighContrastChip(
+                            text = "✨ 1-Tap Smart Link",
+                            selected = smartLinkQrMode,
+                            onClick = { smartLinkQrMode = true }
+                        )
+                        HighContrastChip(
+                            text = "🔒 Raw GTASK1",
+                            selected = !smartLinkQrMode,
+                            onClick = { smartLinkQrMode = false }
+                        )
+                    }
                     Text(
-                        "Scan this QR with your phone camera / laptop scanner, or copy & paste the GTASK1 sync code in the GTask Web App (Settings → Phone ↔ Laptop Sync).",
+                        if (smartLinkQrMode) {
+                            "Scan this QR from GTask Web (Settings → Quick-Beam → Scan Camera) or any phone/tablet camera — or point your phone camera at the Web App's QR for 1-tap auto-sync!"
+                        } else {
+                            "Raw offline GTASK1 payload (zero URL prefix) for air-gapped QR scanners & direct paste."
+                        },
                         color = p.mute,
                         fontSize = 12.sp
                     )
@@ -1007,27 +1027,59 @@ fun SettingsScreen(
                             bitmap = qrBitmap.asImageBitmap(),
                             contentDescription = "Quick-Beam QR Code",
                             modifier = Modifier
-                                .size(196.dp)
+                                .size(204.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .border(1.dp, p.line, RoundedCornerShape(14.dp))
                         )
                     }
-                    OutlinedButton(
-                        onClick = {
-                            val cb = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cb?.setPrimaryClip(ClipData.newPlainText("GTask Sync Code", beamCode))
-                            onToast("Quick-Beam code copied to clipboard")
-                        },
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Copy This Device's Sync Code", color = p.acc, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        OutlinedButton(
+                            onClick = {
+                                val cb = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cb?.setPrimaryClip(ClipData.newPlainText("GTask Sync Code", qrPayload))
+                                onToast("Quick-Beam code copied to clipboard")
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("📋 Copy Code", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val cb = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val clipText = cb?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim().orEmpty()
+                                if (clipText.isBlank()) {
+                                    onToast("Clipboard is empty — copy a sync code first")
+                                } else {
+                                    scope.launch {
+                                        runCatching {
+                                            val (pl, tk, ss) = app.repository.importQuickBeamOrJson(clipText)
+                                            app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
+                                            ArcWidgetUpdater.refreshAll(app)
+                                            qrBeamPasteInput = ""
+                                            showQrBeamDialog = false
+                                            onToast("Beamed +$pl plans, +$tk tasks, +$ss sessions!")
+                                        }.onFailure { err ->
+                                            qrBeamPasteInput = clipText
+                                            onToast(err.message ?: "Clipboard doesn't contain a GTASK1 code")
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("⚡ Paste & Merge", color = p.ok, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                     HorizontalDivider(color = p.line)
                     OutlinedTextField(
                         value = qrBeamPasteInput,
                         onValueChange = { qrBeamPasteInput = it },
-                        label = { Text("Paste GTASK1:... code from Laptop/Phone") },
+                        label = { Text("Or paste GTASK1:... / #beam=... link") },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()

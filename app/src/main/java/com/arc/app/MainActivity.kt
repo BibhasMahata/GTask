@@ -282,6 +282,22 @@ private fun GTaskRootApp(
     LaunchedEffect(pendingIntent, tasks.size, plans.size) {
         val i = pendingIntent ?: return@LaunchedEffect
         deepLinkFlow.value = null
+        val dataUri = i.data
+        if (dataUri != null && dataUri.scheme == "gtask" && dataUri.host == "beam") {
+            val rawBeam = dataUri.getQueryParameter("code") ?: dataUri.toString()
+            currentTab = MainTab.TODAY
+            route = AppRoute.Tab(MainTab.TODAY)
+            runCatching {
+                val (pl, tk, ss) = app.repository.importQuickBeamOrJson(rawBeam)
+                app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
+                ArcWidgetUpdater.refreshAll(app)
+                toast("Quick-Beam synced +$pl plans, +$tk tasks, +$ss sessions!")
+            }.onFailure { err ->
+                toast(err.message ?: "Invalid Quick-Beam QR bundle")
+            }
+            return@LaunchedEffect
+        }
+
         val focusTaskId = i.getLongExtra(MainActivity.EXTRA_OPEN_FOCUS_TASK_ID, -1L)
         val detailTaskId = i.getLongExtra(MainActivity.EXTRA_OPEN_TASK_DETAIL_ID, -1L)
         val openPlanId = i.getLongExtra(MainActivity.EXTRA_OPEN_PLAN_ID, -1L)

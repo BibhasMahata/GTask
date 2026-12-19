@@ -1,12 +1,19 @@
 {
-  "webVersion": "2.19",
-  "androidVersion": "2.19",
-  "tag": "v2.19",
+  "webVersion": "2.19.1",
+  "androidVersion": "2.19.1",
+  "tag": "v2.19.1",
   "notes": [
-    "Upgraded Living Sky into Live Theme — automatically blends real-time local weather (Rain, Storms, Snow via Open-Meteo), all seasons (Spring Blossoms, Summer Sun & Night Fireflies, Monsoon Rain, Autumn Leaves, Winter Snow), and 6 day/night sky phases",
-    "Asks for your city name ONLY when choosing Live Theme (zero GPS permission; all other themes make zero weather requests), plus added standalone Spring Blossom theme (19 themes total)"
+    "Added live 100% offline Quick-Beam QR code generator + live webcam/image QR scanner inside the Web App so phones can scan laptop sync QRs directly",
+    "Added 1-tap phone camera deep-link handoff (#beam=GTASK1:... -> gtask://beam) into GTask Android with zero Android camera permission, plus 1-tap Clipboard Paste & Merge"
   ],
   "announcements": [
+    {
+      "id": "2.19.1",
+      "version": "v2.19.1",
+      "kind": "FIX",
+      "title": "Web App Quick-Beam QR Code & 1-Tap Phone Camera Sync",
+      "description": "Added a live 100% offline Quick-Beam QR code generator and webcam/image QR scanner directly inside the Web App, plus 1-tap phone camera deep-link handoff (gtask://beam) into GTask Android with zero Android camera permission."
+    },
     {
       "id": "2.19",
       "version": "v2.19",
@@ -20,13 +27,6 @@
       "kind": "NEW",
       "title": "Study Superpowers, Offline Phone↔Laptop Sync & Weekly Wrapped",
       "description": "8 major additions across Android & Web: 1-tap Smart Catch-Up Rescheduler, Course Expiry / Exam Pace Tracker, +3d/+7d Spaced Repetition, Android Quick Settings Flip-to-Focus Tile, Gentle Interval Buzz, Pick-Up Discipline Stats, 100% offline .gtask & QR Quick-Beam sync, Weekly Study Wrapped PNG share cards, and Monsoon Rain & Autumn Study ambient themes!"
-    },
-    {
-      "id": "2.17.1",
-      "version": "v2.17.1",
-      "kind": "FIX",
-      "title": "Crisp Native-DPI & De-Cluttered Home Widgets",
-      "description": "Fixed blurry/stretched widget rendering by drawing each widget at your phone's exact pixel density & launcher cell aspect ratio, increased outer breathing room to 20dp, and replaced nested boxes with clean hairlines & capsule bars."
     }
   ]
 }
