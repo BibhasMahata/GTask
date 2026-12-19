@@ -67,12 +67,16 @@ import com.arc.app.domain.ThemePreference
 import com.arc.app.service.AppUpdateInfo
 import com.arc.app.service.AppUpdater
 import com.arc.app.service.FocusPhase
+import com.arc.app.service.LiveAmbientEffect
+import com.arc.app.service.LiveWeatherService
 import com.arc.app.ui.components.AutumnLeavesOverlay
 import com.arc.app.ui.components.ChristmasForestBackdrop
 import com.arc.app.ui.components.ChristmasSnowAndSantaOverlay
 import com.arc.app.ui.components.ConfettiController
 import com.arc.app.ui.components.ConfettiOverlay
 import com.arc.app.ui.components.MonsoonRainOverlay
+import com.arc.app.ui.components.SpringPetalsOverlay
+import com.arc.app.ui.components.SummerFirefliesOverlay
 import com.arc.app.ui.components.AppUpdateNote
 import com.arc.app.ui.components.GTaskUpdateNotes
 import com.arc.app.ui.components.UpdatesNotificationBottomSheet
@@ -141,7 +145,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            GTaskTheme(preference = settings.theme, currentHour = currentHour) {
+            GTaskTheme(preference = settings.theme, currentHour = currentHour, settings = settings) {
                 val p = LocalArcPalette.current
                 LaunchedEffect(p.isDark) {
                     runCatching {
@@ -228,6 +232,27 @@ private fun GTaskRootApp(
             remoteUpdateNotes = feed.items
             if (upd?.hasUpdate != true) {
                 AppUpdater.notifyNewAnnouncementIfUnseen(app, feed)
+            }
+        }
+    }
+
+    // Quiet 45-minute Live Weather refresh — runs STRICTLY ONLY when Live Theme + a city are active
+    LaunchedEffect(settings.theme, settings.liveCityName) {
+        if (settings.theme == ThemePreference.LIVING_SKY && settings.liveCityName.isNotBlank()) {
+            while (true) {
+                val cur = app.preferences.settings.value
+                val snap = LiveWeatherService.refreshIfDue(cur)
+                if (snap != null) {
+                    app.preferences.update {
+                        it.copy(
+                            liveWeatherCode = snap.weatherCode,
+                            liveTempC = snap.tempC,
+                            liveWeatherUpdatedMillis = snap.updatedAtMillis
+                        )
+                    }
+                    ArcWidgetUpdater.refreshAll(app)
+                }
+                delay(15L * 60L * 1000L)
             }
         }
     }
@@ -481,10 +506,14 @@ private fun GTaskRootApp(
                                 onOpenStreak = { route = AppRoute.Streak },
                                 autoOpenQuickAdd = autoOpenQuickAdd,
                                 onConsumedQuickAdd = { autoOpenQuickAdd = false },
+                                liveStatusBadge = if (settings.theme == ThemePreference.LIVING_SKY) {
+                                    val base = LiveWeatherService.statusBadgeForToday(settings)
+                                    if (settings.liveCityName.isBlank()) "$base · Set city ›" else base
+                                } else null,
+                                onOpenSettings = { route = AppRoute.Settings },
                                 unreadUpdatesCount = unreadUpdatesCount,
                                 isUpdatesOpen = showUpdatesSheet,
-                                onOpenUpdates = { showUpdatesSheet = true },
-                                onOpenSettings = { route = AppRoute.Settings }
+                                onOpenUpdates = { showUpdatesSheet = true }
                             )
 
                             MainTab.PLANS -> PlansScreen(
@@ -779,12 +808,14 @@ private fun GTaskRootApp(
         // Paper-pop confetti celebration overlay
         ConfettiOverlay(controller = confetti)
 
-        // Seasonal ambient overlays: Winter Noel snow & Santa, Monsoon Rain streaks, or Autumn Study leaves
-        when (settings.theme) {
-            ThemePreference.CHRISTMAS_NOEL -> ChristmasSnowAndSantaOverlay(modifier = Modifier.fillMaxSize())
-            ThemePreference.MONSOON_RAIN -> MonsoonRainOverlay(modifier = Modifier.fillMaxSize())
-            ThemePreference.AUTUMN_STUDY -> AutumnLeavesOverlay(modifier = Modifier.fillMaxSize())
-            else -> Unit
+        // Live & Seasonal ambient overlays (driven automatically by Live Theme weather/season OR pinned seasonal themes)
+        when (LiveWeatherService.resolveAmbientEffect(settings, currentHour)) {
+            LiveAmbientEffect.WINTER_SNOW -> ChristmasSnowAndSantaOverlay(modifier = Modifier.fillMaxSize())
+            LiveAmbientEffect.MONSOON_RAIN -> MonsoonRainOverlay(modifier = Modifier.fillMaxSize())
+            LiveAmbientEffect.AUTUMN_LEAVES -> AutumnLeavesOverlay(modifier = Modifier.fillMaxSize())
+            LiveAmbientEffect.SPRING_PETALS -> SpringPetalsOverlay(modifier = Modifier.fillMaxSize())
+            LiveAmbientEffect.SUMMER_FIREFLIES -> SummerFirefliesOverlay(modifier = Modifier.fillMaxSize())
+            LiveAmbientEffect.NONE -> Unit
         }
 
         // Updates Notification Corner Bottom Sheet

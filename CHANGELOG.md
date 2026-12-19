@@ -4,7 +4,17 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.18 (Latest) — Study Superpowers, Offline Phone↔Laptop Sync, Weekly Wrapped & Ambient Packs
+## v2.19 (Latest) — Weather- & Season-Aware "Live Theme"
+### Android & Web App (PWA)
+- **Changed & Expanded (`Living Sky` → `Live Theme`):** Upgraded *Living Sky* into **Live Theme**, an adaptive atmosphere engine combining **real-time local weather**, **calendar seasons**, and **day/night sky phases** across the workspace and all 5 Android home-screen widgets:
+  - **Live Weather Overrides:** Automatically shifts into soothing **Monsoon Rain** raindrops whenever it is actively raining/storming in your city, or **Live Snowfall** when snowing.
+  - **All-Season Rotation:** Smoothly cycles through **Spring Blossoms** 🌸 (drifting sakura petals), **Summer Sun & Night Fireflies** ✨, **Monsoon Rain** 🌧️, **Autumn Study** 🍂 (drifting maple/amber leaves), and **Winter Snow** ❄️ across day and night palettes.
+  - **Zero-GPS Conditional City Prompt:** Asks for your city name **only** when you choose **Live Theme** (checked quietly every 45 minutes via Open-Meteo HTTPS with zero location permissions and full offline season/clock fallback; all other themes never prompt or make weather requests).
+- **Added (`Spring Blossom` Standalone Theme — 19 Total Themes):** Kept **Winter Noel**, **Monsoon Rain**, and **Autumn Study** as separate pinnable themes and added **Spring Blossom** 🌸 so any seasonal look can also be pinned permanently offline.
+
+---
+
+## v2.18 — Study Superpowers, Offline Phone↔Laptop Sync, Weekly Wrapped & Ambient Packs
 ### Android & Web App (PWA)
 - **Added (1-Tap Smart Catch-Up Rescheduler):** Shift overdue & upcoming roadmap blocks forward cleanly (`⏭ Shift Schedule +1d`) or distribute missed blocks evenly across the next 3 days (`⚖ Spread Over 3d`) with automatic rolling 21-day Android alarm rescheduling.
 - **Added (Course Expiry / Exam Pace Tracker):** Pin an exam or course access expiry deadline to any roadmap plan to display live countdown days and required daily block velocity (`Xd left · Y blocks/day needed`) across Today, Plans, and Plan Detail.

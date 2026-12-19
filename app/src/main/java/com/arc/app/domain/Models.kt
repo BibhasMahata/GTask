@@ -35,7 +35,7 @@ enum class ThemePreference(
     val swAcc: Long,
     val requiredStreakDays: Int = 0
 ) {
-    LIVING_SKY("Living Sky", "Sun & moon", 0xFFFFD27D, 0xFF1E253D),
+    LIVING_SKY("Live Theme", "Weather · Season · Sky", 0xFF38BDF8, 0xFFF59E0B),
     LIGHT("Warm Paper", "Light", 0xFFFBF7F0, 0xFFC2562F),
     SYSTEM("Warm Paper Auto", "Follows system", 0xFFFBF7F0, 0xFF2A2420),
     DARK("Espresso Ink", "Dark", 0xFF2A2420, 0xFFE0A04A),
@@ -47,6 +47,7 @@ enum class ThemePreference(
     CYBER_NEON("Cyber Neon", "Neon", 0xFF05070C, 0xFF18E6F2),
     SYNTHWAVE_NEON("Synthwave Pulse", "Neon", 0xFF170B26, 0xFFFF3DBB),
     CHRISTMAS_NOEL("Winter Noel", "Christmas ❄", 0xFF0E1B18, 0xFFD94646),
+    SPRING_BLOSSOM("Spring Blossom", "Petals 🌸", 0xFFFFF5F9, 0xFFDB2777),
     MONSOON_RAIN("Monsoon Rain", "Rain 🌧", 0xFF0D171E, 0xFF38BDF8),
     AUTUMN_STUDY("Autumn Study", "Leaves 🍂", 0xFF1A110D, 0xFFEA580C),
     CRIMSON_EMBER("Crimson Ember", "5m Streak", 0xFF16090D, 0xFFF43F5E, 150),
@@ -94,7 +95,14 @@ data class UserSettings(
     val aiEndpointUrl: String = "https://api.openai.com/v1/chat/completions",
     val aiModelName: String = "gpt-4o-mini",
     val hasEncryptedApiKey: Boolean = false,
-    val seenUpdateIds: Set<String> = setOf("2.8", "2.7")
+    val seenUpdateIds: Set<String> = setOf("2.8", "2.7"),
+    val liveCityName: String = "",
+    val liveCityLat: Double = Double.NaN,
+    val liveCityLon: Double = Double.NaN,
+    val liveCityPromptDismissed: Boolean = false,
+    val liveWeatherCode: Int = -1,
+    val liveTempC: Float = Float.NaN,
+    val liveWeatherUpdatedMillis: Long = 0L
 ) {
     override fun toString(): String =
         "UserSettings(theme=$theme, dailyGoal=$dailyStudyGoalMinutes, hasKey=$hasEncryptedApiKey)"

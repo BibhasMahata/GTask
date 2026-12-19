@@ -287,17 +287,20 @@ fun ChristmasSnowAndSantaOverlay(modifier: Modifier = Modifier) {
         }
     }
 
+    val p = com.arc.app.ui.theme.LocalArcPalette.current
+    val flakeTint = if (p.isDark) Color.White else Color(0xFF0284C7)
+
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
         val t = tickTime
 
-        // Falling snowflakes
+        // Falling snowflakes (crisp white on dark skies, icy sky-blue on daytime winter frost)
         flakes.forEach { f ->
             val sx = ((f.x + sin(t * f.swayFreq + f.phase) * f.swayAmp) * w)
             val sy = f.y * h
             drawCircle(
-                color = Color.White.copy(alpha = f.alpha),
+                color = flakeTint.copy(alpha = if (p.isDark) f.alpha else (f.alpha * 0.65f)),
                 radius = f.radius,
                 center = Offset(sx, sy)
             )
@@ -473,6 +476,132 @@ fun AutumnLeavesOverlay(modifier: Modifier = Modifier) {
                 color = col,
                 topLeft = Offset(sx - r, sy - r * 0.55f),
                 size = Size(r * 2f, r * 1.1f)
+            )
+        }
+    }
+}
+
+@Composable
+fun SpringPetalsOverlay(modifier: Modifier = Modifier) {
+    val rng = remember { Random(77421) }
+    val petals = remember {
+        List(26) {
+            AutumnLeaf(
+                x = rng.nextFloat(),
+                y = rng.nextFloat(),
+                sizePx = 4.5f + rng.nextFloat() * 5.0f,
+                speedY = 0.036f + rng.nextFloat() * 0.038f,
+                swayAmp = 0.022f + rng.nextFloat() * 0.026f,
+                swayFreq = 1.0f + rng.nextFloat() * 1.2f,
+                phase = rng.nextFloat() * 6.28f,
+                colorIndex = it % 3
+            )
+        }
+    }
+    var tickTime by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(Unit) {
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                if (lastNanos == 0L) {
+                    lastNanos = nanos
+                    return@withFrameNanos
+                }
+                val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                lastNanos = nanos
+                tickTime += dt
+                petals.forEach { pt ->
+                    pt.y += pt.speedY * dt
+                    if (pt.y > 1.04f) {
+                        pt.y = -0.04f
+                        pt.x = (pt.x + 0.27f) % 1f
+                    }
+                }
+            }
+        }
+    }
+
+    val petalColors = remember {
+        listOf(
+            Color(0xFFF472B6).copy(alpha = 0.34f),
+            Color(0xFFFBCFE8).copy(alpha = 0.44f),
+            Color(0xFFEC4899).copy(alpha = 0.28f)
+        )
+    }
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val t = tickTime
+        petals.forEach { pt ->
+            val sx = ((pt.x + sin(t * pt.swayFreq + pt.phase) * pt.swayAmp) * w)
+            val sy = pt.y * h
+            val r = pt.sizePx
+            drawOval(
+                color = petalColors[pt.colorIndex],
+                topLeft = Offset(sx - r, sy - r * 0.65f),
+                size = Size(r * 2f, r * 1.3f)
+            )
+        }
+    }
+}
+
+@Composable
+fun SummerFirefliesOverlay(modifier: Modifier = Modifier) {
+    val rng = remember { Random(31415) }
+    val flies = remember {
+        List(18) {
+            SnowFlake(
+                x = rng.nextFloat(),
+                y = 0.15f + rng.nextFloat() * 0.78f,
+                radius = 2.2f + rng.nextFloat() * 2.6f,
+                speedY = 0.008f + rng.nextFloat() * 0.012f,
+                swayAmp = 0.025f + rng.nextFloat() * 0.03f,
+                swayFreq = 0.5f + rng.nextFloat() * 0.7f,
+                phase = rng.nextFloat() * 6.28f,
+                alpha = 0.22f + rng.nextFloat() * 0.32f
+            )
+        }
+    }
+    var tickTime by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(Unit) {
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                if (lastNanos == 0L) {
+                    lastNanos = nanos
+                    return@withFrameNanos
+                }
+                val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                lastNanos = nanos
+                tickTime += dt
+                flies.forEach { f ->
+                    f.y -= f.speedY * dt
+                    if (f.y < 0.06f) f.y = 0.94f
+                }
+            }
+        }
+    }
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val t = tickTime
+        flies.forEach { f ->
+            val sx = ((f.x + sin(t * f.swayFreq + f.phase) * f.swayAmp) * w)
+            val sy = f.y * h
+            val pulse = (0.35f + 0.65f * ((sin(t * 2.1f + f.phase) + 1f) * 0.5f)) * f.alpha
+            drawCircle(
+                color = Color(0xFFFDE047).copy(alpha = pulse * 0.35f),
+                radius = f.radius * 2.3f,
+                center = Offset(sx, sy)
+            )
+            drawCircle(
+                color = Color(0xFFFEF08A).copy(alpha = pulse),
+                radius = f.radius,
+                center = Offset(sx, sy)
             )
         }
     }

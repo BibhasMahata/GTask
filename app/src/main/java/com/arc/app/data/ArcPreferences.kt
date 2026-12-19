@@ -57,7 +57,14 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
                 ?: "https://api.openai.com/v1/chat/completions",
             aiModelName = prefs.getString("ai_model", "gpt-4o-mini") ?: "gpt-4o-mini",
             hasEncryptedApiKey = keyStore.hasApiKey(),
-            seenUpdateIds = prefs.getStringSet("seen_update_ids", setOf("2.8", "2.7"))?.toSet() ?: setOf("2.8", "2.7")
+            seenUpdateIds = prefs.getStringSet("seen_update_ids", setOf("2.8", "2.7"))?.toSet() ?: setOf("2.8", "2.7"),
+            liveCityName = prefs.getString("live_city_name", "") ?: "",
+            liveCityLat = prefs.getString("live_city_lat", null)?.toDoubleOrNull() ?: Double.NaN,
+            liveCityLon = prefs.getString("live_city_lon", null)?.toDoubleOrNull() ?: Double.NaN,
+            liveCityPromptDismissed = prefs.getBoolean("live_city_prompt_dismissed", false),
+            liveWeatherCode = prefs.getInt("live_weather_code", -1),
+            liveTempC = prefs.getString("live_temp_c", null)?.toFloatOrNull() ?: Float.NaN,
+            liveWeatherUpdatedMillis = prefs.getLong("live_weather_updated_ms", 0L)
         )
     }
 
@@ -87,6 +94,13 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             .putString("ai_endpoint", next.aiEndpointUrl.trim())
             .putString("ai_model", next.aiModelName.trim())
             .putStringSet("seen_update_ids", HashSet(next.seenUpdateIds))
+            .putString("live_city_name", next.liveCityName.trim())
+            .putString("live_city_lat", if (next.liveCityLat.isNaN()) "" else next.liveCityLat.toString())
+            .putString("live_city_lon", if (next.liveCityLon.isNaN()) "" else next.liveCityLon.toString())
+            .putBoolean("live_city_prompt_dismissed", next.liveCityPromptDismissed)
+            .putInt("live_weather_code", next.liveWeatherCode)
+            .putString("live_temp_c", if (next.liveTempC.isNaN()) "" else next.liveTempC.toString())
+            .putLong("live_weather_updated_ms", next.liveWeatherUpdatedMillis)
             .apply()
         _settings.value = next.copy(hasEncryptedApiKey = keyStore.hasApiKey())
     }

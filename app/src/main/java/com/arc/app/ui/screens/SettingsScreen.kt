@@ -84,6 +84,7 @@ import com.arc.app.security.QrMatrixGenerator
 import com.arc.app.security.SafeUriLauncher
 import com.arc.app.service.AppUpdateInfo
 import com.arc.app.service.AppUpdater
+import com.arc.app.service.LiveWeatherService
 import com.arc.app.service.TaskRingService
 import kotlinx.coroutines.launch
 import com.arc.app.ui.components.ArcCard
@@ -128,6 +129,9 @@ fun SettingsScreen(
     var confirmClearData by remember { mutableStateOf(false) }
     var showQrBeamDialog by remember { mutableStateOf(false) }
     var qrBeamPasteInput by remember { mutableStateOf("") }
+    var showLiveCityDialog by remember { mutableStateOf(false) }
+    var liveCityInput by remember(settings.liveCityName) { mutableStateOf(settings.liveCityName) }
+    var savingLiveCity by remember { mutableStateOf(false) }
 
     val exportSyncLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -404,8 +408,8 @@ fun SettingsScreen(
                 }
             }
 
-            // LOOK — all 18 live themes (14 core incl. Winter Noel, Monsoon Rain, Autumn Study + 4 streak-unlock themes)
-            SectionLabel("Look · 18 live themes")
+            // LOOK — all 19 themes (Live Theme + 14 core/seasonal incl. Spring Blossom, Monsoon Rain, Autumn Study, Winter Noel + 4 streak-unlock themes)
+            SectionLabel("Look · 19 themes")
             val themes = ThemePreference.entries
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 themes.chunked(2).forEach { pair ->
@@ -420,6 +424,10 @@ fun SettingsScreen(
                                     .clickable {
                                         if (unlocked) {
                                             onUpdateSettings { it.copy(theme = t) }
+                                            if (t == ThemePreference.LIVING_SKY && settings.liveCityName.isBlank()) {
+                                                liveCityInput = ""
+                                                showLiveCityDialog = true
+                                            }
                                         } else {
                                             onToast("Complete a ${t.requiredStreakDays}-day streak to unlock ${t.title} theme")
                                         }
@@ -457,6 +465,40 @@ fun SettingsScreen(
                             }
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // Conditional Live Weather City Card — shown STRICTLY ONLY when Live Theme is active!
+            if (settings.theme == ThemePreference.LIVING_SKY) {
+                ArcCard(padding = 13.dp) {
+                    val liveSummary = LiveWeatherService.statusBadgeForToday(settings) ?: "Season & Day/Night Sky"
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                if (settings.liveCityName.isNotBlank()) "📍 Live Weather City: ${settings.liveCityName}"
+                                else "📍 Live Weather City: Not set",
+                                color = p.ink,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                if (settings.liveCityName.isNotBlank()) "$liveSummary · Checked every 45m (no GPS permission)"
+                                else "$liveSummary · Add your city so Live Theme reacts to real rain & snow",
+                                color = p.mute,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                        TextButton(onClick = {
+                            liveCityInput = settings.liveCityName
+                            showLiveCityDialog = true
+                        }) {
+                            Text(if (settings.liveCityName.isBlank()) "Set city" else "Change", color = p.acc, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -841,6 +883,101 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(28.dp))
         }
+    }
+
+    if (showLiveCityDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!savingLiveCity) showLiveCityDialog = false },
+            containerColor = p.card,
+            title = { Text("🌍 Set Your City for Live Theme", color = p.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Type your city once so Live Theme automatically switches to Rain when it rains outside, Snow when it snows, and matches your local season — with zero GPS permission.",
+                        color = p.mute,
+                        fontSize = 12.5.sp
+                    )
+                    OutlinedTextField(
+                        value = liveCityInput,
+                        onValueChange = { liveCityInput = it },
+                        label = { Text("City name (e.g. Bhubaneswar, Kolkata, Delhi)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Bhubaneswar", "Kolkata", "Delhi").forEach { sample ->
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { liveCityInput = sample },
+                                color = p.accSoft,
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    sample,
+                                    color = p.acc,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !savingLiveCity && liveCityInput.isNotBlank(),
+                    onClick = {
+                        val query = liveCityInput.trim()
+                        savingLiveCity = true
+                        scope.launch {
+                            val res = LiveWeatherService.geocodeAndFetchWeather(query)
+                            savingLiveCity = false
+                            res.onSuccess { snap ->
+                                onUpdateSettings {
+                                    it.copy(
+                                        liveCityName = snap.cityDisplay,
+                                        liveCityLat = snap.latitude,
+                                        liveCityLon = snap.longitude,
+                                        liveCityPromptDismissed = true,
+                                        liveWeatherCode = snap.weatherCode,
+                                        liveTempC = snap.tempC,
+                                        liveWeatherUpdatedMillis = snap.updatedAtMillis
+                                    )
+                                }
+                                showLiveCityDialog = false
+                                onToast("Live weather synced for ${snap.cityDisplay} (${snap.tempC.toInt()}°C)")
+                            }.onFailure { err ->
+                                onToast(err.message ?: "Could not look up city — check internet or skip")
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (savingLiveCity) "Checking..." else "Save City", color = p.acc, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !savingLiveCity,
+                    onClick = {
+                        onUpdateSettings {
+                            it.copy(
+                                liveCityName = if (liveCityInput.isBlank()) "" else it.liveCityName,
+                                liveCityPromptDismissed = true
+                            )
+                        }
+                        showLiveCityDialog = false
+                    }
+                ) {
+                    Text(if (settings.liveCityName.isBlank()) "Skip (Season only)" else "Cancel", color = p.mute)
+                }
+            }
+        )
     }
 
     if (showQrBeamDialog) {

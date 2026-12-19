@@ -75,6 +75,13 @@ data class AppUpdateNote(
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
     AppUpdateNote(
+        id = "2.19",
+        version = "v2.19",
+        kind = UpdateNoteKind.NEW,
+        title = "Live Theme: Real-Time Weather, 4 Seasons & Day/Night Sky",
+        description = "Living Sky is now Live Theme! Type your city once (zero GPS permission, asked only when picking Live Theme) and GTask automatically adapts to live Rain, Storms & Snow, cycles through Spring Blossoms, Summer Fireflies, Monsoon Rain, Autumn Leaves & Winter Snow, and keeps standalone seasonal themes pinnable."
+    ),
+    AppUpdateNote(
         id = "2.18",
         version = "v2.18",
         kind = UpdateNoteKind.NEW,

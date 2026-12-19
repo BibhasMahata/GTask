@@ -1,11 +1,11 @@
-/* GTask Web App (PWA) v2.18 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.19 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.18';
-  const ANDROID_APK_VERSION = '2.18';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.18';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.18/GTask-v2.18-release.apk';
+  const WEB_APP_VERSION = '2.19';
+  const ANDROID_APK_VERSION = '2.19';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.19';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.19/GTask-v2.19-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const WEB_VERSION_MANIFEST = './version.json';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
@@ -14,6 +14,13 @@
   const IDB_NAME = 'gtask_crypto_vault';
 
   const APP_UPDATES = [
+    {
+      id: '2.19',
+      ver: 'v2.19',
+      kind: 'new',
+      title: 'Live Theme: Real-Time Weather, 4 Seasons & Day/Night Sky',
+      desc: 'Living Sky is now Live Theme! Type your city once (zero GPS permission, asked only when picking Live Theme) and GTask automatically adapts to live Rain, Storms & Snow, cycles through Spring Blossoms, Summer Fireflies, Monsoon Rain, Autumn Leaves & Winter Snow, and keeps standalone seasonal themes pinnable.'
+    },
     {
       id: '2.18',
       ver: 'v2.18',
@@ -243,10 +250,17 @@
     const base = createSeedState();
     const rawS = (parsed && typeof parsed.settings === 'object' && parsed.settings) ? parsed.settings : {};
     const validTones = ['marimba', 'crystal', 'pulse'];
+    const migratedRawTheme = rawS.theme === 'Living Sky' ? 'Live Theme' : rawS.theme;
     const cleanSettings = {
-      theme: (typeof rawS.theme === 'string' && Object.prototype.hasOwnProperty.call(THEMES, rawS.theme)) ? rawS.theme : base.settings.theme,
+      theme: (typeof migratedRawTheme === 'string' && Object.prototype.hasOwnProperty.call(THEMES, migratedRawTheme)) ? migratedRawTheme : base.settings.theme,
       appIcon: APP_ICONS.some(x => x.id === rawS.appIcon) ? rawS.appIcon : 'oled',
       simHour: (typeof rawS.simHour === 'number' && Number.isFinite(rawS.simHour)) ? Math.max(0, Math.min(23, Math.round(rawS.simHour))) : null,
+      liveCityName: sanitizeStr(rawS.liveCityName, 64, '').trim(),
+      liveCityLat: Number.isFinite(Number(rawS.liveCityLat)) ? Number(rawS.liveCityLat) : null,
+      liveCityLon: Number.isFinite(Number(rawS.liveCityLon)) ? Number(rawS.liveCityLon) : null,
+      liveWeatherCode: Number.isFinite(Number(rawS.liveWeatherCode)) ? Math.round(Number(rawS.liveWeatherCode)) : -1,
+      liveTempC: Number.isFinite(Number(rawS.liveTempC)) ? Number(rawS.liveTempC) : null,
+      liveWeatherUpdatedMs: Number.isFinite(Number(rawS.liveWeatherUpdatedMs)) ? Number(rawS.liveWeatherUpdatedMs) : 0,
       dailyGoalMins: (typeof rawS.dailyGoalMins === 'number' && Number.isFinite(rawS.dailyGoalMins)) ? Math.max(30, Math.min(960, Math.round(rawS.dailyGoalMins))) : 180,
       combineOneTask: typeof rawS.combineOneTask === 'boolean' ? rawS.combineOneTask : true,
       focusSilence: typeof rawS.focusSilence === 'boolean' ? rawS.focusSilence : true,
@@ -350,9 +364,9 @@
     return { settings: cleanSettings, plans: cleanPlans, tasks: cleanTasks, sessions: cleanSessions };
   }
 
-  /* ==================== THEMES & LIVING SKY ==================== */
+  /* ==================== THEMES & LIVE THEME (WEATHER + SEASONS + SKY) ==================== */
   const THEMES = {
-    'Living Sky':      { sw: ['#FFD27D', '#1E253D'], kind: 'Sun & moon', dynamic: true },
+    'Live Theme':      { sw: ['#38BDF8', '#F59E0B'], kind: 'Weather · Season · Sky', dynamic: true },
     'Warm Paper':      { sw: ['#FBF7F0', '#C2562F'], kind: 'Light', p: { bg: '#FBF7F0', card: '#FFFFFF', ink: '#2B2520', mute: '#7A6F66', line: '#ECE4D8', acc: '#C2562F', accSoft: '#F6E3DA', ok: '#3E7C59', okSoft: '#E2F0E6', warn: '#B7791F', warnSoft: '#FBEFD9', dark: false } },
     'Warm Paper Auto': { sw: ['#FBF7F0', '#2A2420'], kind: 'Follows system', auto: true },
     'Espresso Ink':    { sw: ['#2A2420', '#E0A04A'], kind: 'Dark', p: { bg: '#1E1A17', card: '#2A2420', ink: '#F5EFE6', mute: '#A89F96', line: '#3B332D', acc: '#E0A04A', accSoft: '#3D2F1D', ok: '#58A87A', okSoft: '#1F3528', warn: '#E5B55C', warnSoft: '#3A2F1B', dark: true } },
@@ -364,6 +378,7 @@
     'Cyber Neon':      { sw: ['#05070C', '#18E6F2'], kind: 'Neon', p: { bg: '#05070C', card: '#0E1320', ink: '#E8FDFF', mute: '#7EA2B0', line: '#1C293B', acc: '#06B6D4', accSoft: '#102C36', ok: '#39E58C', okSoft: '#103022', warn: '#FFD166', warnSoft: '#332A14', dark: true } },
     'Synthwave Pulse': { sw: ['#170B26', '#FF3DBB'], kind: 'Neon', p: { bg: '#170B26', card: '#231238', ink: '#FCEEFF', mute: '#B394C9', line: '#3A2159', acc: '#FF3DBB', accSoft: '#3D1640', ok: '#4ADE80', okSoft: '#173324', warn: '#FBBF24', warnSoft: '#3B2C16', dark: true } },
     'Winter Noel':     { sw: ['#0E1B18', '#D94646'], kind: 'Christmas ❄', p: { bg: '#0E1B18', card: '#162723', ink: '#F8FAFC', mute: '#9FB6AF', line: '#243D36', acc: '#D94646', accSoft: '#3A1B20', ok: '#4ADE80', okSoft: '#153425', warn: '#F5C451', warnSoft: '#382F16', dark: true } },
+    'Spring Blossom':  { sw: ['#FFF5F9', '#DB2777'], kind: 'Petals 🌸', p: { bg: '#FFF5F9', card: '#FFFFFF', ink: '#2D1B24', mute: '#856574', line: '#F5D8E6', acc: '#DB2777', accSoft: '#FCE7F3', ok: '#2E8B57', okSoft: '#E2F2E8', warn: '#D97706', warnSoft: '#FEF3C7', dark: false } },
     'Monsoon Rain':    { sw: ['#0D171E', '#38BDF8'], kind: 'Rain 🌧', p: { bg: '#0D171E', card: '#152632', ink: '#ECF6FA', mute: '#8AA9BA', line: '#223B4B', acc: '#38BDF8', accSoft: '#123247', ok: '#2DD4BF', okSoft: '#123535', warn: '#FBBF24', warnSoft: '#362D16', dark: true } },
     'Autumn Study':    { sw: ['#1A110D', '#EA580C'], kind: 'Leaves 🍂', p: { bg: '#1A110D', card: '#281A14', ink: '#FFF5EC', mute: '#C2A08B', line: '#3E281E', acc: '#EA580C', accSoft: '#422012', ok: '#84CC16', okSoft: '#233314', warn: '#F59E0B', warnSoft: '#3D2812', dark: true } },
     'Crimson Ember':   { sw: ['#16090D', '#F43F5E'], kind: '5m Streak', reqDays: 150, p: { bg: '#14090C', card: '#211015', ink: '#FFEEF1', mute: '#C2959F', line: '#3A1D26', acc: '#F43F5E', accSoft: '#3F1522', ok: '#4ADE80', okSoft: '#173124', warn: '#FB923C', warnSoft: '#3D2214', dark: true } },
@@ -374,7 +389,7 @@
 
   const APP_ICONS = [
     { id: 'oled',     title: 'Obsidian OLED',   reqDays: 0,   img: './assets/icon-oled-192.png',     pairedTheme: null },
-    { id: 'sky',      title: 'Living Sky',      reqDays: 90,  img: './assets/icon-sky-192.png',      pairedTheme: 'Living Sky' },
+    { id: 'sky',      title: 'Live Horizon',    reqDays: 90,  img: './assets/icon-sky-192.png',      pairedTheme: 'Live Theme' },
     { id: 'crimson',  title: 'Crimson Ember',   reqDays: 150, img: './assets/icon-crimson-192.png',  pairedTheme: 'Crimson Ember' },
     { id: 'solstice', title: 'Solstice Gold',   reqDays: 180, img: './assets/icon-solstice-192.png', pairedTheme: 'Solstice Gold' },
     { id: 'aurora',   title: 'Aurora Prism',    reqDays: 270, img: './assets/icon-aurora-192.png',   pairedTheme: 'Aurora Prism' },
@@ -552,9 +567,15 @@
   function createSeedState() {
     return {
       settings: {
-        theme: 'Living Sky',
+        theme: 'Live Theme',
         appIcon: 'oled',
         simHour: null,
+        liveCityName: '',
+        liveCityLat: null,
+        liveCityLon: null,
+        liveWeatherCode: -1,
+        liveTempC: null,
+        liveWeatherUpdatedMs: 0,
         dailyGoalMins: 180,
         combineOneTask: true,
         focusSilence: true,
@@ -586,6 +607,7 @@
       const parsed = JSON.parse(raw);
       if (!parsed || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.sessions)) return createSeedState();
       parsed.settings = Object.assign(createSeedState().settings, parsed.settings || {});
+      if (parsed.settings.theme === 'Living Sky') parsed.settings.theme = 'Live Theme';
       parsed.plans = Array.isArray(parsed.plans) ? parsed.plans : [];
       return parsed;
     } catch {
@@ -1529,10 +1551,146 @@
     return DB.settings.simHour !== null ? DB.settings.simHour : new Date().getHours();
   }
 
+  function detectLiveSeason() {
+    const now = new Date();
+    const m = now.getMonth() + 1;
+    const d = now.getDate();
+    const lat = DB.settings.liveCityLat;
+    if (typeof lat === 'number' && lat < -5) {
+      if (m >= 9 && m <= 11) return { id: 'spring', label: 'Spring', emoji: '🌸' };
+      if (m === 12 || m <= 2) return { id: 'summer', label: 'Summer', emoji: '☀️' };
+      if (m >= 3 && m <= 5) return { id: 'autumn', label: 'Autumn', emoji: '🍂' };
+      return { id: 'winter', label: 'Winter', emoji: '❄️' };
+    }
+    const monsoonBelt = (typeof lat === 'number' && lat >= 5 && lat <= 34);
+    if (m === 12 || m === 1 || (m === 2 && d < 15)) return { id: 'winter', label: 'Winter', emoji: '❄️' };
+    if ((m === 2 && d >= 15) || m === 3 || m === 4) return { id: 'spring', label: 'Spring', emoji: '🌸' };
+    if (m === 5 || m === 6) return { id: 'summer', label: 'Summer', emoji: '☀️' };
+    if (m >= 7 && m <= 9 && monsoonBelt) return { id: 'monsoon', label: 'Monsoon', emoji: '🌧️' };
+    if (m === 7 || m === 8) return { id: 'summer', label: 'Summer', emoji: '☀️' };
+    return { id: 'autumn', label: 'Autumn', emoji: '🍂' };
+  }
+
+  function hasFreshLiveWeather() {
+    const s = DB.settings;
+    return typeof s.liveWeatherCode === 'number' && s.liveWeatherCode >= 0 &&
+      s.liveWeatherUpdatedMs > 0 && (Date.now() - s.liveWeatherUpdatedMs) <= 6 * 3600 * 1000;
+  }
+
+  function isRainingCode(c) { return (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || (c >= 95 && c <= 99); }
+  function isStormCode(c) { return c >= 95 && c <= 99; }
+  function isSnowCode(c) { return (c >= 71 && c <= 77) || c === 85 || c === 86; }
+
+  function resolveLiveAmbientKind() {
+    const th = DB.settings.theme;
+    if (th === 'Winter Noel') return 'snow';
+    if (th === 'Monsoon Rain') return 'rain';
+    if (th === 'Autumn Study') return 'leaves';
+    if (th === 'Spring Blossom') return 'petals';
+    if (th === 'Live Theme') {
+      const code = hasFreshLiveWeather() ? DB.settings.liveWeatherCode : -1;
+      if (isRainingCode(code)) return 'rain';
+      if (isSnowCode(code)) return 'snow';
+      const season = detectLiveSeason().id;
+      const hr = getEffectiveHour();
+      if (season === 'spring') return 'petals';
+      if (season === 'monsoon') return 'rain';
+      if (season === 'autumn') return 'leaves';
+      if (season === 'winter') return 'snow';
+      return (hr >= 19 || hr < 5) ? 'fireflies' : 'none';
+    }
+    return 'none';
+  }
+
+  function getLiveStatusBadge() {
+    if (DB.settings.theme !== 'Live Theme') return '';
+    const season = detectLiveSeason();
+    const fresh = hasFreshLiveWeather();
+    const code = fresh ? DB.settings.liveWeatherCode : -1;
+    const temp = (fresh && typeof DB.settings.liveTempC === 'number') ? ` · ${Math.round(DB.settings.liveTempC)}°C` : '';
+    const city = DB.settings.liveCityName ? ` · ${DB.settings.liveCityName}` : ' · Set city ›';
+    if (isStormCode(code)) return `⛈️ Storm${temp}${city}`;
+    if (isRainingCode(code)) return `🌧️ Raining${temp}${city}`;
+    if (isSnowCode(code)) return `🌨️ Snowing${temp}${city}`;
+    return `${season.emoji} ${season.label}${temp}${city}`;
+  }
+
+  function resolveLivePalette(hr) {
+    const isNight = hr >= 19 || hr < 6;
+    const code = hasFreshLiveWeather() ? DB.settings.liveWeatherCode : -1;
+    if (isRainingCode(code)) {
+      return (isNight || isStormCode(code))
+        ? THEMES['Monsoon Rain'].p
+        : { bg: '#EAF2F7', card: '#FFFFFF', ink: '#172836', mute: '#5B768A', line: '#D3E2EC', acc: '#0284C7', accSoft: '#DFF0FA', ok: '#0F766E', okSoft: '#D9F2EE', warn: '#B7791F', warnSoft: '#FEF3C7', dark: false };
+    }
+    if (isSnowCode(code)) {
+      return isNight
+        ? { bg: '#0E1B18', card: '#162723', ink: '#F8FAFC', mute: '#9FB6AF', line: '#243D36', acc: '#38BDF8', accSoft: '#143342', ok: '#4ADE80', okSoft: '#153425', warn: '#F5C451', warnSoft: '#382F16', dark: true }
+        : { bg: '#F0F6FA', card: '#FFFFFF', ink: '#182635', mute: '#60768C', line: '#DCE7F2', acc: '#2563EB', accSoft: '#E0ECFF', ok: '#059669', okSoft: '#DCF5EC', warn: '#B7791F', warnSoft: '#FEF3C7', dark: false };
+    }
+    const season = detectLiveSeason().id;
+    if (season === 'spring') {
+      return isNight
+        ? { bg: '#1A1321', card: '#261B30', ink: '#FDF2F8', mute: '#C4A4B8', line: '#3B2A4A', acc: '#F472B6', accSoft: '#421E36', ok: '#4ADE80', okSoft: '#183626', warn: '#FBBF24', warnSoft: '#3B2E16', dark: true }
+        : THEMES['Spring Blossom'].p;
+    }
+    if (season === 'monsoon') {
+      return isNight
+        ? THEMES['Monsoon Rain'].p
+        : { bg: '#EAF2F7', card: '#FFFFFF', ink: '#172836', mute: '#5B768A', line: '#D3E2EC', acc: '#0284C7', accSoft: '#DFF0FA', ok: '#0F766E', okSoft: '#D9F2EE', warn: '#B7791F', warnSoft: '#FEF3C7', dark: false };
+    }
+    if (season === 'autumn') {
+      return isNight
+        ? THEMES['Autumn Study'].p
+        : { bg: '#FDF6EE', card: '#FFFFFF', ink: '#2B1C14', mute: '#856756', line: '#F0DFCE', acc: '#C2410C', accSoft: '#FDE8D7', ok: '#3F7D20', okSoft: '#E5F2DC', warn: '#B7791F', warnSoft: '#FEF3C7', dark: false };
+    }
+    if (season === 'winter') {
+      return isNight ? skyPalette(hr) : THEMES['Sky Frost'].p;
+    }
+    return skyPalette(hr);
+  }
+
+  async function geocodeAndFetchLiveCity(cityQuery) {
+    const clean = String(cityQuery || '').trim();
+    if (clean.length < 2) throw new Error('Enter a valid city name');
+    const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}&count=1&language=en&format=json`);
+    if (!geoRes.ok) throw new Error('Could not reach weather geocoding service');
+    const geoData = await geoRes.json();
+    if (!geoData.results || !geoData.results.length) throw new Error(`City '${clean}' not found`);
+    const top = geoData.results[0];
+    const wxRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${top.latitude}&longitude=${top.longitude}&current=temperature_2m,weather_code`);
+    if (!wxRes.ok) throw new Error('Could not fetch live weather');
+    const wxData = await wxRes.json();
+    DB.settings.liveCityName = String(top.name || clean).slice(0, 48);
+    DB.settings.liveCityLat = Number(top.latitude);
+    DB.settings.liveCityLon = Number(top.longitude);
+    DB.settings.liveWeatherCode = Number(wxData.current.weather_code ?? 0);
+    DB.settings.liveTempC = Number(wxData.current.temperature_2m ?? 24);
+    DB.settings.liveWeatherUpdatedMs = Date.now();
+    saveState();
+  }
+
+  async function refreshLiveWeatherQuietlyIfDue() {
+    const s = DB.settings;
+    if (s.theme !== 'Live Theme' || !s.liveCityName || typeof s.liveCityLat !== 'number' || typeof s.liveCityLon !== 'number') return;
+    if (s.liveWeatherUpdatedMs && (Date.now() - s.liveWeatherUpdatedMs) < 45 * 60 * 1000) return;
+    try {
+      const wxRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${s.liveCityLat}&longitude=${s.liveCityLon}&current=temperature_2m,weather_code`);
+      if (!wxRes.ok) return;
+      const wxData = await wxRes.json();
+      s.liveWeatherCode = Number(wxData.current.weather_code ?? s.liveWeatherCode);
+      s.liveTempC = Number(wxData.current.temperature_2m ?? s.liveTempC);
+      s.liveWeatherUpdatedMs = Date.now();
+      saveState();
+      applyThemeVars();
+      syncChristmasCanvas();
+    } catch {}
+  }
+
   function getActivePalette() {
     const tName = DB.settings.theme;
     const hr = getEffectiveHour();
-    if (tName === 'Living Sky') return skyPalette(hr);
+    if (tName === 'Live Theme' || tName === 'Living Sky') return resolveLivePalette(hr);
     if (tName === 'Warm Paper Auto') {
       const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
       return sysDark ? THEMES['Espresso Ink'].p : THEMES['Warm Paper'].p;
@@ -2235,7 +2393,10 @@
           </div>
           <div style="min-width:0">
             <h1 class="page-title">${esc(sky.greeting)}</h1>
-            <div class="page-sub">${esc(formatLongDate(today))}</div>
+            <div class="page-sub" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span>${esc(formatLongDate(today))}</span>
+              ${DB.settings.theme === 'Live Theme' ? `<button data-action="open-live-city" class="pill" style="background:var(--accSoft);color:var(--acc);padding:3px 9px;font-size:11.5px;font-weight:700">${esc(getLiveStatusBadge())}</button>` : ''}
+            </div>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px">
@@ -3548,9 +3709,9 @@
 
       <div class="grid-2" style="align-items:start">
         <div style="display:flex;flex-direction:column;gap:14px">
-          <!-- 18 Live Themes (14 core incl. Winter Noel, Monsoon Rain, Autumn Study + 4 streak-unlock exclusive themes) -->
+          <!-- 19 Themes (Live Theme + 14 core/seasonal incl. Spring Blossom, Monsoon Rain, Autumn Study, Winter Noel + 4 streak-unlock themes) -->
           <div class="arc-card">
-            <div class="section-label" style="margin-top:0">Look · 18 Live Themes</div>
+            <div class="section-label" style="margin-top:0">Look · 19 Themes</div>
             <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
               ${(() => {
                 const best = Math.max(computeBestStreak(), computeCurrentStreak());
@@ -3571,13 +3732,22 @@
               })()}
             </div>
 
-            ${s.theme === 'Living Sky' ? `
-              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
-                <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-bottom:6px">
-                  <span style="font-weight:700">Preview Living Sky phase (${pad2(effHr)}:00)</span>
-                  ${s.simHour !== null ? `<button data-action="reset-sim-hour" style="color:var(--acc);font-weight:700">Use live clock</button>` : `<span style="color:var(--mute)">Synced to live clock</span>`}
+            ${s.theme === 'Live Theme' ? `
+              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+                  <div>
+                    <div style="font-size:13px;font-weight:700">📍 Live Weather City: <span style="color:var(--acc)">${esc(s.liveCityName || 'Not set')}</span></div>
+                    <div style="font-size:11.5px;color:var(--mute)">${s.liveCityName ? `${esc(getLiveStatusBadge())} · Checked every 45m (no GPS permission)` : 'Set your city so Live Theme reacts to live rain & snow'}</div>
+                  </div>
+                  <button data-action="open-live-city" class="btn-soft" style="padding:6px 12px;font-size:12px">${s.liveCityName ? 'Change' : 'Set city'}</button>
                 </div>
-                <input type="range" min="0" max="23" value="${effHr}" data-action="sim-hour-range" style="width:100%;accent-color:var(--acc)" />
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-bottom:6px">
+                    <span style="font-weight:700">Preview Live Theme clock (${pad2(effHr)}:00)</span>
+                    ${s.simHour !== null ? `<button data-action="reset-sim-hour" style="color:var(--acc);font-weight:700">Use live clock</button>` : `<span style="color:var(--mute)">Synced to live clock</span>`}
+                  </div>
+                  <input type="range" min="0" max="23" value="${effHr}" data-action="sim-hour-range" style="width:100%;accent-color:var(--acc)" />
+                </div>
               </div>
             ` : ''}
           </div>
@@ -3775,6 +3945,28 @@
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
             <button data-action="web-share-pass" data-caption="${esc(cap)}" class="btn-pri">Share Pass + Image</button>
             <button data-action="download-pass-png" class="btn-soft">${IC.dl}<span>Download PNG</span></button>
+          </div>
+        </div>
+      `;
+    } else if (UI.modal === 'liveCity') {
+      layer.innerHTML = `
+        <div class="modal-sheet">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <span style="font-size:18px;font-weight:800">🌍 Set Your City for Live Theme</span>
+            <button data-action="close-modal" class="btn-ghost" style="padding:5px 11px;font-size:12px">Close</button>
+          </div>
+          <p style="font-size:12.5px;color:var(--mute);line-height:1.45;margin-bottom:10px">
+            Type your city once so <b>Live Theme</b> automatically switches to <b>Rain</b> when it rains outside, <b>Snow</b> when it snows, and matches your local season — with <b>zero GPS permission</b>.
+          </p>
+          <input id="live-city-inp" class="inp" value="${esc(DB.settings.liveCityName || '')}" placeholder="e.g. Bhubaneswar, Kolkata, Bengaluru, Delhi..." />
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+            ${['Bhubaneswar', 'Kolkata', 'Bengaluru', 'Delhi'].map(c => `
+              <button data-action="pick-sample-city" data-city="${c}" class="chip">${c}</button>
+            `).join('')}
+          </div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button data-action="skip-live-city" class="btn-ghost" style="flex:1">Skip (Season &amp; Clock only)</button>
+            <button data-action="save-live-city" class="btn-pri" style="flex:1.2">Save City</button>
           </div>
         </div>
       `;
@@ -4777,8 +4969,40 @@
           break;
         }
         DB.settings.theme = themeName;
+        if (themeName === 'Live Theme' && !DB.settings.liveCityName) {
+          UI.modal = 'liveCity';
+        }
         saveState();
         render();
+        refreshLiveWeatherQuietlyIfDue();
+        break;
+      }
+
+      case 'open-live-city':
+        UI.modal = 'liveCity';
+        render();
+        break;
+
+      case 'pick-sample-city': {
+        const inp = $('live-city-inp');
+        if (inp) inp.value = el.dataset.city || '';
+        break;
+      }
+
+      case 'skip-live-city':
+        UI.modal = null;
+        render();
+        break;
+
+      case 'save-live-city': {
+        const q = ($('live-city-inp')?.value || '').trim();
+        if (!q) { toast('Enter a city name or click Skip'); break; }
+        toast('Checking live weather...');
+        geocodeAndFetchLiveCity(q).then(() => {
+          UI.modal = null;
+          render();
+          toast(`Live weather synced for ${DB.settings.liveCityName} (${Math.round(DB.settings.liveTempC)}°C)`);
+        }).catch(err => toast(err.message || 'Could not look up city'));
         break;
       }
 
@@ -5235,9 +5459,8 @@
 
   function syncChristmasCanvas() {
     const isXmas = DB.settings.theme === 'Winter Noel';
-    const isRain = DB.settings.theme === 'Monsoon Rain';
-    const isAutumn = DB.settings.theme === 'Autumn Study';
-    const hasAmbient = isXmas || isRain || isAutumn;
+    const ambientKind = resolveLiveAmbientKind();
+    const hasAmbient = ambientKind !== 'none';
     document.body.classList.toggle('theme-christmas', isXmas);
     const forest = $('christmas-forest-bg');
     if (forest) forest.classList.toggle('hidden', !isXmas);
@@ -5267,8 +5490,8 @@
 
     let lastTs = 0;
     const step = ts => {
-      const th = DB.settings.theme;
-      if (th !== 'Winter Noel' && th !== 'Monsoon Rain' && th !== 'Autumn Study') { xmasRaf = null; return; }
+      const kind = resolveLiveAmbientKind();
+      if (kind === 'none') { xmasRaf = null; return; }
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
       const w = Math.max(1, rect.width || window.innerWidth);
@@ -5285,8 +5508,8 @@
       lastTs = ts;
       const tSec = ts / 1000;
 
-      if (th === 'Monsoon Rain') {
-        ctx.strokeStyle = 'rgba(125,211,252,0.22)';
+      if (kind === 'rain') {
+        ctx.strokeStyle = 'rgba(56,189,248,0.24)';
         ctx.lineWidth = 1.4;
         ctx.lineCap = 'round';
         for (const f of xmasFlakes) {
@@ -5303,7 +5526,45 @@
         return;
       }
 
-      if (th === 'Autumn Study') {
+      if (kind === 'petals') {
+        const petalCols = ['rgba(244,114,182,0.34)', 'rgba(251,207,232,0.44)', 'rgba(236,72,153,0.28)'];
+        for (let i = 0; i < 26; i++) {
+          const f = xmasFlakes[i];
+          f.y += (0.032 + f.sy * 0.75) * dt;
+          if (f.y > 1.04) { f.y = -0.04; f.x = Math.random(); }
+          const sx = (f.x + Math.sin(tSec * f.freq + f.ph) * f.amp * 2.2) * w;
+          const sy = f.y * h;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(tSec * 0.7 + f.ph);
+          ctx.fillStyle = petalCols[f.ci || 0];
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 4.2 + f.r * 1.3, 2.7 + f.r * 0.8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        xmasRaf = requestAnimationFrame(step);
+        return;
+      }
+
+      if (kind === 'fireflies') {
+        for (let i = 0; i < 20; i++) {
+          const f = xmasFlakes[i];
+          f.y -= (0.008 + f.sy * 0.2) * dt;
+          if (f.y < 0.05) f.y = 0.95;
+          const sx = (f.x + Math.sin(tSec * 0.5 + f.ph) * 0.025) * w;
+          const sy = f.y * h;
+          const al = 0.14 + (Math.sin(tSec * 2.1 + f.ph) + 1) * 0.20;
+          ctx.fillStyle = `rgba(253,224,71,${al.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 1.8 + f.r * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        xmasRaf = requestAnimationFrame(step);
+        return;
+      }
+
+      if (kind === 'leaves') {
         const leafCols = ['rgba(234,88,12,0.34)', 'rgba(245,158,11,0.30)', 'rgba(180,83,9,0.34)'];
         for (let i = 0; i < 26; i++) {
           const f = xmasFlakes[i];
@@ -5324,7 +5585,8 @@
         return;
       }
 
-      // 1. Falling snowflakes
+      // 1. Falling snowflakes (crisp white on dark skies, icy sky-blue on daytime winter frost)
+      const isDarkSky = getActivePalette().dark;
       for (const f of xmasFlakes) {
         f.y += f.sy * dt;
         if (f.y > 1.03) {
@@ -5336,11 +5598,16 @@
         const sy = f.y * h;
         ctx.beginPath();
         ctx.arc(sx, sy, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255,255,255,${f.a.toFixed(2)})`;
+        ctx.fillStyle = isDarkSky ? `rgba(255,255,255,${f.a.toFixed(2)})` : `rgba(2,132,199,${(f.a * 0.55).toFixed(2)})`;
         ctx.fill();
       }
 
-      // 2. Soft settled snowdrifts along the bottom edge
+      if (DB.settings.theme !== 'Winter Noel') {
+        xmasRaf = requestAnimationFrame(step);
+        return;
+      }
+
+      // 2. Soft settled snowdrifts along the bottom edge (Winter Noel exclusive)
       const maxD = 20 * xmasDrift;
       ctx.beginPath();
       ctx.moveTo(0, h);
@@ -5416,6 +5683,8 @@
   UI.focus.vibrate = DB.settings.focusVibrate;
   render();
   syncChristmasCanvas();
+  refreshLiveWeatherQuietlyIfDue();
+  setInterval(refreshLiveWeatherQuietlyIfDue, 15 * 60 * 1000);
   announceWebUpgradeIfNeeded();
   checkLatestReleaseQuietly();
   setInterval(() => checkLatestReleaseQuietly(true), 10 * 60 * 1000);

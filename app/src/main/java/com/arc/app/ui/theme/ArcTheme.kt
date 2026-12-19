@@ -12,6 +12,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.arc.app.domain.ThemePreference
+import com.arc.app.domain.UserSettings
+import com.arc.app.service.LiveSeason
+import com.arc.app.service.LiveWeatherService
+import java.time.LocalDate
 
 @Immutable
 data class ArcPalette(
@@ -123,6 +127,11 @@ fun resolvePalette(pref: ThemePreference, hour: Int, systemDark: Boolean): ArcPa
         line = Color(0xFF243D36), acc = Color(0xFFD94646), accSoft = Color(0xFF3A1B20),
         ok = Color(0xFF4ADE80), okSoft = Color(0xFF153425), warn = Color(0xFFF5C451), warnSoft = Color(0xFF382F16), isDark = true
     )
+    ThemePreference.SPRING_BLOSSOM -> ArcPalette(
+        bg = Color(0xFFFFF5F9), card = Color(0xFFFFFFFF), ink = Color(0xFF2D1B24), mute = Color(0xFF856574),
+        line = Color(0xFFF5D8E6), acc = Color(0xFFDB2777), accSoft = Color(0xFFFCE7F3),
+        ok = Color(0xFF2E8B57), okSoft = Color(0xFFE2F2E8), warn = Color(0xFFD97706), warnSoft = Color(0xFFFEF3C7), isDark = false
+    )
     ThemePreference.MONSOON_RAIN -> ArcPalette(
         bg = Color(0xFF0D171E), card = Color(0xFF152632), ink = Color(0xFFECF6FA), mute = Color(0xFF8AA9BA),
         line = Color(0xFF223B4B), acc = Color(0xFF38BDF8), accSoft = Color(0xFF123247),
@@ -155,13 +164,116 @@ fun resolvePalette(pref: ThemePreference, hour: Int, systemDark: Boolean): ArcPa
     )
 }
 
+fun resolveLiveThemePalette(settings: UserSettings, hour: Int): ArcPalette {
+    val isNight = hour >= 19 || hour < 6
+    val fresh = LiveWeatherService.hasFreshWeather(settings)
+    val code = if (fresh) settings.liveWeatherCode else -1
+
+    // 1. Live Weather Override: Active Rain / Drizzle / Thunderstorm
+    if (LiveWeatherService.isRainingWmo(code)) {
+        return if (isNight || LiveWeatherService.isThunderstormWmo(code)) {
+            ArcPalette(
+                bg = Color(0xFF0D171E), card = Color(0xFF152632), ink = Color(0xFFECF6FA), mute = Color(0xFF8AA9BA),
+                line = Color(0xFF223B4B), acc = Color(0xFF38BDF8), accSoft = Color(0xFF123247),
+                ok = Color(0xFF2DD4BF), okSoft = Color(0xFF123535), warn = Color(0xFFFBBF24), warnSoft = Color(0xFF362D16), isDark = true
+            )
+        } else {
+            ArcPalette(
+                bg = Color(0xFFEAF2F7), card = Color(0xFFFFFFFF), ink = Color(0xFF172836), mute = Color(0xFF5B768A),
+                line = Color(0xFFD3E2EC), acc = Color(0xFF0284C7), accSoft = Color(0xFFDFF0FA),
+                ok = Color(0xFF0F766E), okSoft = Color(0xFFD9F2EE), warn = Color(0xFFB7791F), warnSoft = Color(0xFFFEF3C7), isDark = false
+            )
+        }
+    }
+
+    // 2. Live Weather Override: Active Snowfall
+    if (LiveWeatherService.isSnowingWmo(code)) {
+        return if (isNight) {
+            ArcPalette(
+                bg = Color(0xFF0E1B18), card = Color(0xFF162723), ink = Color(0xFFF8FAFC), mute = Color(0xFF9FB6AF),
+                line = Color(0xFF243D36), acc = Color(0xFF38BDF8), accSoft = Color(0xFF143342),
+                ok = Color(0xFF4ADE80), okSoft = Color(0xFF153425), warn = Color(0xFFF5C451), warnSoft = Color(0xFF382F16), isDark = true
+            )
+        } else {
+            ArcPalette(
+                bg = Color(0xFFF0F6FA), card = Color(0xFFFFFFFF), ink = Color(0xFF182635), mute = Color(0xFF60768C),
+                line = Color(0xFFDCE7F2), acc = Color(0xFF2563EB), accSoft = Color(0xFFE0ECFF),
+                ok = Color(0xFF059669), okSoft = Color(0xFFDCF5EC), warn = Color(0xFFB7791F), warnSoft = Color(0xFFFEF3C7), isDark = false
+            )
+        }
+    }
+
+    // 3. Calendar Season × Day/Night Clock
+    return when (LiveWeatherService.detectSeason(LocalDate.now(), settings.liveCityLat)) {
+        LiveSeason.SPRING -> if (isNight) {
+            ArcPalette(
+                bg = Color(0xFF1A1321), card = Color(0xFF261B30), ink = Color(0xFFFDF2F8), mute = Color(0xFFC4A4B8),
+                line = Color(0xFF3B2A4A), acc = Color(0xFFF472B6), accSoft = Color(0xFF421E36),
+                ok = Color(0xFF4ADE80), okSoft = Color(0xFF183626), warn = Color(0xFFFBBF24), warnSoft = Color(0xFF3B2E16), isDark = true
+            )
+        } else {
+            ArcPalette(
+                bg = Color(0xFFFFF6F9), card = Color(0xFFFFFFFF), ink = Color(0xFF2D1B24), mute = Color(0xFF856574),
+                line = Color(0xFFF5D8E6), acc = Color(0xFFDB2777), accSoft = Color(0xFFFCE7F3),
+                ok = Color(0xFF2E8B57), okSoft = Color(0xFFE2F2E8), warn = Color(0xFFD97706), warnSoft = Color(0xFFFEF3C7), isDark = false
+            )
+        }
+        LiveSeason.MONSOON -> if (isNight) {
+            ArcPalette(
+                bg = Color(0xFF0D171E), card = Color(0xFF152632), ink = Color(0xFFECF6FA), mute = Color(0xFF8AA9BA),
+                line = Color(0xFF223B4B), acc = Color(0xFF38BDF8), accSoft = Color(0xFF123247),
+                ok = Color(0xFF2DD4BF), okSoft = Color(0xFF123535), warn = Color(0xFFFBBF24), warnSoft = Color(0xFF362D16), isDark = true
+            )
+        } else {
+            ArcPalette(
+                bg = Color(0xFFEAF2F7), card = Color(0xFFFFFFFF), ink = Color(0xFF172836), mute = Color(0xFF5B768A),
+                line = Color(0xFFD3E2EC), acc = Color(0xFF0284C7), accSoft = Color(0xFFDFF0FA),
+                ok = Color(0xFF0F766E), okSoft = Color(0xFFD9F2EE), warn = Color(0xFFB7791F), warnSoft = Color(0xFFFEF3C7), isDark = false
+            )
+        }
+        LiveSeason.AUTUMN -> if (isNight) {
+            ArcPalette(
+                bg = Color(0xFF1A110D), card = Color(0xFF281A14), ink = Color(0xFFFFF5EC), mute = Color(0xFFC2A08B),
+                line = Color(0xFF3E281E), acc = Color(0xFFEA580C), accSoft = Color(0xFF422012),
+                ok = Color(0xFF84CC16), okSoft = Color(0xFF233314), warn = Color(0xFFF59E0B), warnSoft = Color(0xFF3D2812), isDark = true
+            )
+        } else {
+            ArcPalette(
+                bg = Color(0xFFFDF6EE), card = Color(0xFFFFFFFF), ink = Color(0xFF2B1C14), mute = Color(0xFF856756),
+                line = Color(0xFFF0DFCE), acc = Color(0xFFC2410C), accSoft = Color(0xFFFDE8D7),
+                ok = Color(0xFF3F7D20), okSoft = Color(0xFFE5F2DC), warn = Color(0xFFB7791F), warnSoft = Color(0xFFFEF3C7), isDark = false
+            )
+        }
+        LiveSeason.WINTER -> if (isNight) {
+            skyPaletteForHour(hour)
+        } else {
+            ArcPalette(
+                bg = Color(0xFFF2F7FB), card = Color(0xFFFFFFFF), ink = Color(0xFF1B2534), mute = Color(0xFF63748A),
+                line = Color(0xFFE1EAF2), acc = Color(0xFF2563EB), accSoft = Color(0xFFE1ECFE),
+                ok = Color(0xFF2F7D57), okSoft = Color(0xFFDCF2E7), warn = Color(0xFFB7791F), warnSoft = Color(0xFFFEF3C7), isDark = false
+            )
+        }
+        LiveSeason.SUMMER -> skyPaletteForHour(hour)
+    }
+}
+
+fun resolvePalette(settings: UserSettings, hour: Int, systemDark: Boolean): ArcPalette =
+    if (settings.theme == ThemePreference.LIVING_SKY) resolveLiveThemePalette(settings, hour)
+    else resolvePalette(settings.theme, hour, systemDark)
+
 @Composable
 fun GTaskTheme(
     preference: ThemePreference,
     currentHour: Int,
+    settings: UserSettings? = null,
     content: @Composable () -> Unit
 ) {
-    val target = resolvePalette(preference, currentHour, isSystemInDarkTheme())
+    val sysDark = isSystemInDarkTheme()
+    val target = if (settings != null) {
+        resolvePalette(settings, currentHour, sysDark)
+    } else {
+        resolvePalette(preference, currentHour, sysDark)
+    }
     val anim = tween<Color>(380)
     val animated = ArcPalette(
         bg = animateColorAsState(target.bg, anim, label = "bg").value,

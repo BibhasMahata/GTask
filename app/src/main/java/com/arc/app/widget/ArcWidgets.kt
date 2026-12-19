@@ -27,6 +27,8 @@ import com.arc.app.R
 import com.arc.app.domain.ArcTask
 import com.arc.app.domain.StreakMilestones
 import com.arc.app.domain.ThemePreference
+import com.arc.app.service.LiveAmbientEffect
+import com.arc.app.service.LiveWeatherService
 import com.arc.app.ui.theme.ArcPalette
 import com.arc.app.ui.theme.resolvePalette
 import kotlinx.coroutines.CoroutineScope
@@ -156,7 +158,12 @@ private object WidgetCanvasKit {
         val settings = app.preferences.settings.value
         val nightMask = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val sysDark = nightMask == Configuration.UI_MODE_NIGHT_YES
-        val p: ArcPalette = resolvePalette(settings.theme, LocalTime.now().hour, sysDark)
+        val curHour = LocalTime.now().hour
+        val p: ArcPalette = resolvePalette(settings, curHour, sysDark)
+        val hasSnowCap = settings.theme == ThemePreference.CHRISTMAS_NOEL ||
+            (settings.theme == ThemePreference.LIVING_SKY &&
+                LiveWeatherService.resolveAmbientEffect(settings, curHour) == LiveAmbientEffect.WINTER_SNOW &&
+                LiveWeatherService.isSnowingWmo(if (LiveWeatherService.hasFreshWeather(settings)) settings.liveWeatherCode else -1))
         val bgArgb = p.bg.toArgb()
         val cardArgb = p.card.toArgb()
         val bgTop = if (p.isDark) blendArgb(cardArgb, 0xFFFFFFFF.toInt(), 0.045f) else cardArgb
@@ -180,7 +187,7 @@ private object WidgetCanvasKit {
             warn = p.warn.toArgb(),
             onAcc = onAcc,
             isDark = p.isDark,
-            isNoel = settings.theme == ThemePreference.CHRISTMAS_NOEL
+            isNoel = hasSnowCap
         )
     }
 

@@ -1,13 +1,19 @@
 {
-  "webVersion": "2.18",
-  "androidVersion": "2.18",
-  "tag": "v2.18",
+  "webVersion": "2.19",
+  "androidVersion": "2.19",
+  "tag": "v2.19",
   "notes": [
-    "Added 1-Tap Smart Catch-Up Rescheduler (+1d shift & 3-day spread), Course Expiry / Exam Pace Tracker, and +3d/+7d Spaced Repetition Queue",
-    "Added Android Quick Settings Flip-to-Focus Tile, Gentle Interval Buzz (25m–60m), and Pick-Up Discipline deep-work metrics",
-    "Added 100% offline Phone ↔ Laptop .gtask & Quick-Beam QR Sync, Weekly Study Wrapped PNG Share Cards, and Monsoon Rain & Autumn Study ambient themes"
+    "Upgraded Living Sky into Live Theme — automatically blends real-time local weather (Rain, Storms, Snow via Open-Meteo), all seasons (Spring Blossoms, Summer Sun & Night Fireflies, Monsoon Rain, Autumn Leaves, Winter Snow), and 6 day/night sky phases",
+    "Asks for your city name ONLY when choosing Live Theme (zero GPS permission; all other themes make zero weather requests), plus added standalone Spring Blossom theme (19 themes total)"
   ],
   "announcements": [
+    {
+      "id": "2.19",
+      "version": "v2.19",
+      "kind": "NEW",
+      "title": "Live Theme: Real-Time Weather, 4 Seasons & Day/Night Sky",
+      "description": "Living Sky is now Live Theme! Type your city once (zero GPS permission, asked only when picking Live Theme) and GTask automatically adapts to live Rain, Storms & Snow, cycles through Spring Blossoms, Summer Fireflies, Monsoon Rain, Autumn Leaves & Winter Snow, and keeps standalone seasonal themes pinnable."
+    },
     {
       "id": "2.18",
       "version": "v2.18",
@@ -21,13 +27,6 @@
       "kind": "FIX",
       "title": "Crisp Native-DPI & De-Cluttered Home Widgets",
       "description": "Fixed blurry/stretched widget rendering by drawing each widget at your phone's exact pixel density & launcher cell aspect ratio, increased outer breathing room to 20dp, and replaced nested boxes with clean hairlines & capsule bars."
-    },
-    {
-      "id": "2.17",
-      "version": "v2.17",
-      "kind": "NEW",
-      "title": "5 Redesigned Theme-Synced Home-Screen Widgets",
-      "description": "All-new distinct Android widgets synced to your live GTask theme: 2×2 Focus Goal Dial with 1-tap Flip Focus, 4×2 interactive 7-Day Rhythm Bar Graph ⇄ Subjects chart, 4×3 checkable Up Next Agenda, 4×2 35-Day Streak Heatmap, and 4×2 Active Study Roadmap tracker."
     }
   ]
 }

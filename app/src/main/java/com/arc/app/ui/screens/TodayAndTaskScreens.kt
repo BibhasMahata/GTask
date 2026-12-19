@@ -100,10 +100,11 @@ fun TodayScreen(
     onOpenStreak: () -> Unit,
     autoOpenQuickAdd: Boolean = false,
     onConsumedQuickAdd: () -> Unit = {},
+    liveStatusBadge: String? = null,
+    onOpenSettings: () -> Unit,
     unreadUpdatesCount: Int = 0,
     isUpdatesOpen: Boolean = false,
-    onOpenUpdates: () -> Unit = {},
-    onOpenSettings: () -> Unit
+    onOpenUpdates: () -> Unit = {}
 ) {
     val p = LocalArcPalette.current
     val today = LocalDate.now()
@@ -163,6 +164,26 @@ fun TodayScreen(
                                 color = p.mute,
                                 fontSize = 13.sp
                             )
+                            if (!liveStatusBadge.isNullOrBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable(onClick = onOpenSettings),
+                                    color = p.accSoft,
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(
+                                        text = liveStatusBadge,
+                                        color = p.acc,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
