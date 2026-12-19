@@ -30,8 +30,13 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
+import java.util.zip.Deflater
+import java.util.zip.Inflater
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
 
-private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v3.db", null, 1) {
+private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v3.db", null, 2) {
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.setForeignKeyConstraintsEnabled(true)
@@ -44,6 +49,7 @@ private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v
                 title TEXT NOT NULL,
                 source_label TEXT NOT NULL DEFAULT 'Typed in',
                 start_epoch_day INTEGER NOT NULL,
+                target_end_epoch_day INTEGER,
                 is_active INTEGER NOT NULL DEFAULT 0,
                 keep_sundays_free INTEGER NOT NULL DEFAULT 1
             )
@@ -130,15 +136,51 @@ private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v
                 subject TEXT NOT NULL DEFAULT 'Focus',
                 date_epoch_day INTEGER NOT NULL,
                 start_millis INTEGER NOT NULL,
-                duration_seconds INTEGER NOT NULL
+                duration_seconds INTEGER NOT NULL,
+                pickup_count INTEGER NOT NULL DEFAULT 0,
+                longest_stretch_seconds INTEGER NOT NULL DEFAULT 0
             )
         """)
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sessions_day ON study_sessions(date_epoch_day)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(due_epoch_day)")
+        ensureColumns(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         onCreate(db)
+        ensureColumns(db)
+    }
+
+    override fun onOpen(db: SQLiteDatabase) {
+        super.onOpen(db)
+        if (!db.isReadOnly) ensureColumns(db)
+    }
+
+    private fun ensureColumns(db: SQLiteDatabase) {
+        runCatching {
+            val planCols = tableColumns(db, "roadmap_plans")
+            if ("target_end_epoch_day" !in planCols) {
+                db.execSQL("ALTER TABLE roadmap_plans ADD COLUMN target_end_epoch_day INTEGER")
+            }
+            val sessCols = tableColumns(db, "study_sessions")
+            if ("pickup_count" !in sessCols) {
+                db.execSQL("ALTER TABLE study_sessions ADD COLUMN pickup_count INTEGER NOT NULL DEFAULT 0")
+            }
+            if ("longest_stretch_seconds" !in sessCols) {
+                db.execSQL("ALTER TABLE study_sessions ADD COLUMN longest_stretch_seconds INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+    }
+
+    private fun tableColumns(db: SQLiteDatabase, table: String): Set<String> {
+        val out = HashSet<String>()
+        db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+            val idx = c.getColumnIndex("name")
+            while (c.moveToNext() && idx >= 0) {
+                out.add(c.getString(idx))
+            }
+        }
+        return out
     }
 }
 
@@ -233,6 +275,124 @@ class ArcRepository(context: Context) {
         reloadAll()
     }
 
+    /**
+     * 1-Tap Smart Catch-Up: Shifts pending overdue + upcoming tasks forward cleanly while preserving
+     * relative day spacing (brings earliest overdue block up to today + (days - 1) if overdue exists,
+     * otherwise shifts pending schedule by +days).
+     */
+    suspend fun shiftScheduleForwardByDays(days: Int = 1, planId: Long? = null): Int = withContext(Dispatchers.IO) {
+        val safeDays = days.coerceIn(1, 30)
+        val today = LocalDate.now().toEpochDay()
+        val db = helper.writableDatabase
+        val candidates = queryTasks().filter { t ->
+            !t.isDone && (planId == null || t.planId == planId)
+        }
+        if (candidates.isEmpty()) return@withContext 0
+        val earliestOverdue = candidates.filter { it.dueEpochDay < today }.minOfOrNull { it.dueEpochDay }
+        val delta = if (earliestOverdue != null) {
+            (today - earliestOverdue) + (safeDays - 1)
+        } else {
+            safeDays.toLong()
+        }
+        db.beginTransaction()
+        try {
+            candidates.forEach { t ->
+                val cv = ContentValues().apply { put("due_epoch_day", t.dueEpochDay + delta) }
+                db.update("tasks", cv, "id = ?", arrayOf(t.id.toString()))
+            }
+            if (planId != null) {
+                val plan = _plans.value.firstOrNull { it.id == planId }
+                if (plan != null) {
+                    val pcv = ContentValues().apply { put("start_epoch_day", plan.startEpochDay + delta) }
+                    db.update("roadmap_plans", pcv, "id = ?", arrayOf(planId.toString()))
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        reloadAll()
+        candidates.size
+    }
+
+    /**
+     * 1-Tap Smart Catch-Up: Distributes pending overdue tasks evenly across today .. today + (spanDays - 1)
+     * without shifting future milestones that are still on schedule.
+     */
+    suspend fun spreadOverdueOverNextDays(spanDays: Int = 3, planId: Long? = null): Int = withContext(Dispatchers.IO) {
+        val safeSpan = spanDays.coerceIn(2, 7)
+        val today = LocalDate.now().toEpochDay()
+        val overdue = queryTasks()
+            .filter { !it.isDone && it.dueEpochDay < today && (planId == null || it.planId == planId) }
+            .sortedWith(compareBy({ it.dueEpochDay }, { it.id }))
+        if (overdue.isEmpty()) return@withContext 0
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            overdue.forEachIndexed { idx, t ->
+                val targetDay = today + (idx % safeSpan)
+                val cv = ContentValues().apply { put("due_epoch_day", targetDay) }
+                db.update("tasks", cv, "id = ?", arrayOf(t.id.toString()))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        reloadAll()
+        overdue.size
+    }
+
+    /**
+     * Pins or clears a course expiry / exam target deadline on a RoadmapPlan for live daily pace tracking.
+     */
+    suspend fun setPlanTargetDeadline(planId: Long, targetEpochDay: Long?) = withContext(Dispatchers.IO) {
+        val cv = ContentValues().apply {
+            if (targetEpochDay != null) put("target_end_epoch_day", targetEpochDay)
+            else putNull("target_end_epoch_day")
+        }
+        helper.writableDatabase.update("roadmap_plans", cv, "id = ?", arrayOf(planId.toString()))
+        reloadAll()
+    }
+
+    /**
+     * 1-Tap Spaced Repetition: Schedules +3d and +7d 15-minute recall check-ins for a study topic.
+     */
+    suspend fun scheduleSpacedRepetition(sourceTask: ArcTask): List<ArcTask> = withContext(Dispatchers.IO) {
+        val baseDate = LocalDate.now()
+        val cleanTitle = sourceTask.title.removePrefix("[Revise +3d] ").removePrefix("[Revise +7d] ").trim()
+        val db = helper.writableDatabase
+        val created = mutableListOf<ArcTask>()
+        db.beginTransaction()
+        try {
+            listOf(3 to "+3d", 7 to "+7d").forEach { (offsetDays, tag) ->
+                val recall = ArcTask(
+                    title = "[Revise $tag] $cleanTitle",
+                    subject = sourceTask.subject,
+                    planId = sourceTask.planId,
+                    planName = sourceTask.planName,
+                    kindLabel = "Spaced Recall",
+                    notes = "15-minute spaced repetition recall from ${baseDate}",
+                    dueEpochDay = baseDate.plusDays(offsetDays.toLong()).toEpochDay(),
+                    timeLabel = sourceTask.timeLabel.ifBlank { "15m recall" },
+                    status = TaskStatus.PENDING,
+                    plannedMinutes = 15,
+                    alarmEnabled = sourceTask.alarmEnabled,
+                    alarmHour = sourceTask.alarmHour,
+                    alarmMinute = sourceTask.alarmMinute,
+                    ringtoneUri = sourceTask.ringtoneUri,
+                    ringtoneTitle = sourceTask.ringtoneTitle
+                )
+                val id = db.insert("tasks", null, recall.toValues())
+                if (id > 0) created.add(recall.copy(id = id))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        reloadAll()
+        created
+    }
+
     suspend fun applyRingtoneToAllTasks(uri: String, title: String) = withContext(Dispatchers.IO) {
         val cv = ContentValues().apply {
             put("ringtone_uri", uri)
@@ -249,9 +409,12 @@ class ArcRepository(context: Context) {
         taskId: Long? = null,
         markTaskDone: Boolean = false,
         date: LocalDate = LocalDate.now(),
-        startMillis: Long = System.currentTimeMillis()
+        startMillis: Long = System.currentTimeMillis(),
+        pickupCount: Int = 0,
+        longestStretchSeconds: Int = durationSeconds
     ) = withContext(Dispatchers.IO) {
         val safeSecs = durationSeconds.coerceAtLeast(1)
+        val safeStretch = longestStretchSeconds.coerceIn(1, safeSecs)
         val db = helper.writableDatabase
         val cv = ContentValues().apply {
             if (taskId != null) put("task_id", taskId) else putNull("task_id")
@@ -260,6 +423,8 @@ class ArcRepository(context: Context) {
             put("date_epoch_day", date.toEpochDay())
             put("start_millis", startMillis)
             put("duration_seconds", safeSecs)
+            put("pickup_count", pickupCount.coerceAtLeast(0))
+            put("longest_stretch_seconds", safeStretch)
         }
         db.insert("study_sessions", null, cv)
 
@@ -620,7 +785,9 @@ class ArcRepository(context: Context) {
                         subject = c.getString(c.getColumnIndexOrThrow("subject")),
                         dateEpochDay = c.getLong(c.getColumnIndexOrThrow("date_epoch_day")),
                         startMillis = c.getLong(c.getColumnIndexOrThrow("start_millis")),
-                        durationSeconds = c.getInt(c.getColumnIndexOrThrow("duration_seconds"))
+                        durationSeconds = c.getInt(c.getColumnIndexOrThrow("duration_seconds")),
+                        pickupCount = c.getColumnIndex("pickup_count").let { idx -> if (idx >= 0 && !c.isNull(idx)) c.getInt(idx) else 0 },
+                        longestStretchSeconds = c.getColumnIndex("longest_stretch_seconds").let { idx -> if (idx >= 0 && !c.isNull(idx)) c.getInt(idx) else 0 }
                     )
                 )
             }
@@ -699,6 +866,9 @@ class ArcRepository(context: Context) {
                         title = pc.getString(pc.getColumnIndexOrThrow("title")),
                         sourceLabel = pc.getString(pc.getColumnIndexOrThrow("source_label")),
                         startEpochDay = pc.getLong(pc.getColumnIndexOrThrow("start_epoch_day")),
+                        targetEndEpochDay = pc.getColumnIndex("target_end_epoch_day").let { idx ->
+                            if (idx >= 0 && !pc.isNull(idx)) pc.getLong(idx) else null
+                        },
                         isActive = pc.getInt(pc.getColumnIndexOrThrow("is_active")) == 1,
                         keepSundaysFree = pc.getInt(pc.getColumnIndexOrThrow("keep_sundays_free")) == 1,
                         months = months
@@ -728,5 +898,422 @@ class ArcRepository(context: Context) {
         if (ringtoneUri != null) put("ringtone_uri", ringtoneUri) else putNull("ringtone_uri")
         if (ringtoneTitle != null) put("ringtone_title", ringtoneTitle) else putNull("ringtone_title")
         put("plan_origin", planOriginText)
+    }
+
+    /**
+     * Exports a 100% cross-platform .gtask / .json bundle directly compatible with both
+     * GTask Web App (PWA) and GTask Android (zero cloud servers).
+     */
+    fun exportUniversalSyncJson(themeTitle: String, dailyGoalMinutes: Int): String {
+        val root = JSONObject()
+        root.put("gtaskSyncVersion", 2)
+        root.put("exportedAt", System.currentTimeMillis())
+
+        val settingsObj = JSONObject().apply {
+            put("theme", themeTitle)
+            put("dailyGoalMins", dailyGoalMinutes)
+        }
+        root.put("settings", settingsObj)
+
+        val plansArr = JSONArray()
+        _plans.value.forEach { pl ->
+            val mArr = JSONArray()
+            pl.months.forEach { m ->
+                val wArr = JSONArray()
+                m.weeks.forEach { w ->
+                    val dArr = JSONArray()
+                    w.days.forEach { d ->
+                        dArr.put(JSONObject().apply {
+                            put("id", d.id)
+                            put("idx", d.dayIndex)
+                            put("topic", d.topic)
+                            put("practice", d.practice)
+                            put("done", d.done)
+                        })
+                    }
+                    wArr.put(JSONObject().apply {
+                        put("id", w.id)
+                        put("num", w.weekNumber)
+                        put("title", w.title)
+                        put("days", dArr)
+                    })
+                }
+                val gArr = JSONArray().apply {
+                    m.goals.forEach { g -> put(JSONObject().put("id", g.id).put("title", g.title).put("done", g.done)) }
+                }
+                val cArr = JSONArray().apply {
+                    m.checks.forEach { c -> put(JSONObject().put("id", c.id).put("question", c.question).put("done", c.done)) }
+                }
+                val rArr = JSONArray().apply {
+                    m.resources.forEach { r -> put(JSONObject().put("title", r.title).put("url", r.url)) }
+                }
+                mArr.put(JSONObject().apply {
+                    put("id", m.id)
+                    put("num", m.monthNumber)
+                    put("title", m.title)
+                    put("objective", m.objective)
+                    put("weeks", wArr)
+                    put("goals", gArr)
+                    put("checks", cArr)
+                    put("resources", rArr)
+                })
+            }
+            plansArr.put(JSONObject().apply {
+                put("id", pl.id)
+                put("title", pl.title)
+                put("sourceLabel", pl.sourceLabel)
+                put("startDay", pl.startDate.toString())
+                if (pl.targetEndDate != null) put("targetDay", pl.targetEndDate.toString())
+                put("active", pl.isActive)
+                put("keepSundaysFree", pl.keepSundaysFree)
+                put("months", mArr)
+            })
+        }
+        root.put("plans", plansArr)
+
+        val tasksArr = JSONArray()
+        _tasks.value.forEach { t ->
+            val hhmm = if (t.alarmHour != null && t.alarmMinute != null) {
+                String.format(Locale.US, "%02d:%02d", t.alarmHour, t.alarmMinute)
+            } else if (Regex("^\\d{2}:\\d{2}$").matches(t.timeLabel.trim())) {
+                t.timeLabel.trim()
+            } else ""
+            tasksArr.put(JSONObject().apply {
+                put("id", t.id)
+                put("title", t.title)
+                put("subject", t.subject)
+                if (t.planId != null) put("planId", t.planId) else put("planId", JSONObject.NULL)
+                if (t.planName != null) put("planName", t.planName)
+                if (t.kindLabel != null) put("kindLabel", t.kindLabel)
+                put("notes", t.notes)
+                put("dueDay", t.dueDate.toString())
+                put("time", hhmm)
+                put("timeLabel", t.timeLabel)
+                put("done", t.isDone)
+                put("plannedMins", t.plannedMinutes)
+                put("focusedMins", t.focusedMinutes)
+                put("recur", t.recurrence.label)
+                put("alarm", t.alarmEnabled)
+            })
+        }
+        root.put("tasks", tasksArr)
+
+        val sessArr = JSONArray()
+        _sessions.value.forEach { s ->
+            sessArr.put(JSONObject().apply {
+                put("id", s.id)
+                put("title", s.title)
+                put("subject", s.subject)
+                put("dayKey", s.date.toString())
+                put("startMs", s.startMillis)
+                put("secs", s.durationSeconds)
+                put("pickups", s.pickupCount)
+                put("longestSecs", s.effectiveLongestStretchSeconds)
+            })
+        }
+        root.put("sessions", sessArr)
+        return root.toString(2)
+    }
+
+    /**
+     * Imports a .gtask / .json bundle from GTask Web App or Android, safely deduplicating
+     * existing entries when merge = true. Returns Triple(plansImported, tasksImported, sessionsImported).
+     */
+    suspend fun importUniversalSyncJson(rawJson: String, merge: Boolean = true): Triple<Int, Int, Int> = withContext(Dispatchers.IO) {
+        if (rawJson.length > 6 * 1024 * 1024) throw IllegalArgumentException("Sync file exceeds safe 6 MB limit")
+        val root = JSONObject(rawJson)
+        val db = helper.writableDatabase
+        var plansAdded = 0
+        var tasksAdded = 0
+        var sessionsAdded = 0
+
+        db.beginTransaction()
+        try {
+            if (!merge) {
+                db.delete("study_sessions", null, null)
+                db.delete("tasks", null, null)
+                db.delete("plan_days", null, null)
+                db.delete("plan_weeks", null, null)
+                db.delete("plan_goals", null, null)
+                db.delete("plan_checks", null, null)
+                db.delete("plan_resources", null, null)
+                db.delete("plan_months", null, null)
+                db.delete("roadmap_plans", null, null)
+            }
+
+            val existingPlanTitles = queryPlans().map { it.title.lowercase(Locale.US) }.toMutableSet()
+            val planIdMap = HashMap<Long, Long>()
+            val plansArr = root.optJSONArray("plans") ?: JSONArray()
+
+            for (i in 0 until minOf(plansArr.length(), 100)) {
+                val pl = plansArr.optJSONObject(i) ?: continue
+                val title = pl.optString("title", "Study Plan").take(160).trim().ifEmpty { "Study Plan" }
+                val oldId = pl.optLong("id", -1L)
+                if (merge && title.lowercase(Locale.US) in existingPlanTitles) {
+                    val match = _plans.value.firstOrNull { it.title.equals(title, ignoreCase = true) }
+                    if (match != null && oldId > 0) planIdMap[oldId] = match.id
+                    continue
+                }
+                val startDay = runCatching { LocalDate.parse(pl.optString("startDay")).toEpochDay() }
+                    .getOrDefault(LocalDate.now().toEpochDay())
+                val targetDay = pl.optString("targetDay", "").takeIf { it.isNotBlank() }?.let {
+                    runCatching { LocalDate.parse(it).toEpochDay() }.getOrNull()
+                }
+                val pcv = ContentValues().apply {
+                    put("title", title)
+                    put("source_label", pl.optString("sourceLabel", "Synced").take(80))
+                    put("start_epoch_day", startDay)
+                    if (targetDay != null) put("target_end_epoch_day", targetDay) else putNull("target_end_epoch_day")
+                    put("is_active", if (pl.optBoolean("active", false) && existingPlanTitles.isEmpty()) 1 else 0)
+                    put("keep_sundays_free", if (pl.optBoolean("keepSundaysFree", false)) 1 else 0)
+                }
+                val newPlanId = db.insert("roadmap_plans", null, pcv)
+                if (newPlanId <= 0) continue
+                if (oldId > 0) planIdMap[oldId] = newPlanId
+                existingPlanTitles.add(title.lowercase(Locale.US))
+                plansAdded++
+
+                val monthsArr = pl.optJSONArray("months") ?: JSONArray()
+                for (mi in 0 until minOf(monthsArr.length(), 36)) {
+                    val m = monthsArr.optJSONObject(mi) ?: continue
+                    val mId = db.insert("plan_months", null, ContentValues().apply {
+                        put("plan_id", newPlanId)
+                        put("month_number", m.optInt("num", mi + 1))
+                        put("title", m.optString("title", "Month ${mi + 1}").take(160))
+                        put("objective", m.optString("objective", "").take(500))
+                    })
+                    if (mId <= 0) continue
+
+                    val weeksArr = m.optJSONArray("weeks") ?: JSONArray()
+                    for (wi in 0 until minOf(weeksArr.length(), 12)) {
+                        val w = weeksArr.optJSONObject(wi) ?: continue
+                        val wId = db.insert("plan_weeks", null, ContentValues().apply {
+                            put("month_id", mId)
+                            put("week_number", w.optInt("num", wi + 1))
+                            put("title", w.optString("title", "Week ${wi + 1}").take(160))
+                        })
+                        if (wId <= 0) continue
+                        val daysArr = w.optJSONArray("days") ?: JSONArray()
+                        for (di in 0 until minOf(daysArr.length(), 14)) {
+                            val d = daysArr.optJSONObject(di) ?: continue
+                            db.insert("plan_days", null, ContentValues().apply {
+                                put("week_id", wId)
+                                put("day_index", d.optInt("idx", di + 1))
+                                put("topic", d.optString("topic", "").take(260))
+                                put("practice", d.optString("practice", "").take(400))
+                                put("done", if (d.optBoolean("done", false)) 1 else 0)
+                            })
+                        }
+                    }
+
+                    val goalsArr = m.optJSONArray("goals") ?: JSONArray()
+                    for (gi in 0 until minOf(goalsArr.length(), 40)) {
+                        val g = goalsArr.optJSONObject(gi) ?: continue
+                        db.insert("plan_goals", null, ContentValues().apply {
+                            put("month_id", mId)
+                            put("title", g.optString("title", "").take(240))
+                            put("done", if (g.optBoolean("done", false)) 1 else 0)
+                        })
+                    }
+
+                    val checksArr = m.optJSONArray("checks") ?: JSONArray()
+                    for (ci in 0 until minOf(checksArr.length(), 40)) {
+                        val c = checksArr.optJSONObject(ci) ?: continue
+                        db.insert("plan_checks", null, ContentValues().apply {
+                            put("month_id", mId)
+                            put("question", c.optString("question", "").take(320))
+                            put("done", if (c.optBoolean("done", false)) 1 else 0)
+                        })
+                    }
+                }
+            }
+
+            val existingTaskKeys = queryTasks().map { "${it.dueEpochDay}|${it.title.lowercase(Locale.US)}" }.toMutableSet()
+            val tasksArr = root.optJSONArray("tasks") ?: JSONArray()
+            for (ti in 0 until minOf(tasksArr.length(), 5000)) {
+                val t = tasksArr.optJSONObject(ti) ?: continue
+                val title = t.optString("title", "").take(240).trim()
+                if (title.isEmpty()) continue
+                val dueEpoch = runCatching { LocalDate.parse(t.optString("dueDay")).toEpochDay() }
+                    .getOrDefault(LocalDate.now().toEpochDay())
+                val dedupeKey = "$dueEpoch|${title.lowercase(Locale.US)}"
+                if (merge && dedupeKey in existingTaskKeys) continue
+
+                val timeRaw = t.optString("time", "").trim()
+                val hmParts = timeRaw.split(":")
+                val hr = hmParts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23)
+                val mn = hmParts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59)
+                val timeLabel = t.optString("timeLabel", timeRaw).take(32)
+                val oldPlanId = if (t.isNull("planId")) -1L else t.optLong("planId", -1L)
+                val mappedPlanId = if (oldPlanId > 0) planIdMap[oldPlanId] else null
+                val recur = when (t.optString("recur", "Never")) {
+                    "Daily" -> RecurrenceRule.DAILY
+                    "Weekly" -> RecurrenceRule.WEEKLY
+                    "Weekdays" -> RecurrenceRule.WEEKDAYS
+                    else -> RecurrenceRule.NONE
+                }
+                val alarmOn = t.optBoolean("alarm", false) && hr != null
+                val arcTask = ArcTask(
+                    title = title,
+                    subject = t.optString("subject", "Personal").take(80).ifBlank { "Personal" },
+                    planId = mappedPlanId,
+                    planName = t.optString("planName", "").takeIf { it.isNotBlank() },
+                    kindLabel = t.optString("kindLabel", "").takeIf { it.isNotBlank() },
+                    notes = t.optString("notes", "").take(2000),
+                    dueEpochDay = dueEpoch,
+                    timeLabel = timeLabel,
+                    status = if (t.optBoolean("done", false)) TaskStatus.DONE else TaskStatus.PENDING,
+                    plannedMinutes = t.optInt("plannedMins", 0).coerceIn(0, 1440),
+                    focusedMinutes = t.optInt("focusedMins", 0).coerceIn(0, 100000),
+                    recurrence = recur,
+                    alarmEnabled = alarmOn,
+                    alarmHour = if (alarmOn) hr else null,
+                    alarmMinute = if (alarmOn) (mn ?: 0) else null
+                )
+                if (db.insert("tasks", null, arcTask.toValues()) > 0) {
+                    existingTaskKeys.add(dedupeKey)
+                    tasksAdded++
+                }
+            }
+
+            val existingSessionStarts = querySessions().map { it.startMillis }.toMutableSet()
+            val sessArr = root.optJSONArray("sessions") ?: JSONArray()
+            for (si in 0 until minOf(sessArr.length(), 10000)) {
+                val s = sessArr.optJSONObject(si) ?: continue
+                val startMs = s.optLong("startMs", 0L).let { if (it > 0L) it else System.currentTimeMillis() + si }
+                if (merge && startMs in existingSessionStarts) continue
+                val dayEpoch = runCatching { LocalDate.parse(s.optString("dayKey")).toEpochDay() }
+                    .getOrDefault(LocalDate.now().toEpochDay())
+                val secs = s.optInt("secs", 0).coerceIn(1, 86400)
+                val pickups = s.optInt("pickups", 0).coerceAtLeast(0)
+                val longest = s.optInt("longestSecs", secs).coerceIn(1, secs)
+                val scv = ContentValues().apply {
+                    putNull("task_id")
+                    put("title", s.optString("title", "Focus session").take(240))
+                    put("subject", s.optString("subject", "Focus").take(80))
+                    put("date_epoch_day", dayEpoch)
+                    put("start_millis", startMs)
+                    put("duration_seconds", secs)
+                    put("pickup_count", pickups)
+                    put("longest_stretch_seconds", longest)
+                }
+                if (db.insert("study_sessions", null, scv) > 0) {
+                    existingSessionStarts.add(startMs)
+                    sessionsAdded++
+                }
+            }
+
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        reloadAll()
+        Triple(plansAdded, tasksAdded, sessionsAdded)
+    }
+
+    /**
+     * Generates a compact Deflate+Base64URL Quick-Beam string (`GTASK1:...`, <= ~360 chars) containing
+     * active today/upcoming tasks + recent streak sessions so it fits cleanly inside a single offline QR code!
+     */
+    fun exportQuickBeamCode(dailyGoalMinutes: Int): String {
+        val today = LocalDate.now().toEpochDay()
+        val compactTasks = _tasks.value
+            .filter { !it.isDone && it.dueEpochDay >= today - 2L }
+            .sortedWith(compareBy({ it.dueEpochDay }, { it.alarmHour ?: 99 }, { it.id }))
+            .take(6)
+        val compactSessions = _sessions.value.take(7)
+
+        val obj = JSONObject()
+        obj.put("g", dailyGoalMinutes)
+        val ta = JSONArray()
+        compactTasks.forEach { t ->
+            ta.put(JSONArray().apply {
+                put(t.title.take(36))
+                put(t.subject.take(14))
+                put(t.dueDate.toString())
+                val hhmm = if (t.alarmHour != null && t.alarmMinute != null) {
+                    String.format(Locale.US, "%02d:%02d", t.alarmHour, t.alarmMinute)
+                } else ""
+                put(hhmm)
+            })
+        }
+        obj.put("t", ta)
+        val sa = JSONArray()
+        compactSessions.forEach { s ->
+            sa.put(JSONArray().apply {
+                put(s.date.toString())
+                put(s.durationSeconds)
+                put(s.subject.take(12))
+            })
+        }
+        obj.put("s", sa)
+
+        val rawBytes = obj.toString().toByteArray(Charsets.UTF_8)
+        val deflater = Deflater(Deflater.BEST_COMPRESSION, true)
+        deflater.setInput(rawBytes)
+        deflater.finish()
+        val buf = ByteArray(rawBytes.size + 64)
+        val len = deflater.deflate(buf)
+        deflater.end()
+        val b64 = Base64.encodeToString(buf.copyOf(len), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        return "GTASK1:$b64"
+    }
+
+    /**
+     * Imports either a `GTASK1:` compressed Quick-Beam QR code OR raw `.gtask` JSON text!
+     */
+    suspend fun importQuickBeamOrJson(codeOrJson: String): Triple<Int, Int, Int> = withContext(Dispatchers.IO) {
+        val trimmed = codeOrJson.trim()
+        if (trimmed.startsWith("{")) {
+            return@withContext importUniversalSyncJson(trimmed, merge = true)
+        }
+        if (!trimmed.startsWith("GTASK1:")) {
+            throw IllegalArgumentException("Unrecognized sync code — expected GTASK1:... or .gtask JSON")
+        }
+        val b64 = trimmed.removePrefix("GTASK1:").trim()
+        val compressed = Base64.decode(b64, Base64.URL_SAFE)
+        val inflater = Inflater(true)
+        inflater.setInput(compressed)
+        val out = ByteArray(64 * 1024)
+        val len = inflater.inflate(out)
+        inflater.end()
+        val jsonStr = String(out, 0, len, Charsets.UTF_8)
+        val obj = JSONObject(jsonStr)
+
+        // Expand compact arrays into standard universal sync JSON and merge
+        val expanded = JSONObject()
+        val tasksArr = JSONArray()
+        val ta = obj.optJSONArray("t") ?: JSONArray()
+        for (i in 0 until ta.length()) {
+            val row = ta.optJSONArray(i) ?: continue
+            val timeStr = row.optString(3, "")
+            tasksArr.put(JSONObject().apply {
+                put("title", row.optString(0, "Study task"))
+                put("subject", row.optString(1, "Study"))
+                put("dueDay", row.optString(2, LocalDate.now().toString()))
+                put("time", timeStr)
+                put("alarm", timeStr.isNotBlank())
+                put("done", false)
+            })
+        }
+        expanded.put("tasks", tasksArr)
+
+        val sessArr = JSONArray()
+        val sa = obj.optJSONArray("s") ?: JSONArray()
+        for (i in 0 until sa.length()) {
+            val row = sa.optJSONArray(i) ?: continue
+            val dayStr = row.optString(0, LocalDate.now().toString())
+            val secs = row.optInt(1, 60)
+            sessArr.put(JSONObject().apply {
+                put("title", "Synced Focus")
+                put("subject", row.optString(2, "Focus"))
+                put("dayKey", dayStr)
+                put("startMs", LocalDate.parse(dayStr).toEpochDay() * 86400_000L + i * 1000L + secs)
+                put("secs", secs)
+            })
+        }
+        expanded.put("sessions", sessArr)
+        expanded.put("plans", JSONArray())
+        importUniversalSyncJson(expanded.toString(), merge = true)
     }
 }

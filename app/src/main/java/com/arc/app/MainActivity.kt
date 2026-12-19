@@ -67,10 +67,12 @@ import com.arc.app.domain.ThemePreference
 import com.arc.app.service.AppUpdateInfo
 import com.arc.app.service.AppUpdater
 import com.arc.app.service.FocusPhase
+import com.arc.app.ui.components.AutumnLeavesOverlay
 import com.arc.app.ui.components.ChristmasForestBackdrop
 import com.arc.app.ui.components.ChristmasSnowAndSantaOverlay
 import com.arc.app.ui.components.ConfettiController
 import com.arc.app.ui.components.ConfettiOverlay
+import com.arc.app.ui.components.MonsoonRainOverlay
 import com.arc.app.ui.components.AppUpdateNote
 import com.arc.app.ui.components.GTaskUpdateNotes
 import com.arc.app.ui.components.UpdatesNotificationBottomSheet
@@ -447,8 +449,33 @@ private fun GTaskRootApp(
                                 onMoveOverdueToToday = {
                                     scope.launch {
                                         app.repository.moveOverdueTasksToToday()
+                                        app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
                                         ArcWidgetUpdater.refreshAll(app)
                                         toast("Overdue tasks moved to today")
+                                    }
+                                },
+                                onShiftScheduleOneDay = {
+                                    scope.launch {
+                                        val shifted = app.repository.shiftScheduleForwardByDays(days = 1, planId = activePlan?.id)
+                                        app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
+                                        ArcWidgetUpdater.refreshAll(app)
+                                        toast("Shifted $shifted pending study blocks forward cleanly")
+                                    }
+                                },
+                                onSpreadOverdueThreeDays = {
+                                    scope.launch {
+                                        val count = app.repository.spreadOverdueOverNextDays(spanDays = 3)
+                                        app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
+                                        ArcWidgetUpdater.refreshAll(app)
+                                        toast("Balanced $count overdue blocks across the next 3 days")
+                                    }
+                                },
+                                onScheduleSpacedRepetition = { task ->
+                                    scope.launch {
+                                        val created = app.repository.scheduleSpacedRepetition(task)
+                                        created.filter { it.alarmEnabled }.forEach { app.alarmScheduler.scheduleTaskAlarm(it) }
+                                        ArcWidgetUpdater.refreshAll(app)
+                                        toast("Queued 15m spaced recall for +3d & +7d")
                                     }
                                 },
                                 onOpenStreak = { route = AppRoute.Streak },
@@ -462,6 +489,7 @@ private fun GTaskRootApp(
 
                             MainTab.PLANS -> PlansScreen(
                                 plans = plans,
+                                tasks = tasks,
                                 onOpenPlan = { id -> route = AppRoute.PlanDetail(id) },
                                 onNewPlan = { route = AppRoute.NewPlan },
                                 unreadUpdatesCount = unreadUpdatesCount,
@@ -481,6 +509,10 @@ private fun GTaskRootApp(
                                     onUpdateDraft = { title, subj, taskId, silence, vib, capVol, capPct ->
                                         app.focusManager.updateDraft(title, subj, taskId, silence, vib, capVol, capPct)
                                         app.preferences.update { it.copy(focusCapVolume = capVol, focusVolumeCapPercent = capPct) }
+                                    },
+                                    onUpdateIntervalMinutes = { mins ->
+                                        app.focusManager.updateDraft(intervalMinutes = mins)
+                                        app.preferences.update { it.copy(focusIntervalMinutes = mins) }
                                     },
                                     onArmSession = { app.focusManager.armSession() },
                                     onManualFlipDown = { app.focusManager.onFaceDownDetected() },
@@ -563,6 +595,14 @@ private fun GTaskRootApp(
                                 currentTab = MainTab.FOCUS
                                 route = AppRoute.Tab(MainTab.FOCUS)
                             },
+                            onScheduleSpacedRepetition = { t ->
+                                scope.launch {
+                                    val created = app.repository.scheduleSpacedRepetition(t)
+                                    created.filter { it.alarmEnabled }.forEach { app.alarmScheduler.scheduleTaskAlarm(it) }
+                                    ArcWidgetUpdater.refreshAll(app)
+                                    toast("Queued 15m spaced recall for +3d & +7d")
+                                }
+                            },
                             onDelete = { id ->
                                 scope.launch {
                                     app.alarmScheduler.cancelTaskAlarm(id)
@@ -575,12 +615,36 @@ private fun GTaskRootApp(
 
                         is AppRoute.PlanDetail -> PlanDetailScreen(
                             plan = plans.firstOrNull { it.id == activeRoute.planId },
+                            planTasks = tasks.filter { it.planId == activeRoute.planId },
                             onBack = { route = AppRoute.Tab(MainTab.PLANS) },
                             onSetActive = { id ->
                                 scope.launch {
                                     app.repository.setActivePlan(id)
                                     ArcWidgetUpdater.refreshAll(app)
                                     toast("Plan set as active")
+                                }
+                            },
+                            onSetTargetDeadline = { targetEp ->
+                                scope.launch {
+                                    app.repository.setPlanTargetDeadline(activeRoute.planId, targetEp)
+                                    ArcWidgetUpdater.refreshAll(app)
+                                    toast(if (targetEp != null) "Target deadline pinned" else "Target deadline cleared")
+                                }
+                            },
+                            onShiftPlanOneDay = {
+                                scope.launch {
+                                    val cnt = app.repository.shiftScheduleForwardByDays(days = 1, planId = activeRoute.planId)
+                                    app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
+                                    ArcWidgetUpdater.refreshAll(app)
+                                    toast("Shifted $cnt roadmap blocks forward +1 day")
+                                }
+                            },
+                            onSpreadPlanOverdue = {
+                                scope.launch {
+                                    val cnt = app.repository.spreadOverdueOverNextDays(spanDays = 3, planId = activeRoute.planId)
+                                    app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
+                                    ArcWidgetUpdater.refreshAll(app)
+                                    toast("Spread $cnt overdue blocks across the next 3 days")
                                 }
                             },
                             onDelete = { id ->
@@ -715,9 +779,12 @@ private fun GTaskRootApp(
         // Paper-pop confetti celebration overlay
         ConfettiOverlay(controller = confetti)
 
-        // Christmas Winter Noel falling snow, settling snowdrifts & rare midnight Santa flyby
-        if (settings.theme == ThemePreference.CHRISTMAS_NOEL) {
-            ChristmasSnowAndSantaOverlay(modifier = Modifier.fillMaxSize())
+        // Seasonal ambient overlays: Winter Noel snow & Santa, Monsoon Rain streaks, or Autumn Study leaves
+        when (settings.theme) {
+            ThemePreference.CHRISTMAS_NOEL -> ChristmasSnowAndSantaOverlay(modifier = Modifier.fillMaxSize())
+            ThemePreference.MONSOON_RAIN -> MonsoonRainOverlay(modifier = Modifier.fillMaxSize())
+            ThemePreference.AUTUMN_STUDY -> AutumnLeavesOverlay(modifier = Modifier.fillMaxSize())
+            else -> Unit
         }
 
         // Updates Notification Corner Bottom Sheet

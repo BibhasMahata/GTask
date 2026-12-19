@@ -4,7 +4,22 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.17.1 (Latest Patch) — Crisp Native-DPI & De-Cluttered Home-Screen Widgets
+## v2.18 (Latest) — Study Superpowers, Offline Phone↔Laptop Sync, Weekly Wrapped & Ambient Packs
+### Android & Web App (PWA)
+- **Added (1-Tap Smart Catch-Up Rescheduler):** Shift overdue & upcoming roadmap blocks forward cleanly (`⏭ Shift Schedule +1d`) or distribute missed blocks evenly across the next 3 days (`⚖ Spread Over 3d`) with automatic rolling 21-day Android alarm rescheduling.
+- **Added (Course Expiry / Exam Pace Tracker):** Pin an exam or course access expiry deadline to any roadmap plan to display live countdown days and required daily block velocity (`Xd left · Y blocks/day needed`) across Today, Plans, and Plan Detail.
+- **Added (1-Tap Spaced Repetition Queue):** Tap **`+Revise`** on completed tasks or **`🧠 +3d & +7d`** inside Task Detail to auto-schedule lightweight 15-minute recall check-ins 3 days and 7 days out.
+- **Added (Gentle Interval Buzz & Pick-Up Discipline Stats):** Optional **`25m / 45m / 50m / 60m`** soft pulse inside Focus Mode without pausing the open-ended timer, plus **Pick-Up Discipline** tracking (*Longest Unbroken Stretch*, *Avg Pickups / Session*, and *% Zero-Pickup Deep Work*) in Stats.
+- **Added (Phone ↔ Laptop 100% Offline Sync):** Universal **`.gtask` JSON bundle** export/import and **Quick-Beam QR / `GTASK1:` compressed sync codes** to move roadmaps, timestamped tasks, and streaks between Web and Android with zero cloud servers.
+- **Added (Weekly "Study Wrapped" PNG Card):** 1-tap high-DPI (`1080×1350`) theme-synced weekly summary PNG exporter in Stats (Android `FileProvider` share sheet & Gallery save; Web PNG download).
+- **Added (Seasonal Ambient Themes — 18 Total Themes):** Added **Monsoon Rain** 🌧️ (calm angled raindrops & slate-sky palette) and **Autumn Study** 🍂 (warm mahogany-amber palette & drifting leaves) alongside **Winter Noel**.
+
+### Android Exclusive
+- **Added (System Quick Settings Tile):** Native `FlipFocusTileService` (**"Flip to Focus"**) in the Android notification pull-down shade — tap once from any app to arm the face-down sensor and jump straight into the OLED Focus Dial.
+
+---
+
+## v2.17.1 (Patch) — Crisp Native-DPI & De-Cluttered Home-Screen Widgets
 ### Android
 - **Fixed (Sharpness & Zero Stretching):** Replaced fixed `320px`/`480px` `fitXY` widget bitmaps with dynamic per-instance native-DPI rendering (`getAppWidgetOptions` × device display density + `onAppWidgetOptionsChanged` + `fitCenter`), eliminating upscaling blur and aspect-ratio oval distortion on `1080p`/`1440p` screens and live widget resizes.
 - **Improved (Spacious De-Cluttered Layout):** Increased outer breathing room to `18–20dp`, switched to crisp `sans-serif-medium` / `sans-serif` bold typography hierarchy, replaced noisy nested boxes in the **Up Next Agenda** with clean hairline dividers, removed colliding per-bar top numbers in the **7-Day Rhythm Graph** in favor of clean capsule bars, made the **2×2 Focus Dial** CTA a compact floating pill, and made **35-Day Streak Heatmap** cells true `1:1` rounded squares.

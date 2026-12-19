@@ -96,6 +96,7 @@ fun FocusScreen(
     todayOpenTasks: List<ArcTask>,
     todaySessions: List<StudySession>,
     onUpdateDraft: (title: String, subject: String, taskId: Long?, silence: Boolean, vibrate: Boolean, capVol: Boolean, capPct: Int) -> Unit,
+    onUpdateIntervalMinutes: (Int) -> Unit = {},
     onArmSession: () -> Unit,
     onManualFlipDown: () -> Unit,
     onManualPickUp: () -> Unit,
@@ -118,6 +119,7 @@ fun FocusScreen(
             todayOpenTasks = todayOpenTasks,
             todaySessions = todaySessions,
             onUpdateDraft = onUpdateDraft,
+            onUpdateIntervalMinutes = onUpdateIntervalMinutes,
             onArmSession = onArmSession,
             onLaunchMusicApp = onLaunchMusicApp,
             unreadUpdatesCount = unreadUpdatesCount,
@@ -149,6 +151,7 @@ private fun FocusSetupView(
     todayOpenTasks: List<ArcTask>,
     todaySessions: List<StudySession>,
     onUpdateDraft: (String, String, Long?, Boolean, Boolean, Boolean, Int) -> Unit,
+    onUpdateIntervalMinutes: (Int) -> Unit = {},
     onArmSession: () -> Unit,
     onLaunchMusicApp: (String, String) -> Unit,
     unreadUpdatesCount: Int = 0,
@@ -247,6 +250,27 @@ private fun FocusSetupView(
                             text = "Max $pct%",
                             selected = state.volumeCapPercent == pct,
                             onClick = { onUpdateDraft(state.title, state.subject, state.taskId, state.silenceNotifications, state.vibrateOnFlip, true, pct) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
+            Column(Modifier.fillMaxWidth()) {
+                Text("Gentle interval buzz", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    if (state.intervalBuzzMinutes == 0) "Off · pure open-ended count-up"
+                    else "Soft double-pulse every ${state.intervalBuzzMinutes}m without pausing timer",
+                    color = if (state.intervalBuzzMinutes == 0) p.mute else p.ok,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Off", 25 to "25m", 45 to "45m", 50 to "50m", 60 to "60m").forEach { (mins, lbl) ->
+                        HighContrastChip(
+                            text = lbl,
+                            selected = state.intervalBuzzMinutes == mins,
+                            onClick = { onUpdateIntervalMinutes(mins) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -430,11 +454,11 @@ private fun FocusOledDialView(
                 Spacer(Modifier.height(16.dp))
                 val subText = when (state.phase) {
                     FocusPhase.WAITING -> "⬇ Flip face-down to start"
-                    FocusPhase.RUNNING -> "Started ${state.startedLabel}${if (state.vibrateOnFlip) " · Haptics on" else ""}"
-                    FocusPhase.PAUSED -> "⏸ ${formatDuration(state.elapsedSeconds)} worked so far"
+                    FocusPhase.RUNNING -> "Started ${state.startedLabel}${if (state.intervalBuzzMinutes > 0) " · ${state.intervalBuzzMinutes}m nudge" else ""}"
+                    FocusPhase.PAUSED -> "⏸ ${formatDuration(state.elapsedSeconds)} · ${state.pickupCount} pickup${if (state.pickupCount == 1) "" else "s"} · Best ${formatDuration(state.longestStretchSeconds)}"
                     FocusPhase.SETUP -> ""
                 }
-                Text(subText, color = arcCol, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                Text(subText, color = arcCol, fontSize = 12.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
             }
         }
 

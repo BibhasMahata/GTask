@@ -47,6 +47,8 @@ enum class ThemePreference(
     CYBER_NEON("Cyber Neon", "Neon", 0xFF05070C, 0xFF18E6F2),
     SYNTHWAVE_NEON("Synthwave Pulse", "Neon", 0xFF170B26, 0xFFFF3DBB),
     CHRISTMAS_NOEL("Winter Noel", "Christmas ❄", 0xFF0E1B18, 0xFFD94646),
+    MONSOON_RAIN("Monsoon Rain", "Rain 🌧", 0xFF0D171E, 0xFF38BDF8),
+    AUTUMN_STUDY("Autumn Study", "Leaves 🍂", 0xFF1A110D, 0xFFEA580C),
     CRIMSON_EMBER("Crimson Ember", "5m Streak", 0xFF16090D, 0xFFF43F5E, 150),
     SOLSTICE_GOLD("Solstice Gold", "6m Streak", 0xFF12100B, 0xFFEAB308, 180),
     AURORA_PRISM("Aurora Prism", "9m Streak", 0xFF0B0F1A, 0xFF2DD4BF, 270),
@@ -86,6 +88,7 @@ data class UserSettings(
     val focusVibrateOnFlip: Boolean = true,
     val focusCapVolume: Boolean = true,
     val focusVolumeCapPercent: Int = 35,
+    val focusIntervalMinutes: Int = 0,
     val secureScreenRecents: Boolean = false,
     val privateLockScreenNotifications: Boolean = true,
     val aiEndpointUrl: String = "https://api.openai.com/v1/chat/completions",
@@ -148,11 +151,13 @@ data class RoadmapPlan(
     val title: String,
     val sourceLabel: String = "Typed in",
     val startEpochDay: Long = LocalDate.now().toEpochDay(),
+    val targetEndEpochDay: Long? = null,
     val isActive: Boolean = false,
     val keepSundaysFree: Boolean = true,
     val months: List<PlanMonth> = emptyList()
 ) {
     val startDate: LocalDate get() = LocalDate.ofEpochDay(startEpochDay)
+    val targetEndDate: LocalDate? get() = targetEndEpochDay?.let { LocalDate.ofEpochDay(it) }
     val totalDays: Int get() = months.sumOf { it.totalDays }
     val doneDays: Int get() = months.sumOf { it.doneDays }
     val progressPct: Int get() = if (totalDays == 0) 0 else (doneDays * 100 / totalDays)
@@ -165,9 +170,12 @@ data class StudySession(
     val subject: String = "Focus",
     val dateEpochDay: Long = LocalDate.now().toEpochDay(),
     val startMillis: Long = System.currentTimeMillis(),
-    val durationSeconds: Int = 0
+    val durationSeconds: Int = 0,
+    val pickupCount: Int = 0,
+    val longestStretchSeconds: Int = 0
 ) {
     val durationMinutes: Int get() = (durationSeconds / 60).coerceAtLeast(if (durationSeconds > 0) 1 else 0)
+    val effectiveLongestStretchSeconds: Int get() = if (longestStretchSeconds > 0) longestStretchSeconds else durationSeconds
     val date: LocalDate get() = LocalDate.ofEpochDay(dateEpochDay)
 }
 

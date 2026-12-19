@@ -334,3 +334,146 @@ fun ChristmasSnowAndSantaOverlay(modifier: Modifier = Modifier) {
         }
     }
 }
+
+private data class RainDrop(
+    var x: Float,
+    var y: Float,
+    val len: Float,
+    val speed: Float,
+    val alpha: Float
+)
+
+@Composable
+fun MonsoonRainOverlay(modifier: Modifier = Modifier) {
+    val rng = remember { Random(90210) }
+    val drops = remember {
+        List(44) {
+            RainDrop(
+                x = rng.nextFloat(),
+                y = rng.nextFloat(),
+                len = 0.022f + rng.nextFloat() * 0.026f,
+                speed = 0.62f + rng.nextFloat() * 0.52f,
+                alpha = 0.13f + rng.nextFloat() * 0.16f
+            )
+        }
+    }
+    var frameTick by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(Unit) {
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                if (lastNanos == 0L) {
+                    lastNanos = nanos
+                    return@withFrameNanos
+                }
+                val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                lastNanos = nanos
+                frameTick += dt
+                drops.forEach { d ->
+                    d.y += d.speed * dt
+                    d.x -= 0.08f * dt
+                    if (d.y > 1.05f) {
+                        d.y = -0.05f
+                        d.x = (d.x + 1.29f) % 1.08f
+                    }
+                }
+            }
+        }
+    }
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val _unused = frameTick
+        drops.forEach { d ->
+            val sx = d.x * w
+            val sy = d.y * h
+            drawLine(
+                color = Color(0xFF7DD3FC).copy(alpha = d.alpha),
+                start = Offset(sx, sy),
+                end = Offset(sx - 6f, sy + d.len * h),
+                strokeWidth = 1.6f,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+private data class AutumnLeaf(
+    var x: Float,
+    var y: Float,
+    val sizePx: Float,
+    val speedY: Float,
+    val swayAmp: Float,
+    val swayFreq: Float,
+    val phase: Float,
+    val colorIndex: Int
+)
+
+@Composable
+fun AutumnLeavesOverlay(modifier: Modifier = Modifier) {
+    val rng = remember { Random(45112) }
+    val leaves = remember {
+        List(24) {
+            AutumnLeaf(
+                x = rng.nextFloat(),
+                y = rng.nextFloat(),
+                sizePx = 5.5f + rng.nextFloat() * 5.5f,
+                speedY = 0.045f + rng.nextFloat() * 0.045f,
+                swayAmp = 0.02f + rng.nextFloat() * 0.03f,
+                swayFreq = 1.1f + rng.nextFloat() * 1.3f,
+                phase = rng.nextFloat() * 6.28f,
+                colorIndex = it % 3
+            )
+        }
+    }
+    var tickTime by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(Unit) {
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                if (lastNanos == 0L) {
+                    lastNanos = nanos
+                    return@withFrameNanos
+                }
+                val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                lastNanos = nanos
+                tickTime += dt
+                leaves.forEach { lf ->
+                    lf.y += lf.speedY * dt
+                    if (lf.y > 1.04f) {
+                        lf.y = -0.04f
+                        lf.x = (lf.x + 0.23f) % 1f
+                    }
+                }
+            }
+        }
+    }
+
+    val leafColors = remember {
+        listOf(
+            Color(0xFFEA580C).copy(alpha = 0.34f),
+            Color(0xFFF59E0B).copy(alpha = 0.30f),
+            Color(0xFFB45309).copy(alpha = 0.34f)
+        )
+    }
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val t = tickTime
+        leaves.forEach { lf ->
+            val sx = ((lf.x + sin(t * lf.swayFreq + lf.phase) * lf.swayAmp) * w)
+            val sy = lf.y * h
+            val r = lf.sizePx
+            val col = leafColors[lf.colorIndex]
+            drawOval(
+                color = col,
+                topLeft = Offset(sx - r, sy - r * 0.55f),
+                size = Size(r * 2f, r * 1.1f)
+            )
+        }
+    }
+}

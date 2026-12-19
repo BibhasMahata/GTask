@@ -26,6 +26,8 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.service.quicksettings.Tile
+import android.service.quicksettings.TileService
 import android.view.KeyEvent
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -62,6 +64,9 @@ data class FocusUiState(
     val vibrateOnFlip: Boolean = true,
     val capMusicVolume: Boolean = true,
     val volumeCapPercent: Int = 35,
+    val intervalBuzzMinutes: Int = 0,
+    val pickupCount: Int = 0,
+    val longestStretchSeconds: Int = 0,
     val lastHapticEvent: String = ""
 )
 
@@ -89,6 +94,14 @@ class HapticFlipController(private val context: Context) {
             val v = vibrator ?: return
             if (!v.hasVibrator()) return
             v.vibrate(VibrationEffect.createWaveform(longArrayOf(0L, 45L, 60L, 45L), -1))
+        }
+    }
+
+    fun buzzGentleInterval() {
+        runCatching {
+            val v = vibrator ?: return
+            if (!v.hasVibrator()) return
+            v.vibrate(VibrationEffect.createWaveform(longArrayOf(0L, 35L, 95L, 35L), -1))
         }
     }
 }
@@ -343,6 +356,18 @@ class FocusSessionManager(private val app: ArcApplication) {
     private var detector: FaceDownDetector? = null
     private var accumulatedRunningMs = 0L
     private var activeSegmentStartElapsedMs: Long? = null
+    private var lastIntervalBuzzedSecond: Int = 0
+
+    init {
+        val prefs = app.preferences.settings.value
+        _state.value = _state.value.copy(
+            silenceNotifications = prefs.focusSilenceNotifications,
+            vibrateOnFlip = prefs.focusVibrateOnFlip,
+            capMusicVolume = prefs.focusCapVolume,
+            volumeCapPercent = prefs.focusVolumeCapPercent,
+            intervalBuzzMinutes = prefs.focusIntervalMinutes
+        )
+    }
 
     fun updateDraft(
         title: String = _state.value.title,
@@ -351,7 +376,8 @@ class FocusSessionManager(private val app: ArcApplication) {
         silence: Boolean = _state.value.silenceNotifications,
         vibrate: Boolean = _state.value.vibrateOnFlip,
         capVolume: Boolean = _state.value.capMusicVolume,
-        capPercent: Int = _state.value.volumeCapPercent
+        capPercent: Int = _state.value.volumeCapPercent,
+        intervalMinutes: Int = _state.value.intervalBuzzMinutes
     ) {
         if (_state.value.phase != FocusPhase.SETUP) return
         _state.value = _state.value.copy(
@@ -361,7 +387,8 @@ class FocusSessionManager(private val app: ArcApplication) {
             silenceNotifications = silence,
             vibrateOnFlip = vibrate,
             capMusicVolume = capVolume,
-            volumeCapPercent = capPercent.coerceIn(20, 50)
+            volumeCapPercent = capPercent.coerceIn(20, 50),
+            intervalBuzzMinutes = intervalMinutes.coerceIn(0, 180)
         )
     }
 
@@ -383,6 +410,7 @@ class FocusSessionManager(private val app: ArcApplication) {
         val prefs = app.preferences.settings.value
         accumulatedRunningMs = 0L
         activeSegmentStartElapsedMs = null
+        lastIntervalBuzzedSecond = 0
         _state.value = cur.copy(
             phase = FocusPhase.WAITING,
             title = cur.title.trim().ifBlank { "Focus session" },
@@ -393,8 +421,12 @@ class FocusSessionManager(private val app: ArcApplication) {
             vibrateOnFlip = cur.vibrateOnFlip,
             capMusicVolume = cur.capMusicVolume,
             volumeCapPercent = cur.volumeCapPercent.coerceIn(20, 50),
+            intervalBuzzMinutes = cur.intervalBuzzMinutes.coerceIn(0, 180),
+            pickupCount = 0,
+            longestStretchSeconds = 0,
             lastHapticEvent = ""
         )
+        runCatching { FlipFocusTileService.requestRefresh(app) }
         // Start flip sensor immediately on main thread so flipping works even before/without FGS
         runCatching { ensureDetectorStarted() }
         runCatching {
@@ -425,17 +457,23 @@ class FocusSessionManager(private val app: ArcApplication) {
     fun onFaceUpDetected() {
         val cur = _state.value
         if (cur.phase == FocusPhase.RUNNING) {
+            var segSecs = 0
             activeSegmentStartElapsedMs?.let { startEl ->
-                accumulatedRunningMs += (SystemClock.elapsedRealtime() - startEl).coerceAtLeast(0L)
+                val segMs = (SystemClock.elapsedRealtime() - startEl).coerceAtLeast(0L)
+                segSecs = (segMs / 1000L).toInt()
+                accumulatedRunningMs += segMs
             }
             activeSegmentStartElapsedMs = null
             _state.value = cur.copy(
                 phase = FocusPhase.PAUSED,
                 elapsedSeconds = (accumulatedRunningMs / 1000L).toInt().coerceAtLeast(0),
+                pickupCount = cur.pickupCount + 1,
+                longestStretchSeconds = maxOf(cur.longestStretchSeconds, segSecs),
                 lastHapticEvent = "Vibrated twice · Face-up paused"
             )
             dnd.restoreDnd()
             if (cur.vibrateOnFlip) haptics.buzzFaceUp()
+            runCatching { FlipFocusTileService.requestRefresh(app) }
         }
     }
 
@@ -443,19 +481,38 @@ class FocusSessionManager(private val app: ArcApplication) {
         val cur = _state.value
         if (cur.phase == FocusPhase.RUNNING) {
             val secs = computeCurrentElapsedSeconds()
-            if (secs != cur.elapsedSeconds) {
-                _state.value = cur.copy(elapsedSeconds = secs)
+            val curSegSecs = activeSegmentStartElapsedMs?.let {
+                ((SystemClock.elapsedRealtime() - it).coerceAtLeast(0L) / 1000L).toInt()
+            } ?: 0
+            val bestStretch = maxOf(cur.longestStretchSeconds, curSegSecs)
+            if (secs != cur.elapsedSeconds || bestStretch != cur.longestStretchSeconds) {
+                var hapticNote = cur.lastHapticEvent
+                val intervalSecs = cur.intervalBuzzMinutes * 60
+                if (intervalSecs > 0 && secs > 0 && secs % intervalSecs == 0 && secs != lastIntervalBuzzedSecond) {
+                    lastIntervalBuzzedSecond = secs
+                    haptics.buzzGentleInterval()
+                    hapticNote = "Gentle ${cur.intervalBuzzMinutes}m nudge · Timer still flowing"
+                }
+                _state.value = cur.copy(
+                    elapsedSeconds = secs,
+                    longestStretchSeconds = bestStretch,
+                    lastHapticEvent = hapticNote
+                )
             }
         }
     }
 
     suspend fun finishAndSave(markTaskDone: Boolean) {
+        var finalSegSecs = 0
         activeSegmentStartElapsedMs?.let { startEl ->
-            accumulatedRunningMs += (SystemClock.elapsedRealtime() - startEl).coerceAtLeast(0L)
+            val segMs = (SystemClock.elapsedRealtime() - startEl).coerceAtLeast(0L)
+            finalSegSecs = (segMs / 1000L).toInt()
+            accumulatedRunningMs += segMs
         }
         activeSegmentStartElapsedMs = null
         val cur = _state.value
         val finalSecs = maxOf(cur.elapsedSeconds, (accumulatedRunningMs / 1000L).toInt())
+        val finalLongest = maxOf(cur.longestStretchSeconds, finalSegSecs, if (cur.pickupCount == 0) finalSecs else 0)
         stopServiceAndRestore()
         if (finalSecs > 0) {
             app.repository.logStudySession(
@@ -464,28 +521,38 @@ class FocusSessionManager(private val app: ArcApplication) {
                 durationSeconds = finalSecs,
                 taskId = cur.taskId,
                 markTaskDone = markTaskDone,
-                startMillis = if (cur.startedAtMillis > 0L) cur.startedAtMillis else System.currentTimeMillis()
+                startMillis = if (cur.startedAtMillis > 0L) cur.startedAtMillis else System.currentTimeMillis(),
+                pickupCount = cur.pickupCount,
+                longestStretchSeconds = finalLongest.coerceAtLeast(1)
             )
         }
         accumulatedRunningMs = 0L
+        lastIntervalBuzzedSecond = 0
+        val prefs = app.preferences.settings.value
         _state.value = FocusUiState(
-            silenceNotifications = app.preferences.settings.value.focusSilenceNotifications,
-            vibrateOnFlip = app.preferences.settings.value.focusVibrateOnFlip,
-            capMusicVolume = app.preferences.settings.value.focusCapVolume,
-            volumeCapPercent = app.preferences.settings.value.focusVolumeCapPercent
+            silenceNotifications = prefs.focusSilenceNotifications,
+            vibrateOnFlip = prefs.focusVibrateOnFlip,
+            capMusicVolume = prefs.focusCapVolume,
+            volumeCapPercent = prefs.focusVolumeCapPercent,
+            intervalBuzzMinutes = prefs.focusIntervalMinutes
         )
+        runCatching { FlipFocusTileService.requestRefresh(app) }
     }
 
     fun discardSession() {
         accumulatedRunningMs = 0L
         activeSegmentStartElapsedMs = null
+        lastIntervalBuzzedSecond = 0
         stopServiceAndRestore()
+        val prefs = app.preferences.settings.value
         _state.value = FocusUiState(
-            silenceNotifications = app.preferences.settings.value.focusSilenceNotifications,
-            vibrateOnFlip = app.preferences.settings.value.focusVibrateOnFlip,
-            capMusicVolume = app.preferences.settings.value.focusCapVolume,
-            volumeCapPercent = app.preferences.settings.value.focusVolumeCapPercent
+            silenceNotifications = prefs.focusSilenceNotifications,
+            vibrateOnFlip = prefs.focusVibrateOnFlip,
+            capMusicVolume = prefs.focusCapVolume,
+            volumeCapPercent = prefs.focusVolumeCapPercent,
+            intervalBuzzMinutes = prefs.focusIntervalMinutes
         )
+        runCatching { FlipFocusTileService.requestRefresh(app) }
     }
 
     private fun stopServiceAndRestore() {
@@ -612,5 +679,78 @@ class FocusSessionService : Service() {
         const val ACTION_STOP = "com.arc.app.focus.ACTION_STOP"
         private const val CHANNEL_ID = "gtask_focus_channel"
         private const val NOTIF_ID = 4101
+    }
+}
+
+/**
+ * Android Quick Settings Tile ("Flip to Focus"): 1-tap from the system notification shade
+ * arms the face-down focus sensor immediately and opens the OLED Focus Dial.
+ */
+class FlipFocusTileService : TileService() {
+
+    override fun onStartListening() {
+        super.onStartListening()
+        syncTileState()
+    }
+
+    override fun onClick() {
+        super.onClick()
+        val app = applicationContext as? ArcApplication
+        val phase = app?.focusManager?.state?.value?.phase ?: FocusPhase.SETUP
+        if (phase == FocusPhase.SETUP) {
+            app?.focusManager?.armSession()
+        }
+        syncTileState()
+
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_TAB, "FOCUS")
+            if (phase == FocusPhase.SETUP) {
+                putExtra(MainActivity.EXTRA_ARM_FOCUS, true)
+            }
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val pi = PendingIntent.getActivity(
+                    this,
+                    4821,
+                    openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                startActivityAndCollapse(pi)
+            } else {
+                @Suppress("DEPRECATION")
+                startActivityAndCollapse(openIntent)
+            }
+        }
+    }
+
+    private fun syncTileState() {
+        val tile = qsTile ?: return
+        val app = applicationContext as? ArcApplication
+        val st = app?.focusManager?.state?.value
+        val phase = st?.phase ?: FocusPhase.SETUP
+        tile.state = if (phase == FocusPhase.SETUP) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
+        tile.label = "Flip to Focus"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            tile.subtitle = when (phase) {
+                FocusPhase.WAITING -> "Armed · Flip down"
+                FocusPhase.RUNNING -> "Focusing live"
+                FocusPhase.PAUSED -> "Paused"
+                FocusPhase.SETUP -> "Tap to arm"
+            }
+        }
+        runCatching { tile.updateTile() }
+    }
+
+    companion object {
+        fun requestRefresh(context: Context) {
+            runCatching {
+                requestListeningState(
+                    context,
+                    ComponentName(context, FlipFocusTileService::class.java)
+                )
+            }
+        }
     }
 }

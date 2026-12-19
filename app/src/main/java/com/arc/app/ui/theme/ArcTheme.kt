@@ -123,6 +123,16 @@ fun resolvePalette(pref: ThemePreference, hour: Int, systemDark: Boolean): ArcPa
         line = Color(0xFF243D36), acc = Color(0xFFD94646), accSoft = Color(0xFF3A1B20),
         ok = Color(0xFF4ADE80), okSoft = Color(0xFF153425), warn = Color(0xFFF5C451), warnSoft = Color(0xFF382F16), isDark = true
     )
+    ThemePreference.MONSOON_RAIN -> ArcPalette(
+        bg = Color(0xFF0D171E), card = Color(0xFF152632), ink = Color(0xFFECF6FA), mute = Color(0xFF8AA9BA),
+        line = Color(0xFF223B4B), acc = Color(0xFF38BDF8), accSoft = Color(0xFF123247),
+        ok = Color(0xFF2DD4BF), okSoft = Color(0xFF123535), warn = Color(0xFFFBBF24), warnSoft = Color(0xFF362D16), isDark = true
+    )
+    ThemePreference.AUTUMN_STUDY -> ArcPalette(
+        bg = Color(0xFF1A110D), card = Color(0xFF281A14), ink = Color(0xFFFFF5EC), mute = Color(0xFFC2A08B),
+        line = Color(0xFF3E281E), acc = Color(0xFFEA580C), accSoft = Color(0xFF422012),
+        ok = Color(0xFF84CC16), okSoft = Color(0xFF233314), warn = Color(0xFFF59E0B), warnSoft = Color(0xFF3D2812), isDark = true
+    )
     ThemePreference.CRIMSON_EMBER -> ArcPalette(
         bg = Color(0xFF14090C), card = Color(0xFF211015), ink = Color(0xFFFFEEF1), mute = Color(0xFFC2959F),
         line = Color(0xFF3A1D26), acc = Color(0xFFF43F5E), accSoft = Color(0xFF3F1522),

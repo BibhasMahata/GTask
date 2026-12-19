@@ -94,6 +94,9 @@ fun TodayScreen(
     onStartFocusTask: (ArcTask) -> Unit,
     onAddTask: (ArcTask) -> Unit,
     onMoveOverdueToToday: () -> Unit,
+    onShiftScheduleOneDay: () -> Unit = {},
+    onSpreadOverdueThreeDays: () -> Unit = {},
+    onScheduleSpacedRepetition: (ArcTask) -> Unit = {},
     onOpenStreak: () -> Unit,
     autoOpenQuickAdd: Boolean = false,
     onConsumedQuickAdd: () -> Unit = {},
@@ -216,8 +219,10 @@ fun TodayScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
+                            val planTasks = tasks.filter { it.planId == activePlan.id }
+                            val livePct = if (planTasks.isNotEmpty()) (planTasks.count { it.isDone } * 100 / planTasks.size) else activePlan.progressPct
                             Text(
-                                "Plan in use: ${activePlan.title} · ${activePlan.progressPct}%",
+                                "Plan in use: ${activePlan.title} · $livePct%",
                                 color = p.ink,
                                 fontSize = 13.sp,
                                 maxLines = 1,
@@ -235,6 +240,32 @@ fun TodayScreen(
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        val targetEpoch = activePlan.targetEndEpochDay
+                        if (targetEpoch != null) {
+                            val daysLeft = (targetEpoch - todayEpoch).toInt().coerceAtLeast(1)
+                            val remBlocks = tasks.count { it.planId == activePlan.id && !it.isDone }
+                            val perDay = String.format(java.util.Locale.US, "%.1f", remBlocks.toFloat() / daysLeft.toFloat())
+                            val targetFmt = LocalDate.ofEpochDay(targetEpoch).format(DateTimeFormatter.ofPattern("MMM d"))
+                            val tight = (remBlocks.toFloat() / daysLeft.toFloat()) > 2.2f
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Deadline $targetFmt (${daysLeft}d left)",
+                                    color = p.mute,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    if (remBlocks == 0) "✓ Finished ahead!" else "${if (tight) "⚡" else "✓"} $perDay blocks/day needed",
+                                    color = if (tight) p.warn else p.ok,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -334,17 +365,38 @@ fun TodayScreen(
                     ) {
                         Column(Modifier.padding(12.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Overdue · ${overdue.size}", color = p.warn, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("Overdue · ${overdue.size} missed", color = p.warn, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 Text(
-                                    "Move to today",
-                                    color = p.acc,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    "Move all to today",
+                                    color = p.mute,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.clickable(onClick = onMoveOverdueToToday)
                                 )
                             }
                             overdue.take(3).forEach { t ->
-                                Text("• ${t.title}", color = p.ink, fontSize = 13.5.sp, modifier = Modifier.padding(top = 4.dp))
+                                Text("• ${t.title}", color = p.ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = onShiftScheduleOneDay,
+                                    modifier = Modifier.weight(1f).height(36.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                                ) {
+                                    Text("⏭ Shift Schedule +1d", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = onSpreadOverdueThreeDays,
+                                    modifier = Modifier.weight(1f).height(36.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    border = BorderStroke(1.dp, p.warn.copy(alpha = 0.5f))
+                                ) {
+                                    Text("⚖ Spread Over 3d", color = p.ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -376,7 +428,8 @@ fun TodayScreen(
                                 task = task,
                                 onToggle = { onToggleTask(task) },
                                 onOpen = { onOpenTask(task.id) },
-                                onFocus = { onStartFocusTask(task) }
+                                onFocus = { onStartFocusTask(task) },
+                                onRevise = { onScheduleSpacedRepetition(task) }
                             )
                             if (idx < filteredTasks.lastIndex) {
                                 HorizontalDivider(color = p.line, modifier = Modifier.padding(horizontal = 10.dp))
@@ -419,7 +472,8 @@ private fun TaskRowItem(
     task: ArcTask,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
-    onFocus: () -> Unit
+    onFocus: () -> Unit,
+    onRevise: () -> Unit = {}
 ) {
     val p = LocalArcPalette.current
     Row(
@@ -480,6 +534,23 @@ private fun TaskRowItem(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Outlined.PlayArrow, contentDescription = "Focus", tint = p.acc, modifier = Modifier.size(19.dp))
+            }
+        } else if (task.kindLabel != "Spaced Recall") {
+            Spacer(Modifier.width(6.dp))
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(onClick = onRevise),
+                color = p.okSoft,
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text(
+                    "+Revise",
+                    color = p.ok,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                )
             }
         }
     }
@@ -613,6 +684,7 @@ fun TaskDetailScreen(
     onUpdate: (ArcTask) -> Unit,
     onToggleDone: (ArcTask) -> Unit,
     onStartFocus: (ArcTask) -> Unit,
+    onScheduleSpacedRepetition: (ArcTask) -> Unit = {},
     onDelete: (Long) -> Unit
 ) {
     val p = LocalArcPalette.current
@@ -696,9 +768,37 @@ fun TaskDetailScreen(
                 DetailRow("Subject", task.subject)
             }
 
-            SectionLabel("Focus")
+            SectionLabel("Focus & Spaced Recall")
             ArcCard(padding = 12.dp) {
                 DetailRow("Focused so far", "${task.focusedMinutes} min")
+                if (task.kindLabel != "Spaced Recall") {
+                    HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Spaced Repetition", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("Auto-queue 15m recall check-ins in +3d & +7d", color = p.mute, fontSize = 12.sp)
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { onScheduleSpacedRepetition(task) },
+                            color = p.okSoft,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                "🧠 +3d & +7d",
+                                color = p.ok,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             SectionLabel("Alarm")

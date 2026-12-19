@@ -2,7 +2,10 @@ package com.arc.app.ui.screens
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
@@ -64,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -76,6 +80,7 @@ import com.arc.app.R
 import com.arc.app.domain.AppIconOption
 import com.arc.app.domain.ThemePreference
 import com.arc.app.domain.UserSettings
+import com.arc.app.security.QrMatrixGenerator
 import com.arc.app.security.SafeUriLauncher
 import com.arc.app.service.AppUpdateInfo
 import com.arc.app.service.AppUpdater
@@ -85,9 +90,13 @@ import com.arc.app.ui.components.ArcCard
 import com.arc.app.ui.components.HighContrastChip
 import com.arc.app.ui.components.SectionLabel
 import com.arc.app.ui.theme.LocalArcPalette
+import com.arc.app.widget.ActivePlanWidgetProvider
+import com.arc.app.widget.ArcWidgetUpdater
+import com.arc.app.widget.StreakHeatmapWidgetProvider
 import com.arc.app.widget.StudyBreakdownWidgetProvider
 import com.arc.app.widget.StudyCounterWidgetProvider
 import com.arc.app.widget.TaskReminderWidgetProvider
+import java.time.LocalDate
 
 @Composable
 fun SettingsScreen(
@@ -117,6 +126,50 @@ fun SettingsScreen(
     var aiModel by remember(settings.aiModelName) { mutableStateOf(settings.aiModelName) }
     var aiApiKeyInput by remember { mutableStateOf("") }
     var confirmClearData by remember { mutableStateOf(false) }
+    var showQrBeamDialog by remember { mutableStateOf(false) }
+    var qrBeamPasteInput by remember { mutableStateOf("") }
+
+    val exportSyncLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                val json = app.repository.exportUniversalSyncJson(
+                    themeTitle = settings.theme.title,
+                    dailyGoalMinutes = settings.dailyStudyGoalMinutes
+                )
+                ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+                onToast("Exported .gtask sync bundle (ready for Web or Android)")
+            }.onFailure { err ->
+                onToast("Export failed: ${err.message ?: "storage error"}")
+            }
+        }
+    }
+
+    val importSyncLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val raw = ctx.contentResolver.openInputStream(uri)?.use { inp ->
+                        inp.readBytes().let { bytes ->
+                            if (bytes.size > 6 * 1024 * 1024) throw IllegalArgumentException("File exceeds 6 MB limit")
+                            String(bytes, Charsets.UTF_8)
+                        }
+                    } ?: throw IllegalArgumentException("Could not read sync file")
+                    val (pl, tk, ss) = app.repository.importUniversalSyncJson(raw, merge = true)
+                    app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
+                    ArcWidgetUpdater.refreshAll(app)
+                    onToast("Synced +$pl plans, +$tk tasks, +$ss sessions!")
+                }.onFailure { err ->
+                    onToast("Import failed: ${err.message ?: "invalid .gtask/.json file"}")
+                }
+            }
+        }
+    }
 
     val ringtoneLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
@@ -312,8 +365,47 @@ fun SettingsScreen(
                 }
             }
 
-            // LOOK — all 16 live themes (12 core incl. Winter Noel + 4 exclusive streak-unlock themes)
-            SectionLabel("Look · 16 live themes")
+            // PHONE <-> LAPTOP OFFLINE SYNC (.gtask & QR Quick-Beam)
+            SectionLabel("Phone ↔ Laptop Offline Sync")
+            ArcCard(padding = 14.dp) {
+                Text("100% Offline Transfer (Zero Cloud)", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Move full roadmaps, timestamped tasks & streaks between GTask Web App and Android via a .gtask bundle or Quick-Beam QR code.",
+                    color = p.mute,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { exportSyncLauncher.launch("gtask-sync-${LocalDate.now()}.gtask.json") },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.acc)
+                    ) {
+                        Text("Export .gtask", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = { importSyncLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line)
+                    ) {
+                        Text("Import .gtask", color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showQrBeamDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, p.acc.copy(alpha = 0.45f))
+                ) {
+                    Text("📷 Quick-Beam QR & Sync Code", color = p.acc, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // LOOK — all 18 live themes (14 core incl. Winter Noel, Monsoon Rain, Autumn Study + 4 streak-unlock themes)
+            SectionLabel("Look · 18 live themes")
             val themes = ThemePreference.entries
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 themes.chunked(2).forEach { pair ->
@@ -601,13 +693,17 @@ fun SettingsScreen(
             }
 
             // HOME SCREEN WIDGETS
-            SectionLabel("Home Screen Widgets")
+            SectionLabel("Home Screen Widgets · 5 Styles")
             ArcCard(padding = 14.dp) {
-                WidgetRow("Study Time", "Today's focus total + streak") { requestPinWidget(StudyCounterWidgetProvider::class.java, "Study Time") }
+                WidgetRow("Focus Goal Dial (2×2)", "Radial goal progress + 1-tap Flip Focus") { requestPinWidget(StudyCounterWidgetProvider::class.java, "Focus Goal Dial") }
                 HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
-                WidgetRow("Subjects", "Top 7-day study breakdown") { requestPinWidget(StudyBreakdownWidgetProvider::class.java, "Subjects") }
+                WidgetRow("Study Rhythm Graph (4×2)", "Interactive 7-day bars ⇄ Top 3 subjects") { requestPinWidget(StudyBreakdownWidgetProvider::class.java, "Study Rhythm Graph") }
                 HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
-                WidgetRow("Today & Upcoming", "Pending task checklist") { requestPinWidget(TaskReminderWidgetProvider::class.java, "Today & Upcoming") }
+                WidgetRow("Up Next & Agenda (4×3)", "Checkable home-screen task list & Focus play") { requestPinWidget(TaskReminderWidgetProvider::class.java, "Up Next Agenda") }
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
+                WidgetRow("35-Day Streak Heatmap (4×2)", "5-week consistency matrix + active crest") { requestPinWidget(StreakHeatmapWidgetProvider::class.java, "Streak Heatmap") }
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
+                WidgetRow("Active Study Roadmap (4×2)", "Course milestone bar + next scheduled block") { requestPinWidget(ActivePlanWidgetProvider::class.java, "Active Study Roadmap") }
             }
 
             // PRIVACY & SECURITY
@@ -745,6 +841,85 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(28.dp))
         }
+    }
+
+    if (showQrBeamDialog) {
+        val beamCode = remember(showQrBeamDialog) {
+            app.repository.exportQuickBeamCode(settings.dailyStudyGoalMinutes)
+        }
+        val qrBitmap = remember(beamCode) {
+            runCatching { QrMatrixGenerator.encodeToBitmap(beamCode, 460) }.getOrNull()
+        }
+        AlertDialog(
+            onDismissRequest = { showQrBeamDialog = false },
+            containerColor = p.card,
+            title = { Text("Quick-Beam QR & Offline Sync", color = p.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Scan this QR with your phone camera / laptop scanner, or copy & paste the GTASK1 sync code in the GTask Web App (Settings → Phone ↔ Laptop Sync).",
+                        color = p.mute,
+                        fontSize = 12.sp
+                    )
+                    if (qrBitmap != null) {
+                        Image(
+                            bitmap = qrBitmap.asImageBitmap(),
+                            contentDescription = "Quick-Beam QR Code",
+                            modifier = Modifier
+                                .size(196.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, p.line, RoundedCornerShape(14.dp))
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val cb = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cb?.setPrimaryClip(ClipData.newPlainText("GTask Sync Code", beamCode))
+                            onToast("Quick-Beam code copied to clipboard")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Copy This Device's Sync Code", color = p.acc, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                    HorizontalDivider(color = p.line)
+                    OutlinedTextField(
+                        value = qrBeamPasteInput,
+                        onValueChange = { qrBeamPasteInput = it },
+                        label = { Text("Paste GTASK1:... code from Laptop/Phone") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                if (qrBeamPasteInput.isNotBlank()) {
+                    TextButton(onClick = {
+                        val code = qrBeamPasteInput.trim()
+                        scope.launch {
+                            runCatching {
+                                val (pl, tk, ss) = app.repository.importQuickBeamOrJson(code)
+                                app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
+                                ArcWidgetUpdater.refreshAll(app)
+                                qrBeamPasteInput = ""
+                                showQrBeamDialog = false
+                                onToast("Beamed +$pl plans, +$tk tasks, +$ss sessions!")
+                            }.onFailure { err ->
+                                onToast(err.message ?: "Invalid Quick-Beam code")
+                            }
+                        }
+                    }) { Text("Import Code", color = p.ok, fontWeight = FontWeight.Bold) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showQrBeamDialog = false }) { Text("Close", color = p.ink) }
+            }
+        )
     }
 
     if (confirmClearData) {

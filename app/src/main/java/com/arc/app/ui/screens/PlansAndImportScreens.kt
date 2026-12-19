@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arc.app.ArcApplication
+import com.arc.app.domain.ArcTask
 import com.arc.app.domain.ParsedDayDraft
 import com.arc.app.domain.ParsedMonthDraft
 import com.arc.app.domain.ParsedRoadmapDraft
@@ -78,6 +80,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun PlansScreen(
     plans: List<RoadmapPlan>,
+    tasks: List<ArcTask> = emptyList(),
     onOpenPlan: (Long) -> Unit,
     onNewPlan: () -> Unit,
     unreadUpdatesCount: Int = 0,
@@ -86,6 +89,7 @@ fun PlansScreen(
     onOpenSettings: () -> Unit
 ) {
     val p = LocalArcPalette.current
+    val todayEpoch = LocalDate.now().toEpochDay()
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(p.screenBg),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 32.dp),
@@ -119,6 +123,8 @@ fun PlansScreen(
         } else {
             items(plans.size) { idx ->
                 val plan = plans[idx]
+                val pTasks = tasks.filter { it.planId == plan.id }
+                val pct = if (pTasks.isNotEmpty()) (pTasks.count { it.isDone } * 100 / pTasks.size) else plan.progressPct
                 ArcCard(onClick = { onOpenPlan(plan.id) }) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f)) {
@@ -144,13 +150,21 @@ fun PlansScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     WavyProgressBar(
-                        progress = plan.progressPct / 100f,
-                        color = if (plan.progressPct >= 100) p.ok else p.acc
+                        progress = pct / 100f,
+                        color = if (pct >= 100) p.ok else p.acc
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${plan.progressPct}% done", color = p.mute, fontSize = 12.sp)
-                        Text("${plan.months.size} month${if (plan.months.size == 1) "" else "s"} · ${plan.totalDays} days", color = p.mute, fontSize = 12.sp)
+                        Text("$pct% done", color = p.mute, fontSize = 12.sp)
+                        val targetEp = plan.targetEndEpochDay
+                        if (targetEp != null) {
+                            val dLeft = (targetEp - todayEpoch).toInt().coerceAtLeast(1)
+                            val rem = pTasks.count { !it.isDone }
+                            val rate = String.format(java.util.Locale.US, "%.1f", rem.toFloat() / dLeft.toFloat())
+                            Text("🎯 ${dLeft}d left · $rate/day", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        } else {
+                            Text("${plan.months.size} month${if (plan.months.size == 1) "" else "s"} · ${plan.totalDays} days", color = p.mute, fontSize = 12.sp)
+                        }
                     }
                 }
             }
@@ -172,8 +186,12 @@ fun PlansScreen(
 @Composable
 fun PlanDetailScreen(
     plan: RoadmapPlan?,
+    planTasks: List<ArcTask> = emptyList(),
     onBack: () -> Unit,
     onSetActive: (Long) -> Unit,
+    onSetTargetDeadline: (Long?) -> Unit = {},
+    onShiftPlanOneDay: () -> Unit = {},
+    onSpreadPlanOverdue: () -> Unit = {},
     onDelete: (Long) -> Unit,
     onToggleGoal: (Long, Boolean) -> Unit,
     onToggleCheck: (Long, Boolean) -> Unit,
@@ -182,6 +200,7 @@ fun PlanDetailScreen(
     val p = LocalArcPalette.current
     val ctx = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
+    val todayEpoch = LocalDate.now().toEpochDay()
 
     if (plan == null) {
         Box(Modifier.fillMaxSize().background(p.bg), contentAlignment = Alignment.Center) {
@@ -207,15 +226,121 @@ fun PlanDetailScreen(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val livePct = if (planTasks.isNotEmpty()) (planTasks.count { it.isDone } * 100 / planTasks.size) else plan.progressPct
+            val remBlocks = planTasks.count { !it.isDone }
+            val overdueCount = planTasks.count { !it.isDone && it.dueEpochDay < todayEpoch }
+
             ArcCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${plan.progressPct}% done", color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("$livePct% done (${planTasks.count { it.isDone }}/${planTasks.size.coerceAtLeast(plan.totalDays)} blocks)", color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text(if (plan.isActive) "In use" else "Archived", color = if (plan.isActive) p.ok else p.mute, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(10.dp))
-                WavyProgressBar(progress = plan.progressPct / 100f, color = p.acc)
+                WavyProgressBar(progress = livePct / 100f, color = p.acc)
                 Spacer(Modifier.height(8.dp))
                 Text("Started ${plan.startDate.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))} · ${plan.sourceLabel}", color = p.mute, fontSize = 12.sp)
+            }
+
+            // Course Expiry / Exam Pace Tracker + Smart Catch-Up Rescheduler
+            ArcCard(padding = 14.dp) {
+                Text("Course Expiry / Exam Pace & Catch-Up", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                val targetEp = plan.targetEndEpochDay
+                if (targetEp != null) {
+                    val dLeft = (targetEp - todayEpoch).toInt().coerceAtLeast(1)
+                    val perDay = remBlocks.toFloat() / dLeft.toFloat()
+                    val perDayFmt = String.format(java.util.Locale.US, "%.1f", perDay)
+                    val tight = perDay > 2.2f
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Target: ${LocalDate.ofEpochDay(targetEp).format(DateTimeFormatter.ofPattern("MMM d, yyyy"))} (${dLeft}d left)",
+                                color = p.ink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text("$remBlocks blocks remaining", color = p.mute, fontSize = 12.sp)
+                        }
+                        Surface(
+                            color = if (tight) p.warnSoft else p.okSoft,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                if (remBlocks == 0) "✓ Complete" else "$perDayFmt / day",
+                                color = if (tight) p.warn else p.ok,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = { onSetTargetDeadline(targetEp - 7L) }) { Text("-7d", color = p.acc, fontSize = 12.sp) }
+                        TextButton(onClick = { onSetTargetDeadline(targetEp + 7L) }) { Text("+7d", color = p.acc, fontSize = 12.sp) }
+                        TextButton(onClick = { onSetTargetDeadline(targetEp + 30L) }) { Text("+30d", color = p.acc, fontSize = 12.sp) }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { onSetTargetDeadline(null) }) { Text("Clear", color = p.mute, fontSize = 12.sp) }
+                    }
+                } else {
+                    Text("Pin an exam or course expiry date to calculate exact daily block pace:", color = p.mute, fontSize = 12.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val autoEnd = (planTasks.maxOfOrNull { it.dueEpochDay } ?: (plan.startEpochDay + plan.totalDays.coerceAtLeast(14)))
+                        listOf("Plan End" to autoEnd, "+30d" to (todayEpoch + 30L), "+60d" to (todayEpoch + 60L), "+90d" to (todayEpoch + 90L)).forEach { (lbl, ep) ->
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onSetTargetDeadline(ep) },
+                                color = p.accSoft,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    lbl,
+                                    color = p.acc,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(vertical = 7.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onShiftPlanOneDay,
+                        modifier = Modifier.weight(1f).height(38.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                    ) {
+                        Text("⏭ Shift Plan +1d", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (overdueCount > 0) {
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(BorderStroke(1.dp, p.warn.copy(alpha = 0.5f)), RoundedCornerShape(10.dp))
+                                .clickable(onClick = onSpreadPlanOverdue),
+                            color = p.warnSoft,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("⚖ Spread $overdueCount Over 3d", color = p.warn, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
             }
 
             plan.months.forEachIndexed { mi, month ->

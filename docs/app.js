@@ -1,11 +1,11 @@
-/* GTask Web App (PWA) v2.17.1 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.18 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.17.1';
-  const ANDROID_APK_VERSION = '2.17.1';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.17.1';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.17.1/GTask-v2.17.1-release.apk';
+  const WEB_APP_VERSION = '2.18';
+  const ANDROID_APK_VERSION = '2.18';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.18';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.18/GTask-v2.18-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const WEB_VERSION_MANIFEST = './version.json';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
@@ -14,6 +14,13 @@
   const IDB_NAME = 'gtask_crypto_vault';
 
   const APP_UPDATES = [
+    {
+      id: '2.18',
+      ver: 'v2.18',
+      kind: 'new',
+      title: 'Study Superpowers, Offline Phone↔Laptop Sync & Weekly Wrapped',
+      desc: '8 major additions across Android & Web: 1-tap Smart Catch-Up Rescheduler, Course Expiry / Exam Pace Tracker, +3d/+7d Spaced Repetition, Android Quick Settings Flip-to-Focus Tile, Gentle Interval Buzz, Pick-Up Discipline Stats, 100% offline .gtask & QR Quick-Beam sync, Weekly Study Wrapped PNG share cards, and Monsoon Rain & Autumn Study ambient themes!'
+    },
     {
       id: '2.17.1',
       ver: 'v2.17.1',
@@ -244,6 +251,7 @@
       combineOneTask: typeof rawS.combineOneTask === 'boolean' ? rawS.combineOneTask : true,
       focusSilence: typeof rawS.focusSilence === 'boolean' ? rawS.focusSilence : true,
       focusVibrate: typeof rawS.focusVibrate === 'boolean' ? rawS.focusVibrate : true,
+      focusIntervalMins: Number.isFinite(Number(rawS.focusIntervalMins)) ? Math.max(0, Math.min(180, Math.round(Number(rawS.focusIntervalMins)))) : 0,
       alarmTone: validTones.includes(rawS.alarmTone) ? rawS.alarmTone : 'marimba',
       morningSummary: typeof rawS.morningSummary === 'boolean' ? rawS.morningSummary : true,
       eveningCheckin: typeof rawS.eveningCheckin === 'boolean' ? rawS.eveningCheckin : true,
@@ -289,7 +297,9 @@
         subject: sanitizeStr(s.subject, 80, 'Focus'),
         dayKey: sanitizeDayKey(s.dayKey, toDayKey()),
         startMs: Number.isFinite(Number(s.startMs)) ? Number(s.startMs) : Date.now(),
-        secs: Number.isFinite(Number(s.secs)) ? Math.max(0, Math.min(86400, Math.round(Number(s.secs)))) : 0
+        secs: Number.isFinite(Number(s.secs)) ? Math.max(0, Math.min(86400, Math.round(Number(s.secs)))) : 0,
+        pickups: Number.isFinite(Number(s.pickups)) ? Math.max(0, Math.round(Number(s.pickups))) : 0,
+        longestSecs: Number.isFinite(Number(s.longestSecs)) ? Math.max(0, Math.round(Number(s.longestSecs))) : 0
       };
     }).filter(Boolean);
 
@@ -331,6 +341,7 @@
         title: sanitizeStr(pl.title, 160, 'Study Plan'),
         sourceLabel: sanitizeStr(pl.sourceLabel, 80, 'Imported'),
         startDay: sanitizeDayKey(pl.startDay, toDayKey()),
+        targetDay: pl.targetDay ? sanitizeDayKey(pl.targetDay, '') : '',
         active: Boolean(pl.active),
         months
       };
@@ -353,6 +364,8 @@
     'Cyber Neon':      { sw: ['#05070C', '#18E6F2'], kind: 'Neon', p: { bg: '#05070C', card: '#0E1320', ink: '#E8FDFF', mute: '#7EA2B0', line: '#1C293B', acc: '#06B6D4', accSoft: '#102C36', ok: '#39E58C', okSoft: '#103022', warn: '#FFD166', warnSoft: '#332A14', dark: true } },
     'Synthwave Pulse': { sw: ['#170B26', '#FF3DBB'], kind: 'Neon', p: { bg: '#170B26', card: '#231238', ink: '#FCEEFF', mute: '#B394C9', line: '#3A2159', acc: '#FF3DBB', accSoft: '#3D1640', ok: '#4ADE80', okSoft: '#173324', warn: '#FBBF24', warnSoft: '#3B2C16', dark: true } },
     'Winter Noel':     { sw: ['#0E1B18', '#D94646'], kind: 'Christmas ❄', p: { bg: '#0E1B18', card: '#162723', ink: '#F8FAFC', mute: '#9FB6AF', line: '#243D36', acc: '#D94646', accSoft: '#3A1B20', ok: '#4ADE80', okSoft: '#153425', warn: '#F5C451', warnSoft: '#382F16', dark: true } },
+    'Monsoon Rain':    { sw: ['#0D171E', '#38BDF8'], kind: 'Rain 🌧', p: { bg: '#0D171E', card: '#152632', ink: '#ECF6FA', mute: '#8AA9BA', line: '#223B4B', acc: '#38BDF8', accSoft: '#123247', ok: '#2DD4BF', okSoft: '#123535', warn: '#FBBF24', warnSoft: '#362D16', dark: true } },
+    'Autumn Study':    { sw: ['#1A110D', '#EA580C'], kind: 'Leaves 🍂', p: { bg: '#1A110D', card: '#281A14', ink: '#FFF5EC', mute: '#C2A08B', line: '#3E281E', acc: '#EA580C', accSoft: '#422012', ok: '#84CC16', okSoft: '#233314', warn: '#F59E0B', warnSoft: '#3D2812', dark: true } },
     'Crimson Ember':   { sw: ['#16090D', '#F43F5E'], kind: '5m Streak', reqDays: 150, p: { bg: '#14090C', card: '#211015', ink: '#FFEEF1', mute: '#C2959F', line: '#3A1D26', acc: '#F43F5E', accSoft: '#3F1522', ok: '#4ADE80', okSoft: '#173124', warn: '#FB923C', warnSoft: '#3D2214', dark: true } },
     'Solstice Gold':   { sw: ['#12100B', '#EAB308'], kind: '6m Streak', reqDays: 180, p: { bg: '#110F0A', card: '#1D1911', ink: '#FFFAEB', mute: '#B8AD92', line: '#332C1D', acc: '#EAB308', accSoft: '#382D11', ok: '#52C483', okSoft: '#193224', warn: '#F59E0B', warnSoft: '#3A2912', dark: true } },
     'Aurora Prism':    { sw: ['#0B0F1A', '#2DD4BF'], kind: '9m Streak', reqDays: 270, p: { bg: '#0A0F1A', card: '#121B2E', ink: '#EEF7FF', mute: '#8CA3C0', line: '#21314F', acc: '#2DD4BF', accSoft: '#12363A', ok: '#34D399', okSoft: '#133329', warn: '#A855F7', warnSoft: '#2B1C45', dark: true } },
@@ -1561,6 +1574,13 @@
     focusTicker = setInterval(() => {
       if (UI.focus.phase === 'running') {
         UI.focus.secs++;
+        const curSeg = UI.focus.secs - (UI.focus.segBaseSecs || 0);
+        if (curSeg > (UI.focus.longestSecs || 0)) UI.focus.longestSecs = curSeg;
+        const intMins = DB.settings.focusIntervalMins || 0;
+        if (intMins > 0 && UI.focus.secs > 0 && UI.focus.secs % (intMins * 60) === 0) {
+          playVibrationSound('up');
+          toast(`Gentle ${intMins}m nudge · Keep flowing or stretch`);
+        }
         renderFocusOverlayOnly();
       }
     }, 1000);
@@ -1577,6 +1597,9 @@
     const title = UI.focus.title.trim() || 'Deep Focus Session';
     UI.focus.title = title;
     UI.focus.secs = 0;
+    UI.focus.pickups = 0;
+    UI.focus.longestSecs = 0;
+    UI.focus.segBaseSecs = 0;
     UI.focus.startedAtLabel = '';
     UI.focus.startedMs = 0;
     UI.focus.phase = 'waiting';
@@ -1591,6 +1614,7 @@
         UI.focus.startedMs = now.getTime();
         UI.focus.startedAtLabel = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
       }
+      UI.focus.segBaseSecs = UI.focus.secs || 0;
       UI.focus.phase = 'running';
       startFocusSessionTicker();
       renderFocusOverlayOnly();
@@ -1600,6 +1624,9 @@
 
   function pickPhoneUp() {
     if (UI.focus.phase === 'running') {
+      const curSeg = (UI.focus.secs || 0) - (UI.focus.segBaseSecs || 0);
+      UI.focus.longestSecs = Math.max(UI.focus.longestSecs || 0, curSeg);
+      UI.focus.pickups = (UI.focus.pickups || 0) + 1;
       UI.focus.phase = 'paused';
       stopFocusSessionTicker();
       renderFocusOverlayOnly();
@@ -1620,6 +1647,8 @@
     releaseWakeLock();
     const secs = Math.max(60, UI.focus.secs || 60);
     const mins = Math.max(1, Math.round(secs / 60));
+    const pickups = UI.focus.pickups || 0;
+    const longestSecs = Math.max(UI.focus.longestSecs || 0, pickups === 0 ? secs : 0, Math.min(secs, 60));
     const today = toDayKey();
 
     DB.sessions.unshift({
@@ -1628,7 +1657,9 @@
       subject: UI.focus.subject || 'Focus',
       dayKey: today,
       startMs: UI.focus.startedMs || Date.now(),
-      secs
+      secs,
+      pickups,
+      longestSecs
     });
 
     if (UI.focus.taskId) {
@@ -2227,12 +2258,23 @@
               </button>
             </div>
             <div style="margin-top:12px">${wavyBar(todayTasks.length ? (doneToday / todayTasks.length) * 100 : 0, 'var(--ok)')}</div>
-            ${activePlan ? `
+            ${activePlan ? (() => {
+              let paceRow = '';
+              if (activePlan.targetDay) {
+                const dLeft = Math.max(1, Math.round((parseDayKey(activePlan.targetDay) - parseDayKey(today)) / 86400000));
+                const remBlocks = DB.tasks.filter(x => x.planId === activePlan.id && !x.done).length;
+                const perDay = (remBlocks / dLeft).toFixed(1);
+                const tight = (remBlocks / dLeft) > 2.2;
+                paceRow = `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px"><span style="color:var(--mute)">Deadline ${esc(formatHumanDate(activePlan.targetDay))} (${dLeft}d left)</span><span style="font-weight:700;color:${tight ? 'var(--warn)' : 'var(--ok)'}">${remBlocks === 0 ? '✓ Finished ahead!' : `${tight ? '⚡' : '✓'} ${perDay} blocks/day needed`}</span></div>`;
+              }
+              return `
               <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:13px">
                 <span><span style="color:var(--mute)">Active plan:</span> <b>${esc(activePlan.title)}</b></span>
                 <span class="pill" style="background:var(--accSoft);color:var(--acc)">${planProg.pct}%</span>
               </div>
-            ` : ''}
+              ${paceRow}
+            `;
+            })() : ''}
           </div>
 
           ${curMile ? `
@@ -2270,10 +2312,14 @@
           ${overdue.length ? `
             <div style="border-radius:16px;padding:13px 15px;background:var(--warnSoft);border:1px solid var(--line)">
               <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;color:var(--warn)">
-                <span>Overdue · ${overdue.length}</span>
-                <button data-action="move-overdue" style="color:var(--acc);font-weight:700">Move to today</button>
+                <span>Overdue · ${overdue.length} missed</span>
+                <button data-action="move-overdue" style="color:var(--mute);font-size:12px;font-weight:700">Move all to today</button>
               </div>
-              ${overdue.slice(0, 3).map(t => `<div style="font-size:13.5px;margin-top:6px">${esc(t.title)} <span style="color:var(--mute);font-size:12px">· ${esc(formatHumanDate(t.dueDay))}</span></div>`).join('')}
+              ${overdue.slice(0, 3).map(t => `<div style="font-size:13px;margin-top:5px">${esc(t.title)} <span style="color:var(--mute);font-size:12px">· ${esc(formatHumanDate(t.dueDay))}</span></div>`).join('')}
+              <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+                <button data-action="shift-schedule-1d" class="btn-pri" style="flex:1;padding:7px 10px;font-size:12px">⏭ Shift Schedule +1d</button>
+                <button data-action="spread-overdue-3d" class="btn-ghost" style="flex:1;padding:7px 10px;font-size:12px">⚖ Spread Over 3d</button>
+              </div>
             </div>
           ` : ''}
         </div>
@@ -2308,7 +2354,7 @@
                       ${t.focusedMins ? `<span>${t.focusedMins}m focused</span>` : ''}
                     </div>
                   </button>
-                  ${!t.done ? `<button data-action="focus-task" data-id="${t.id}" class="play-btn" aria-label="Focus">${IC.play}</button>` : ''}
+                  ${!t.done ? `<button data-action="focus-task" data-id="${t.id}" class="play-btn" aria-label="Focus">${IC.play}</button>` : (t.kindLabel !== 'Spaced Recall' ? `<button data-action="queue-spaced-rep" data-id="${t.id}" class="pill" style="background:var(--okSoft);color:var(--ok);padding:5px 10px;font-size:11.5px;font-weight:700">+Revise</button>` : '')}
                 </div>
               `;
             }).join('') : `
@@ -2351,12 +2397,21 @@
           </div>
 
           <div class="arc-card">
-            <div class="section-label" style="margin-top:0">Focus Progress</div>
+            <div class="section-label" style="margin-top:0">Focus Progress &amp; Spaced Recall</div>
             <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:8px">
               <span style="color:var(--mute)">Focused so far</span>
               <b>${t.focusedMins || 0} min${t.plannedMins ? ` / ${t.plannedMins} min planned` : ''}</b>
             </div>
             ${wavyBar(t.plannedMins ? ((t.focusedMins || 0) / t.plannedMins) * 100 : (t.done ? 100 : 0), 'var(--acc)')}
+            ${t.kindLabel !== 'Spaced Recall' ? `
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+                <div>
+                  <div style="font-size:13.5px;font-weight:700">Spaced Repetition</div>
+                  <div style="font-size:12px;color:var(--mute)">Auto-schedule 15m recall blocks in +3d &amp; +7d</div>
+                </div>
+                <button data-action="queue-spaced-rep" data-id="${t.id}" class="pill" style="background:var(--okSoft);color:var(--ok);padding:6px 12px;font-size:12px;font-weight:800">🧠 +3d &amp; +7d</button>
+              </div>
+            ` : ''}
           </div>
         </div>
 
@@ -2436,7 +2491,11 @@
                 <div style="margin-top:14px">${wavyBar(prog.pct, prog.pct >= 100 ? 'var(--ok)' : 'var(--acc)')}</div>
                 <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute);margin-top:8px">
                   <span>${prog.pct}% done (${prog.done}/${prog.total} days)</span>
-                  <span>${(p.months || []).length} month${(p.months || []).length === 1 ? '' : 's'} ›</span>
+                  ${p.targetDay ? (() => {
+                    const dl = Math.max(1, Math.round((parseDayKey(p.targetDay) - parseDayKey(toDayKey())) / 86400000));
+                    const rem = DB.tasks.filter(x => x.planId === p.id && !x.done).length;
+                    return `<span style="color:var(--acc);font-weight:700">🎯 ${dl}d left · ${(rem / dl).toFixed(1)}/day</span>`;
+                  })() : `<span>${(p.months || []).length} month${(p.months || []).length === 1 ? '' : 's'} ›</span>`}
                 </div>
               </div>
             `;
@@ -2479,6 +2538,54 @@
         </div>
         ${wavyBar(prog.pct, prog.pct >= 100 ? 'var(--ok)' : 'var(--acc)')}
       </div>
+
+      ${(() => {
+        const today = toDayKey();
+        const pTasks = DB.tasks.filter(x => x.planId === plan.id);
+        const remBlocks = pTasks.filter(x => !x.done).length;
+        const overdueCnt = pTasks.filter(x => !x.done && x.dueDay < today).length;
+        let targetInfo = '';
+        if (plan.targetDay) {
+          const dLeft = Math.max(1, Math.round((parseDayKey(plan.targetDay) - parseDayKey(today)) / 86400000));
+          const perDay = (remBlocks / dLeft).toFixed(1);
+          const tight = (remBlocks / dLeft) > 2.2;
+          targetInfo = `
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px">
+              <div>
+                <div style="font-size:13.5px;font-weight:700">Target: ${esc(formatHumanDate(plan.targetDay))} (${dLeft}d left)</div>
+                <div style="font-size:12px;color:var(--mute)">${remBlocks} blocks remaining</div>
+              </div>
+              <span class="pill" style="background:${tight ? 'var(--warnSoft)' : 'var(--okSoft)'};color:${tight ? 'var(--warn)' : 'var(--ok)'};padding:5px 11px;font-weight:800">${remBlocks === 0 ? '✓ Complete' : `${perDay} blocks/day`}</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+              <button data-action="adjust-plan-target" data-id="${plan.id}" data-delta="-7" class="chip">-7d</button>
+              <button data-action="adjust-plan-target" data-id="${plan.id}" data-delta="7" class="chip">+7d</button>
+              <button data-action="adjust-plan-target" data-id="${plan.id}" data-delta="30" class="chip">+30d</button>
+              <button data-action="clear-plan-target" data-id="${plan.id}" class="chip">Clear deadline</button>
+            </div>
+          `;
+        } else {
+          targetInfo = `
+            <div style="font-size:12.5px;color:var(--mute);margin-top:4px">Pin an exam or course expiry date to track daily block velocity:</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+              <button data-action="set-plan-target-offset" data-id="${plan.id}" data-days="30" class="chip">+30d</button>
+              <button data-action="set-plan-target-offset" data-id="${plan.id}" data-days="60" class="chip">+60d</button>
+              <button data-action="set-plan-target-offset" data-id="${plan.id}" data-days="90" class="chip">+90d</button>
+              <input type="date" data-action="pick-plan-target-date" data-id="${plan.id}" class="inp" style="width:auto;padding:5px 10px;font-size:12px" />
+            </div>
+          `;
+        }
+        return `
+          <div class="arc-card" style="margin-bottom:14px">
+            <div style="font-size:15px;font-weight:800">Course Expiry / Exam Pace &amp; Smart Catch-Up</div>
+            ${targetInfo}
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+              <button data-action="shift-plan-1d" data-id="${plan.id}" class="btn-pri" style="font-size:12.5px;padding:8px 14px">⏭ Shift Plan +1 Day</button>
+              ${overdueCnt > 0 ? `<button data-action="spread-plan-3d" data-id="${plan.id}" class="btn-soft" style="font-size:12.5px;padding:8px 14px">⚖ Spread ${overdueCnt} Overdue Across 3 Days</button>` : ''}
+            </div>
+          </div>
+        `;
+      })()}
 
       <div style="display:flex;flex-direction:column;gap:12px">
         ${(plan.months || []).map((m, mi) => `
@@ -2729,6 +2836,17 @@
                   <div style="font-size:12px;color:var(--mute)">1 buzz on start · 2 buzzes on pause (audio buzz on PC)</div>
                 </div>
                 <span data-action="toggle-focus-vibrate" class="switch ${UI.focus.vibrate ? 'on' : ''}"></span>
+              </div>
+              <div style="padding-top:8px;border-top:1px solid var(--line)">
+                <div style="font-size:14px;font-weight:600">Gentle interval buzz</div>
+                <div style="font-size:12px;color:${(DB.settings.focusIntervalMins || 0) ? 'var(--ok)' : 'var(--mute)'};margin-bottom:8px">
+                  ${(DB.settings.focusIntervalMins || 0) ? `Soft double-pulse every ${DB.settings.focusIntervalMins}m without pausing timer` : 'Off · pure open-ended count-up'}
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  ${[[0, 'Off'], [25, '25m'], [45, '45m'], [50, '50m'], [60, '60m']].map(([m, lbl]) => `
+                    <button data-action="set-focus-interval" data-mins="${m}" class="chip ${(DB.settings.focusIntervalMins || 0) === m ? 'on' : ''}" style="flex:1;text-align:center">${lbl}</button>
+                  `).join('')}
+                </div>
               </div>
             </div>
 
@@ -3085,6 +3203,43 @@
           `).join('') : `<div style="color:var(--mute);font-size:13.5px">Complete a focus session to see subject breakdown.</div>`}
         </div>
 
+        <!-- Pick-Up Discipline & Weekly Study Wrapped Share Card -->
+        ${(() => {
+          const cut7 = addDays(today, -6);
+          const wkSess = DB.sessions.filter(s => s.dayKey >= cut7);
+          const wkSecs = wkSess.reduce((a, s) => a + (s.secs || 0), 0);
+          const longestSecs = DB.sessions.reduce((a, s) => Math.max(a, s.longestSecs || s.secs || 0), 0);
+          const avgPickups = wkSess.length ? (wkSess.reduce((a, s) => a + (s.pickups || 0), 0) / wkSess.length).toFixed(1) : '0.0';
+          const zeroPct = wkSess.length ? Math.round((wkSess.filter(s => !(s.pickups > 0)).length * 100) / wkSess.length) : 100;
+          const crest = [...MILESTONES].reverse().find(m => Math.max(streakDays, bestStreak) >= m.days);
+          const crestName = crest ? crest.badge : 'Spark Starter';
+          return `
+            <div class="arc-card" style="display:flex;flex-direction:column;gap:12px">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <div>
+                  <div style="font-size:16px;font-weight:800">Pick-Up Discipline &amp; Weekly Wrapped</div>
+                  <div style="font-size:12px;color:var(--mute)">Unbroken deep-work flow &amp; shareable weekly card</div>
+                </div>
+                <span class="pill" style="background:var(--okSoft);color:var(--ok);font-weight:700">${zeroPct}% unbroken</span>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <div style="padding:11px;border-radius:13px;background:var(--bg);border:1px solid var(--line)">
+                  <div style="font-size:10.5px;font-weight:800;color:var(--mute)">LONGEST UNBROKEN</div>
+                  <div style="font-size:20px;font-weight:800;color:var(--ok);margin-top:3px">${fmtDur(longestSecs)}</div>
+                </div>
+                <div style="padding:11px;border-radius:13px;background:var(--bg);border:1px solid var(--line)">
+                  <div style="font-size:10.5px;font-weight:800;color:var(--mute)">AVG PICKUPS (7D)</div>
+                  <div style="font-size:20px;font-weight:800;color:var(--acc);margin-top:3px">${avgPickups}<span style="font-size:12px;color:var(--mute)">/sess</span></div>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:8px;border-top:1px solid var(--line);flex-wrap:wrap">
+                <div style="font-size:12.5px;color:var(--mute)">Week: <b style="color:var(--ink)">${fmtDur(wkSecs)}</b> · ✦ ${esc(crestName)}</div>
+                <button data-action="download-weekly-wrapped" class="btn-pri" style="font-size:12.5px;padding:8px 14px">📤 Download Weekly Wrapped PNG</button>
+              </div>
+            </div>
+          `;
+        })()}
+
         <!-- Active plan month progress -->
         ${activePlan ? `
           <div class="arc-card">
@@ -3393,9 +3548,9 @@
 
       <div class="grid-2" style="align-items:start">
         <div style="display:flex;flex-direction:column;gap:14px">
-          <!-- 16 Live Themes (12 core incl. Winter Noel + 4 streak-unlock exclusive themes) -->
+          <!-- 18 Live Themes (14 core incl. Winter Noel, Monsoon Rain, Autumn Study + 4 streak-unlock exclusive themes) -->
           <div class="arc-card">
-            <div class="section-label" style="margin-top:0">Look · 16 Live Themes</div>
+            <div class="section-label" style="margin-top:0">Look · 18 Live Themes</div>
             <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
               ${(() => {
                 const best = Math.max(computeBestStreak(), computeCurrentStreak());
@@ -3480,6 +3635,19 @@
         </div>
 
         <div style="display:flex;flex-direction:column;gap:14px">
+          <!-- Phone <-> Laptop Offline Sync (.gtask & Quick-Beam Code) -->
+          <div class="arc-card" style="display:flex;flex-direction:column;gap:10px">
+            <div class="section-label" style="margin-top:0">Phone ↔ Laptop Offline Sync (.gtask &amp; Quick-Beam)</div>
+            <div style="font-size:12.5px;color:var(--mute)">
+              Transfer full roadmaps, timestamped tasks, and streaks between this Web App and GTask Android — 100% offline, zero cloud servers.
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button data-action="export-json" class="btn-pri" style="flex:1">Export .gtask Bundle</button>
+              <button data-action="import-json" class="btn-soft" style="flex:1">Import .gtask / .json</button>
+            </div>
+            <button data-action="open-qr-beam" class="btn-ghost" style="width:100%;color:var(--acc);font-weight:700">📷 Quick-Beam Sync Code (Phone ↔ Laptop)</button>
+          </div>
+
           <!-- Privacy, Security & Data Portability -->
           <div class="arc-card" style="display:flex;flex-direction:column;gap:12px">
             <div class="section-label" style="margin-top:0">Privacy, Security &amp; Local Backups</div>
@@ -3607,6 +3775,24 @@
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
             <button data-action="web-share-pass" data-caption="${esc(cap)}" class="btn-pri">Share Pass + Image</button>
             <button data-action="download-pass-png" class="btn-soft">${IC.dl}<span>Download PNG</span></button>
+          </div>
+        </div>
+      `;
+    } else if (UI.modal === 'qrBeam') {
+      layer.innerHTML = `
+        <div class="modal-sheet">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <span style="font-size:18px;font-weight:800">Phone ↔ Laptop Quick-Beam</span>
+            <button data-action="close-modal" class="btn-ghost" style="padding:5px 11px;font-size:12px">Close</button>
+          </div>
+          <p style="font-size:12.5px;color:var(--mute);line-height:1.45;margin-bottom:10px">
+            Copy this device's compact <code>GTASK1:...</code> Quick-Beam code (or full <code>.gtask</code> bundle) and paste it into GTask Android (<b>Settings → Phone ↔ Laptop Offline Sync → Quick-Beam</b>), or paste your phone's code below:
+          </p>
+          <button data-action="copy-quick-beam" class="btn-soft" style="width:100%;margin-bottom:10px;font-weight:700">📋 Copy This Browser's GTASK1 Sync Code</button>
+          <textarea id="qr-beam-input" class="textarea" style="min-height:80px" placeholder="Paste GTASK1:... code or .gtask JSON from your Android phone here..."></textarea>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button data-action="close-modal" class="btn-ghost" style="flex:1">Cancel</button>
+            <button data-action="import-quick-beam" class="btn-pri" style="flex:2">Merge Synced Data</button>
           </div>
         </div>
       `;
@@ -3889,6 +4075,138 @@
         saveState();
         render();
         toast('Overdue tasks moved to today');
+        break;
+      }
+
+      case 'shift-schedule-1d':
+      case 'shift-plan-1d': {
+        const today = toDayKey();
+        const pid = el.dataset.id ? Number(el.dataset.id) : null;
+        const cands = DB.tasks.filter(t => !t.done && (pid === null || t.planId === pid));
+        if (!cands.length) { toast('No pending blocks to shift'); break; }
+        const overdueDays = cands.filter(t => t.dueDay < today).map(t => t.dueDay).sort();
+        const delta = overdueDays.length
+          ? Math.max(1, Math.round((parseDayKey(today) - parseDayKey(overdueDays[0])) / 86400000))
+          : 1;
+        cands.forEach(t => { t.dueDay = addDays(t.dueDay, delta); });
+        if (pid) {
+          const pl = DB.plans.find(p => p.id === pid);
+          if (pl) pl.startDay = addDays(pl.startDay, delta);
+        }
+        saveState();
+        render();
+        toast(`Shifted ${cands.length} pending study blocks forward cleanly`);
+        break;
+      }
+
+      case 'spread-overdue-3d':
+      case 'spread-plan-3d': {
+        const today = toDayKey();
+        const pid = el.dataset.id ? Number(el.dataset.id) : null;
+        const missed = DB.tasks
+          .filter(t => !t.done && t.dueDay < today && (pid === null || t.planId === pid))
+          .sort((a, b) => a.dueDay.localeCompare(b.dueDay));
+        if (!missed.length) { toast('No overdue tasks to spread'); break; }
+        missed.forEach((t, idx) => { t.dueDay = addDays(today, idx % 3); });
+        saveState();
+        render();
+        toast(`Balanced ${missed.length} overdue blocks across the next 3 days`);
+        break;
+      }
+
+      case 'queue-spaced-rep': {
+        const src = DB.tasks.find(x => x.id === Number(el.dataset.id));
+        if (!src) break;
+        const today = toDayKey();
+        const baseTitle = src.title.replace(/^\[Revise \+\dd\]\s*/i, '').trim();
+        [[3, '+3d'], [7, '+7d']].forEach(([off, tag], idx) => {
+          DB.tasks.push({
+            id: Date.now() + idx * 17 + Math.floor(Math.random() * 500),
+            title: `[Revise ${tag}] ${baseTitle}`,
+            subject: src.subject || 'Study',
+            planId: src.planId || null,
+            planName: src.planName || null,
+            kindLabel: 'Spaced Recall',
+            notes: `15-minute spaced repetition recall from ${today}`,
+            dueDay: addDays(today, off),
+            time: src.time || '',
+            done: false,
+            plannedMins: 15,
+            focusedMins: 0,
+            recur: 'Never',
+            alarm: Boolean(src.alarm && src.time)
+          });
+        });
+        saveState();
+        render();
+        toast('Queued 15m spaced recall for +3d & +7d');
+        break;
+      }
+
+      case 'set-plan-target-offset': {
+        const pl = DB.plans.find(p => p.id === Number(el.dataset.id));
+        if (pl) {
+          pl.targetDay = addDays(toDayKey(), Number(el.dataset.days) || 30);
+          saveState();
+          render();
+          toast('Target deadline pinned');
+        }
+        break;
+      }
+
+      case 'adjust-plan-target': {
+        const pl = DB.plans.find(p => p.id === Number(el.dataset.id));
+        if (pl && pl.targetDay) {
+          pl.targetDay = addDays(pl.targetDay, Number(el.dataset.delta) || 7);
+          saveState();
+          render();
+        }
+        break;
+      }
+
+      case 'clear-plan-target': {
+        const pl = DB.plans.find(p => p.id === Number(el.dataset.id));
+        if (pl) {
+          pl.targetDay = '';
+          saveState();
+          render();
+          toast('Target deadline cleared');
+        }
+        break;
+      }
+
+      case 'set-focus-interval': {
+        DB.settings.focusIntervalMins = Number(el.dataset.mins) || 0;
+        saveState();
+        render();
+        break;
+      }
+
+      case 'download-weekly-wrapped': {
+        downloadWeeklyWrappedPng(computeCurrentStreak(), computeBestStreak());
+        break;
+      }
+
+      case 'open-qr-beam':
+        UI.modal = 'qrBeam';
+        render();
+        break;
+
+      case 'copy-quick-beam': {
+        buildQuickBeamCode().then(code => {
+          navigator.clipboard.writeText(code).then(() => toast('GTASK1 Quick-Beam code copied!')).catch(() => toast('Could not access clipboard'));
+        });
+        break;
+      }
+
+      case 'import-quick-beam': {
+        const raw = ($('qr-beam-input')?.value || '').trim();
+        if (!raw) { toast('Paste a GTASK1 code or .gtask JSON first'); break; }
+        importQuickBeamOrJsonWeb(raw).then(msg => {
+          UI.modal = null;
+          render();
+          toast(msg);
+        }).catch(err => toast(err.message || 'Invalid sync code'));
         break;
       }
 
@@ -4538,10 +4856,10 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `gtask-backup-${toDayKey()}.json`;
+        a.download = `gtask-sync-${toDayKey()}.gtask.json`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 3000);
-        toast('Backup exported');
+        toast('Exported .gtask sync bundle (ready for Android or Web)');
         break;
       }
 
@@ -4613,6 +4931,14 @@
       DB.settings.simHour = Number(el.value);
       saveState();
       render();
+    } else if (el.dataset.action === 'pick-plan-target-date') {
+      const pl = DB.plans.find(p => p.id === Number(el.dataset.id));
+      if (pl && /^\d{4}-\d{2}-\d{2}$/.test(el.value)) {
+        pl.targetDay = el.value;
+        saveState();
+        render();
+        toast('Target deadline pinned');
+      }
     }
   });
 
@@ -4704,7 +5030,201 @@
     });
   }
 
-  /* ==================== CHRISTMAS WINTER NOEL SNOW & RARE MIDNIGHT SANTA ==================== */
+  /* ==================== WEEKLY STUDY WRAPPED PNG & QUICK-BEAM SYNC ==================== */
+  function downloadWeeklyWrappedPng(streakDays, bestStreak) {
+    const pal = getActivePalette();
+    const today = toDayKey();
+    const last7 = Array.from({ length: 7 }, (_, i) => {
+      const dk = addDays(today, -(6 - i));
+      const secs = DB.sessions.filter(s => s.dayKey === dk).reduce((a, s) => a + (s.secs || 0), 0);
+      const dt = parseDayKey(dk);
+      return { lbl: dt.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 3), mins: Math.round(secs / 60) };
+    });
+    const totalMins = last7.reduce((a, x) => a + x.mins, 0);
+    const cut7 = addDays(today, -6);
+    const wkSess = DB.sessions.filter(s => s.dayKey >= cut7);
+    const longestMins = Math.round(DB.sessions.reduce((a, s) => Math.max(a, s.longestSecs || s.secs || 0), 0) / 60);
+    const avgPickups = wkSess.length ? (wkSess.reduce((a, s) => a + (s.pickups || 0), 0) / wkSess.length).toFixed(1) : '0.0';
+    const subjMap = new Map();
+    wkSess.forEach(s => subjMap.set(s.subject || 'Focus', (subjMap.get(s.subject || 'Focus') || 0) + (s.secs || 0)));
+    const topEntry = Array.from(subjMap.entries()).sort((a, b) => b[1] - a[1])[0] || ['Deep Focus', totalMins * 60];
+    const crest = [...MILESTONES].reverse().find(m => Math.max(streakDays, bestStreak) >= m.days);
+    const crestName = crest ? crest.badge : 'Spark Starter';
+
+    const cvs = document.createElement('canvas');
+    cvs.width = 1080; cvs.height = 1350;
+    const ctx = cvs.getContext('2d');
+    const rRect = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+    };
+    const fmtM = m => m >= 60 ? (m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 60)}h`) : `${m}m`;
+
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, 1080, 1350);
+    rRect(64, 68, 952, 1214, 54);
+    ctx.fillStyle = pal.card; ctx.fill();
+    ctx.lineWidth = 3.5; ctx.strokeStyle = pal.acc; ctx.stroke();
+
+    ctx.fillStyle = pal.acc;
+    ctx.font = '800 25px Inter, system-ui, sans-serif';
+    ctx.fillText('GTASK · WEEKLY STUDY WRAPPED', 122, 154);
+
+    ctx.fillStyle = pal.ink;
+    ctx.font = '900 94px Inter, system-ui, sans-serif';
+    ctx.fillText(fmtM(totalMins), 122, 276);
+
+    ctx.fillStyle = pal.mute;
+    ctx.font = '600 29px Inter, system-ui, sans-serif';
+    ctx.fillText(`Focused this week · ${(totalMins / 60 / 7).toFixed(1)}h / day avg`, 122, 326);
+
+    rRect(122, 362, 620, 62, 31);
+    ctx.fillStyle = pal.okSoft; ctx.fill();
+    ctx.fillStyle = pal.ok;
+    ctx.font = '800 27px Inter, system-ui, sans-serif';
+    ctx.fillText(`🔥 ${streakDays}-Day Streak  ·  ✦ ${crestName}`, 150, 402);
+
+    rRect(122, 466, 836, 394, 36);
+    ctx.fillStyle = pal.dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.04)'; ctx.fill();
+    ctx.fillStyle = pal.mute;
+    ctx.font = '800 23px Inter, system-ui, sans-serif';
+    ctx.fillText(`7-DAY RHYTHM (GOAL ${Math.round(DB.settings.dailyGoalMins / 60)}H/DAY)`, 158, 518);
+
+    const maxM = Math.max(DB.settings.dailyGoalMins, 120, ...last7.map(x => x.mins + 20));
+    const colW = (836 - 72) / 7;
+    last7.forEach((d, idx) => {
+      const cx = 158 + colW * (idx + 0.5);
+      rRect(cx - 23, 558, 46, 234, 23);
+      ctx.fillStyle = pal.dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)'; ctx.fill();
+      if (d.mins > 0) {
+        const fh = Math.max(46, 234 * Math.min(1, d.mins / maxM));
+        rRect(cx - 23, 792 - fh, 46, fh, 23);
+        const g = ctx.createLinearGradient(0, 792 - fh, 0, 792);
+        g.addColorStop(0, pal.ok); g.addColorStop(1, pal.acc);
+        ctx.fillStyle = g; ctx.fill();
+      }
+      ctx.fillStyle = idx === 6 ? pal.acc : pal.mute;
+      ctx.font = `${idx === 6 ? '800' : '600'} 24px Inter, system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(d.lbl, cx, 836);
+    });
+    ctx.textAlign = 'left';
+
+    [[122, 'TOP SUBJECT', String(topEntry[0]).slice(0, 18), `${fmtM(Math.round(topEntry[1] / 60))} logged`, pal.acc],
+     [554, 'UNBROKEN FLOW', fmtM(longestMins), `${avgPickups} avg pickups / session`, pal.ok]].forEach(([x, k, v, sub, kc]) => {
+      rRect(x, 898, 404, 238, 32);
+      ctx.fillStyle = pal.accSoft; ctx.fill();
+      ctx.fillStyle = kc; ctx.font = '800 22px Inter, system-ui, sans-serif'; ctx.fillText(k, x + 32, 952);
+      ctx.fillStyle = pal.ink; ctx.font = '800 36px Inter, system-ui, sans-serif'; ctx.fillText(v, x + 32, 1014);
+      ctx.fillStyle = pal.mute; ctx.font = '600 25px Inter, system-ui, sans-serif'; ctx.fillText(sub, x + 32, 1066);
+    });
+
+    ctx.fillStyle = pal.mute;
+    ctx.font = '700 24px Inter, system-ui, sans-serif';
+    ctx.fillText('GTask · Calm Offline-First Study Planner & Flip-to-Focus', 122, 1236);
+
+    cvs.toBlob(blob => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gtask-weekly-wrapped-${today}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      toast('Downloaded Weekly Study Wrapped PNG!');
+    }, 'image/png');
+  }
+
+  async function buildQuickBeamCode() {
+    const today = toDayKey();
+    const obj = {
+      g: DB.settings.dailyGoalMins,
+      t: DB.tasks.filter(t => !t.done && t.dueDay >= addDays(today, -2)).slice(0, 6)
+        .map(t => [t.title.slice(0, 36), (t.subject || 'Study').slice(0, 14), t.dueDay, t.time || '']),
+      s: DB.sessions.slice(0, 7).map(s => [s.dayKey, s.secs || 60, (s.subject || 'Focus').slice(0, 12)])
+    };
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    if (typeof CompressionStream === 'function') {
+      const cs = new CompressionStream('deflate-raw');
+      const writer = cs.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      const buf = await new Response(cs.readable).arrayBuffer();
+      const arr = new Uint8Array(buf);
+      let bin = '';
+      arr.forEach(b => { bin += String.fromCharCode(b); });
+      const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      return `GTASK1:${b64}`;
+    }
+    return JSON.stringify(DB);
+  }
+
+  async function importQuickBeamOrJsonWeb(raw) {
+    let parsedObj = null;
+    if (raw.startsWith('{')) {
+      parsedObj = safeJsonParse(raw);
+    } else if (raw.startsWith('GTASK1:')) {
+      if (typeof DecompressionStream !== 'function') throw new Error('Use .gtask JSON file on this browser');
+      let b64 = raw.slice(7).trim().replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const ds = new DecompressionStream('deflate-raw');
+      const writer = ds.writable.getWriter();
+      writer.write(arr);
+      writer.close();
+      const jsonStr = await new Response(ds.readable).text();
+      const compact = safeJsonParse(jsonStr);
+      parsedObj = {
+        plans: [],
+        tasks: (compact.t || []).map((r, i) => ({
+          id: Date.now() + i,
+          title: r[0] || 'Study task',
+          subject: r[1] || 'Study',
+          dueDay: r[2] || toDayKey(),
+          time: r[3] || '',
+          alarm: Boolean(r[3]),
+          done: false
+        })),
+        sessions: (compact.s || []).map((r, i) => ({
+          id: Date.now() + 500 + i,
+          title: 'Synced Focus',
+          subject: r[2] || 'Focus',
+          dayKey: r[0] || toDayKey(),
+          startMs: Date.now() - i * 1000,
+          secs: Number(r[1]) || 60
+        }))
+      };
+    } else {
+      throw new Error('Expected GTASK1:... code or .gtask JSON');
+    }
+
+    const clean = sanitizeImportedState(parsedObj, DB.settings.hasEncryptedKey);
+    const existingKeys = new Set(DB.tasks.map(t => `${t.dueDay}|${t.title.toLowerCase()}`));
+    let tAdd = 0, pAdd = 0, sAdd = 0;
+    clean.plans.forEach(pl => {
+      if (!DB.plans.some(x => x.title.toLowerCase() === pl.title.toLowerCase())) {
+        DB.plans.push(pl); pAdd++;
+      }
+    });
+    clean.tasks.forEach(tk => {
+      const k = `${tk.dueDay}|${tk.title.toLowerCase()}`;
+      if (!existingKeys.has(k)) {
+        DB.tasks.push(tk); existingKeys.add(k); tAdd++;
+      }
+    });
+    const existStarts = new Set(DB.sessions.map(s => s.startMs));
+    clean.sessions.forEach(ss => {
+      if (!existStarts.has(ss.startMs)) {
+        DB.sessions.push(ss); existStarts.add(ss.startMs); sAdd++;
+      }
+    });
+    saveState();
+    return `Synced +${pAdd} plans, +${tAdd} tasks, +${sAdd} sessions!`;
+  }
+
+  /* ==================== SEASONAL AMBIENT CANVAS (WINTER NOEL, MONSOON RAIN, AUTUMN STUDY) ==================== */
   let xmasRaf = null;
   let xmasFlakes = null;
   let xmasDrift = 0.35;
@@ -4715,12 +5235,15 @@
 
   function syncChristmasCanvas() {
     const isXmas = DB.settings.theme === 'Winter Noel';
+    const isRain = DB.settings.theme === 'Monsoon Rain';
+    const isAutumn = DB.settings.theme === 'Autumn Study';
+    const hasAmbient = isXmas || isRain || isAutumn;
     document.body.classList.toggle('theme-christmas', isXmas);
     const forest = $('christmas-forest-bg');
     if (forest) forest.classList.toggle('hidden', !isXmas);
     const canvas = $('christmas-canvas');
     if (!canvas) return;
-    if (!isXmas) {
+    if (!hasAmbient) {
       canvas.classList.add('hidden');
       if (xmasRaf) { cancelAnimationFrame(xmasRaf); xmasRaf = null; }
       return;
@@ -4729,7 +5252,7 @@
     if (xmasRaf) return;
 
     if (!xmasFlakes) {
-      xmasFlakes = Array.from({ length: 48 }, () => ({
+      xmasFlakes = Array.from({ length: 48 }, (_, idx) => ({
         x: Math.random(),
         y: Math.random(),
         r: 1.4 + Math.random() * 2.8,
@@ -4737,13 +5260,15 @@
         amp: 0.006 + Math.random() * 0.015,
         freq: 0.7 + Math.random() * 1.3,
         ph: Math.random() * Math.PI * 2,
-        a: 0.32 + Math.random() * 0.55
+        a: 0.32 + Math.random() * 0.55,
+        ci: idx % 3
       }));
     }
 
     let lastTs = 0;
     const step = ts => {
-      if (DB.settings.theme !== 'Winter Noel') { xmasRaf = null; return; }
+      const th = DB.settings.theme;
+      if (th !== 'Winter Noel' && th !== 'Monsoon Rain' && th !== 'Autumn Study') { xmasRaf = null; return; }
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
       const w = Math.max(1, rect.width || window.innerWidth);
@@ -4759,6 +5284,45 @@
       const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
       lastTs = ts;
       const tSec = ts / 1000;
+
+      if (th === 'Monsoon Rain') {
+        ctx.strokeStyle = 'rgba(125,211,252,0.22)';
+        ctx.lineWidth = 1.4;
+        ctx.lineCap = 'round';
+        for (const f of xmasFlakes) {
+          f.y += (0.55 + f.sy * 8) * dt;
+          f.x -= 0.07 * dt;
+          if (f.y > 1.05) { f.y = -0.05; f.x = Math.random() * 1.08; }
+          const sx = f.x * w, sy = f.y * h;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx - 5, sy + 16 + f.r * 3);
+          ctx.stroke();
+        }
+        xmasRaf = requestAnimationFrame(step);
+        return;
+      }
+
+      if (th === 'Autumn Study') {
+        const leafCols = ['rgba(234,88,12,0.34)', 'rgba(245,158,11,0.30)', 'rgba(180,83,9,0.34)'];
+        for (let i = 0; i < 26; i++) {
+          const f = xmasFlakes[i];
+          f.y += (0.035 + f.sy * 0.8) * dt;
+          if (f.y > 1.04) { f.y = -0.04; f.x = Math.random(); }
+          const sx = (f.x + Math.sin(tSec * f.freq + f.ph) * f.amp * 2.2) * w;
+          const sy = f.y * h;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(tSec * 0.6 + f.ph);
+          ctx.fillStyle = leafCols[f.ci || 0];
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 4.5 + f.r * 1.4, 2.5 + f.r * 0.7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        xmasRaf = requestAnimationFrame(step);
+        return;
+      }
 
       // 1. Falling snowflakes
       for (const f of xmasFlakes) {

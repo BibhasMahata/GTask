@@ -75,6 +75,13 @@ data class AppUpdateNote(
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
     AppUpdateNote(
+        id = "2.18",
+        version = "v2.18",
+        kind = UpdateNoteKind.NEW,
+        title = "Study Superpowers, Offline Phone↔Laptop Sync & Weekly Wrapped",
+        description = "8 major additions across Android & Web: 1-tap Smart Catch-Up Rescheduler, Course Expiry / Exam Pace Tracker, +3d/+7d Spaced Repetition, Android Quick Settings Flip-to-Focus Tile, Gentle Interval Buzz, Pick-Up Discipline Stats, 100% offline .gtask & QR Quick-Beam sync, Weekly Study Wrapped PNG share cards, and Monsoon Rain & Autumn Study ambient themes!"
+    ),
+    AppUpdateNote(
         id = "2.17.1",
         version = "v2.17.1",
         kind = UpdateNoteKind.FIX,

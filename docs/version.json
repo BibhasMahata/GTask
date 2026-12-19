@@ -1,12 +1,20 @@
 {
-  "webVersion": "2.17.1",
-  "androidVersion": "2.17.1",
-  "tag": "v2.17.1",
+  "webVersion": "2.18",
+  "androidVersion": "2.18",
+  "tag": "v2.18",
   "notes": [
-    "Fixed blurry & stretched home-screen widgets by rendering each widget at exact device pixel density (Retina/3x) and real launcher cell aspect ratio via getAppWidgetOptions + onAppWidgetOptionsChanged",
-    "De-cluttered all 5 widgets with generous 20dp outer padding, clean hairline checklists, capsule bar charts, and true 1:1 square streak heatmap cells"
+    "Added 1-Tap Smart Catch-Up Rescheduler (+1d shift & 3-day spread), Course Expiry / Exam Pace Tracker, and +3d/+7d Spaced Repetition Queue",
+    "Added Android Quick Settings Flip-to-Focus Tile, Gentle Interval Buzz (25m–60m), and Pick-Up Discipline deep-work metrics",
+    "Added 100% offline Phone ↔ Laptop .gtask & Quick-Beam QR Sync, Weekly Study Wrapped PNG Share Cards, and Monsoon Rain & Autumn Study ambient themes"
   ],
   "announcements": [
+    {
+      "id": "2.18",
+      "version": "v2.18",
+      "kind": "NEW",
+      "title": "Study Superpowers, Offline Phone↔Laptop Sync & Weekly Wrapped",
+      "description": "8 major additions across Android & Web: 1-tap Smart Catch-Up Rescheduler, Course Expiry / Exam Pace Tracker, +3d/+7d Spaced Repetition, Android Quick Settings Flip-to-Focus Tile, Gentle Interval Buzz, Pick-Up Discipline Stats, 100% offline .gtask & QR Quick-Beam sync, Weekly Study Wrapped PNG share cards, and Monsoon Rain & Autumn Study ambient themes!"
+    },
     {
       "id": "2.17.1",
       "version": "v2.17.1",
@@ -20,13 +28,6 @@
       "kind": "NEW",
       "title": "5 Redesigned Theme-Synced Home-Screen Widgets",
       "description": "All-new distinct Android widgets synced to your live GTask theme: 2×2 Focus Goal Dial with 1-tap Flip Focus, 4×2 interactive 7-Day Rhythm Bar Graph ⇄ Subjects chart, 4×3 checkable Up Next Agenda, 4×2 35-Day Streak Heatmap, and 4×2 Active Study Roadmap tracker."
-    },
-    {
-      "id": "2.16.6",
-      "version": "v2.16.6",
-      "kind": "NEW",
-      "title": "Cross-Platform Live Update Feed",
-      "description": "Android and Web now share a live update feed so Android phones also get notified about Web & ecosystem updates automatically."
     }
   ]
 }

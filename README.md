@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://bibhasmahata.github.io/GTask/"><strong>Launch Web App ↗</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.17.1) ↓</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.18) ↓</strong></a> &nbsp;·&nbsp;
   <a href="./CHANGELOG.md"><strong>Read Full Changelog</strong></a>
 </p>
 
@@ -26,16 +26,22 @@
 
 ## Why GTask?
 
-Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.17.1`)** is built for deep, quiet work:
+Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.18`)** is built for deep, quiet work:
 
 - **Flip to Focus (No Countdown Stress):** Lay your phone face-down and GTask starts counting up automatically — 1 vibration buzz to start, 2 buzzes when you pick it up to pause, with optional Do Not Disturb. On PC/Web, tap Spacebar with synthesized tactile buzz feedback.
 - **Dynamic Island Focus Music Player:**
   - **Android:** Native **30% / 35% / 40% Music Volume Cap** via `AudioManager` while Focus Mode is active (auto-restores your original volume when done), quick-launch for **Spotify** & **YouTube Music**, and live **song title, artist, album cover art & accurate Play/Pause sync** via `MediaSessionManager`.
   - **Web App:** Sleek floating **draggable & minimizable** glass music island with YouTube / YouTube Music cover art & marquee title, animated glowing wave ribbons, plus **3 offline Focus Soundscapes** (*Warm Brown Noise*, *Midnight Rain*, *Velvet Lo-Fi Drone*).
-- **16 Live Themes (Including Living Sky & Winter Noel):**
+- **18 Live Themes (Including Living Sky, Winter Noel, Monsoon Rain & Autumn Study):**
   - **Living Sky** shifts smoothly across 6 phases of the day (*Dawn, Morning, Afternoon, Evening, Night, Midnight*).
-  - **Winter Noel** (Christmas seasonal theme) brings a layered multi-tiered evergreen pine forest with twinkling lights, sculpted snow resting on card edges, gentle falling snowflakes, and a **rare midnight-only Santa sleigh flyby**.
+  - **Seasonal Ambient Themes:** **Winter Noel** (layered evergreen pines, card snow-caps, falling snowflakes & rare midnight Santa), **Monsoon Rain** (calm angled window raindrops), and **Autumn Study** (warm mahogany-amber palette with drifting leaves).
   - Plus **4 exclusive streak-unlock themes** (*Crimson Ember*, *Solstice Gold*, *Aurora Prism*, *Eternal Diamond*).
+- **Study Superpowers (Smart Catch-Up, Exam Pace & Spaced Repetition):**
+  - **1-Tap Smart Catch-Up Rescheduler:** Shift missed study days forward cleanly (`+1d`) or spread overdue blocks evenly over the next 3 days with automatic alarm rescheduling.
+  - **Course Expiry / Exam Pace Tracker:** Pin a target deadline to any roadmap to see live daily block velocity (`Xd left · Y blocks/day needed`).
+  - **1-Tap Spaced Repetition (`+3d & +7d`):** Queue 15-minute recall check-ins directly from any completed study topic.
+- **Phone ↔ Laptop Offline Sync & Weekly Study Wrapped:**
+  - Transfer full roadmaps, timestamped tasks, and streaks between Android and Web via universal **`.gtask` bundles** or **Quick-Beam QR / `GTASK1:` codes** (100% offline, zero servers), and export high-DPI **Weekly "Study Wrapped" PNG cards** from Stats.
 - **Local Syllabus & Roadmap Importer:** Drop in a `.docx`, `.pdf`, `.md`, or `.txt` study roadmap and parse it 100% on-device into structured Months, Weeks, Days, Goals, and Self-Checks.
 - **In-Place Self-Updater & Updates Notification Corner (Zero Data Loss):** Tap the top-right **🔔 Bell** corner on Android or Web anytime to browse categorized release highlights (*New · Fixes · Security*), track unread updates, and trigger 1-tap in-place updates (verified with SHA-256 signing certificate pinning on Android) while keeping all your tasks, plans, streaks, themes, and encrypted keys intact.
 
@@ -59,7 +65,9 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 | Tasks, Plans, Roadmaps & Stats | Room SQLite (`gtask_v3.db`) | `localStorage` + JSON Backup |
 | Face-Down Focus Tracker | Hardware accelerometer + proximity + DND | Spacebar / button + synthesized PC buzz |
 | Focus Music Island | Live Spotify / YT Music title, cover & **30–40% volume cap** | Draggable & minimizable island + YouTube & 3 offline soundscapes |
-| Themes & Dynamic Icons | 16 themes + 6 live launcher `<activity-alias>` icons | 16 themes + live favicon & sidebar icon switching |
+| Themes & Dynamic Icons | 18 themes + 6 live launcher `<activity-alias>` icons | 18 themes + live favicon & sidebar icon switching |
+| Phone ↔ Laptop Sync & Sharing | `.gtask` bundle + offline Quick-Beam QR + Weekly Wrapped PNG | `.gtask` bundle + `GTASK1` Quick-Beam + Weekly Wrapped PNG |
+| Quick Settings & Haptics | System **Flip to Focus** Quick Settings Tile + Gentle Interval Buzz (`25m–60m`) | Gentle Interval Buzz (`25m–60m`) + Spacebar PC buzz |
 | Home-Screen Widgets | **5 interactive theme-synced widgets** (*Focus Goal Dial*, *7-Day Rhythm Bar Graph*, *Up Next Agenda*, *35-Day Streak Heatmap*, *Active Study Roadmap*) | Installable Desktop & Mobile PWA |
 | In-App Updates & What's New | **🔔 Notification Corner** + **Settings → App Updates** (in-place, keeps all data) | **🔔 Notification Corner** + **Settings → Check & Update Web App** (keeps all data) |
 
@@ -90,4 +98,4 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 
 ## Version History
 
-See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.17.1`.
+See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.18`.

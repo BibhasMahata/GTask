@@ -159,6 +159,18 @@
                 android:value="Custom task alarm ringtone and full-screen reminder alert" />
         </service>
 
+        <!-- Android Quick Settings Tile: 1-tap Flip-to-Focus from the system notification shade -->
+        <service
+            android:name=".service.FlipFocusTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_flip_focus"
+            android:label="Flip to Focus"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Internal alarm trigger only (never exposed to third-party apps) -->
         <receiver
             android:name=".service.TaskRingAlarmReceiver"

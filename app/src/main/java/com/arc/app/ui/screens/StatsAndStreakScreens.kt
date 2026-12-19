@@ -100,6 +100,7 @@ import com.arc.app.domain.StreakMilestone
 import com.arc.app.domain.StreakMilestones
 import com.arc.app.domain.StudySession
 import com.arc.app.security.StreakCardExporter
+import com.arc.app.security.WeeklyWrappedExporter
 import com.arc.app.ui.components.ArcCard
 import com.arc.app.ui.components.HighContrastChip
 import com.arc.app.ui.components.LiveFlameIcon
@@ -135,6 +136,7 @@ fun StatsScreen(
     onOpenSettings: () -> Unit
 ) {
     val p = LocalArcPalette.current
+    val ctx = LocalContext.current
     val today = LocalDate.now()
     val todayEpoch = today.toEpochDay()
     val todaySecs = sessions.filter { it.dateEpochDay == todayEpoch }.sumOf { it.durationSeconds }
@@ -160,6 +162,23 @@ fun StatsScreen(
             .take(5)
     }
     val maxSubjSecs = (subjectTotals.firstOrNull()?.value ?: 60).coerceAtLeast(60)
+
+    // Pick-Up Discipline & Weekly Study Wrapped metrics
+    val cutoff7 = today.minusDays(6).toEpochDay()
+    val weekSessions = remember(sessions, cutoff7) { sessions.filter { it.dateEpochDay >= cutoff7 } }
+    val weekTotalMins = remember(weekSessions) { weekSessions.sumOf { it.durationSeconds } / 60 }
+    val longestUnbrokenSecs = remember(sessions) {
+        sessions.maxOfOrNull { it.effectiveLongestStretchSeconds } ?: 0
+    }
+    val avgPickups = remember(weekSessions) {
+        if (weekSessions.isEmpty()) 0f else weekSessions.sumOf { it.pickupCount }.toFloat() / weekSessions.size.toFloat()
+    }
+    val zeroPickupPct = remember(weekSessions) {
+        if (weekSessions.isEmpty()) 100 else (weekSessions.count { it.pickupCount == 0 } * 100 / weekSessions.size)
+    }
+    val crestName = remember(streakDays, bestStreak) {
+        StreakMilestones.all.lastOrNull { maxOf(streakDays, bestStreak) >= it.days }?.badgeName ?: "Spark Starter"
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(p.screenBg),
@@ -291,6 +310,124 @@ fun StatsScreen(
                 monthlyTotals = monthlyTotals,
                 onOpenDay = onOpenDay
             )
+        }
+
+        // Pick-Up Discipline & Weekly "Study Wrapped" PNG Share Card
+        item {
+            ArcCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Pick-Up Discipline", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Uninterrupted face-down deep work", color = p.mute, fontSize = 12.sp)
+                    }
+                    Surface(color = p.okSoft, shape = RoundedCornerShape(999.dp)) {
+                        Text(
+                            "$zeroPickupPct% unbroken",
+                            color = p.ok,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        color = p.bg,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, p.line)
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("LONGEST UNBROKEN", color = p.mute, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                            Spacer(Modifier.height(4.dp))
+                            Text(formatDuration(longestUnbrokenSecs), color = p.ok, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text("Single face-down stretch", color = p.mute, fontSize = 11.sp)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        color = p.bg,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, p.line)
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("AVG PICKUPS (7D)", color = p.mute, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                            Spacer(Modifier.height(4.dp))
+                            Text(String.format(Locale.US, "%.1f", avgPickups), color = p.acc, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text("Per focus session", color = p.mute, fontSize = 11.sp)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = p.line)
+                Spacer(Modifier.height(12.dp))
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Weekly Study Wrapped", color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${formatDuration(weekTotalMins * 60)} focused · 🔥 ${streakDays}d streak · ✦ $crestName",
+                            color = p.mute,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val topSubName = subjectTotals.firstOrNull()?.key ?: "Deep Focus"
+                    val topSubMins = (subjectTotals.firstOrNull()?.value ?: (weekTotalMins * 60)) / 60
+                    Button(
+                        onClick = {
+                            val bmp = WeeklyWrappedExporter.renderWeeklyWrappedBitmap(
+                                palette = p,
+                                last7Days = last7,
+                                totalMinutes7d = weekTotalMins,
+                                dailyGoalMinutes = dailyGoalMinutes,
+                                streakDays = streakDays,
+                                crestName = crestName,
+                                topSubject = topSubName,
+                                topSubjectMinutes = topSubMins,
+                                longestUnbrokenMinutes = (longestUnbrokenSecs / 60).coerceAtLeast(if (longestUnbrokenSecs > 0) 1 else 0),
+                                avgPickups = avgPickups
+                            )
+                            WeeklyWrappedExporter.shareWrapped(ctx, bmp, streakDays, weekTotalMins)
+                        },
+                        modifier = Modifier.weight(1f).height(42.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                    ) {
+                        Icon(Icons.Outlined.Share, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Share Wrapped", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val bmp = WeeklyWrappedExporter.renderWeeklyWrappedBitmap(
+                                palette = p,
+                                last7Days = last7,
+                                totalMinutes7d = weekTotalMins,
+                                dailyGoalMinutes = dailyGoalMinutes,
+                                streakDays = streakDays,
+                                crestName = crestName,
+                                topSubject = topSubName,
+                                topSubjectMinutes = topSubMins,
+                                longestUnbrokenMinutes = (longestUnbrokenSecs / 60).coerceAtLeast(if (longestUnbrokenSecs > 0) 1 else 0),
+                                avgPickups = avgPickups
+                            )
+                            StreakCardExporter.saveToGallery(ctx, bmp, "GTask_Weekly_Wrapped_${LocalDate.now()}")
+                        },
+                        modifier = Modifier.height(42.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line)
+                    ) {
+                        Icon(Icons.Outlined.Download, null, tint = p.ink, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Save PNG", color = p.ink, fontSize = 12.5.sp)
+                    }
+                }
+            }
         }
 
         // Time by subject (wavy bars)

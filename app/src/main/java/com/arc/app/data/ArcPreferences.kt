@@ -50,6 +50,7 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             focusVibrateOnFlip = prefs.getBoolean("focus_vibrate_flip", true),
             focusCapVolume = prefs.getBoolean("focus_cap_volume", true),
             focusVolumeCapPercent = prefs.getInt("focus_volume_cap_pct", 35).coerceIn(20, 50),
+            focusIntervalMinutes = prefs.getInt("focus_interval_minutes", 0).coerceIn(0, 180),
             secureScreenRecents = prefs.getBoolean("secure_screen_recents", false),
             privateLockScreenNotifications = prefs.getBoolean("private_lockscreen_notifs", true),
             aiEndpointUrl = prefs.getString("ai_endpoint", "https://api.openai.com/v1/chat/completions")
@@ -80,6 +81,7 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             .putBoolean("focus_vibrate_flip", next.focusVibrateOnFlip)
             .putBoolean("focus_cap_volume", next.focusCapVolume)
             .putInt("focus_volume_cap_pct", next.focusVolumeCapPercent.coerceIn(20, 50))
+            .putInt("focus_interval_minutes", next.focusIntervalMinutes.coerceIn(0, 180))
             .putBoolean("secure_screen_recents", next.secureScreenRecents)
             .putBoolean("private_lockscreen_notifs", next.privateLockScreenNotifications)
             .putString("ai_endpoint", next.aiEndpointUrl.trim())
