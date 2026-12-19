@@ -1,11 +1,11 @@
-/* GTask Web App (PWA) v2.17 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.17.1 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.17';
-  const ANDROID_APK_VERSION = '2.17';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.17';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.17/GTask-v2.17-release.apk';
+  const WEB_APP_VERSION = '2.17.1';
+  const ANDROID_APK_VERSION = '2.17.1';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.17.1';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.17.1/GTask-v2.17.1-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const WEB_VERSION_MANIFEST = './version.json';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
@@ -14,6 +14,13 @@
   const IDB_NAME = 'gtask_crypto_vault';
 
   const APP_UPDATES = [
+    {
+      id: '2.17.1',
+      ver: 'v2.17.1',
+      kind: 'fix',
+      title: 'Crisp Native-DPI & De-Cluttered Home Widgets',
+      desc: 'Fixed blurry/stretched widget rendering by drawing each widget at your phone\'s exact pixel density & launcher cell aspect ratio, increased outer breathing room to 20dp, and replaced nested boxes with clean hairlines & capsule bars.'
+    },
     {
       id: '2.17',
       ver: 'v2.17',

@@ -9,40 +9,40 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="@string/widget_task_reminder"
-        android:scaleType="fitXY" />
+        android:scaleType="fitCenter" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- Header row (17%) -->
+        <!-- Header row (18%) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="17"
+            android:layout_weight="18"
             android:orientation="horizontal">
 
             <FrameLayout
                 android:id="@+id/hit_header_main"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="56" />
+                android:layout_weight="54" />
 
             <FrameLayout
                 android:id="@+id/hit_mode_toggle"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="28" />
+                android:layout_weight="29" />
 
             <FrameLayout
                 android:id="@+id/hit_quick_add"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="16" />
+                android:layout_weight="17" />
         </LinearLayout>
 
-        <!-- Featured UP NEXT card (25%) -->
+        <!-- Featured Up Next card (25%) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
@@ -53,13 +53,13 @@
                 android:id="@+id/hit_feat_chk"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="14" />
+                android:layout_weight="15" />
 
             <FrameLayout
                 android:id="@+id/hit_feat_body"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="68" />
+                android:layout_weight="67" />
 
             <FrameLayout
                 android:id="@+id/hit_feat_play"
@@ -68,7 +68,7 @@
                 android:layout_weight="18" />
         </LinearLayout>
 
-        <!-- Task Row 1 (19%) -->
+        <!-- Clean Checklist Row 1 (19%) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
@@ -79,16 +79,16 @@
                 android:id="@+id/hit_chk_1"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="15" />
+                android:layout_weight="16" />
 
             <FrameLayout
                 android:id="@+id/hit_row_1"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="85" />
+                android:layout_weight="84" />
         </LinearLayout>
 
-        <!-- Task Row 2 (19%) -->
+        <!-- Clean Checklist Row 2 (19%) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
@@ -99,33 +99,33 @@
                 android:id="@+id/hit_chk_2"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="15" />
+                android:layout_weight="16" />
 
             <FrameLayout
                 android:id="@+id/hit_row_2"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="85" />
+                android:layout_weight="84" />
         </LinearLayout>
 
-        <!-- Task Row 3 (20%) -->
+        <!-- Clean Checklist Row 3 (19%) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="20"
+            android:layout_weight="19"
             android:orientation="horizontal">
 
             <FrameLayout
                 android:id="@+id/hit_chk_3"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="15" />
+                android:layout_weight="16" />
 
             <FrameLayout
                 android:id="@+id/hit_row_3"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="85" />
+                android:layout_weight="84" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

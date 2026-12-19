@@ -1,12 +1,19 @@
 {
-  "webVersion": "2.17",
-  "androidVersion": "2.17",
-  "tag": "v2.17",
+  "webVersion": "2.17.1",
+  "androidVersion": "2.17.1",
+  "tag": "v2.17.1",
   "notes": [
-    "Redesigned Android home-screen widgets into 5 distinct, interactive, theme-synced Canvas widgets: Focus Goal Dial (2×2), 7-Day Study Rhythm Bar Graph ⇄ Subjects (4×2), Checkable Up Next Agenda (4×3), 35-Day Streak Heatmap (4×2), and Active Study Roadmap Tracker (4×2)",
-    "All 5 widgets repaint automatically to match your active GTask theme (including Living Sky & Winter Noel snow-caps)"
+    "Fixed blurry & stretched home-screen widgets by rendering each widget at exact device pixel density (Retina/3x) and real launcher cell aspect ratio via getAppWidgetOptions + onAppWidgetOptionsChanged",
+    "De-cluttered all 5 widgets with generous 20dp outer padding, clean hairline checklists, capsule bar charts, and true 1:1 square streak heatmap cells"
   ],
   "announcements": [
+    {
+      "id": "2.17.1",
+      "version": "v2.17.1",
+      "kind": "FIX",
+      "title": "Crisp Native-DPI & De-Cluttered Home Widgets",
+      "description": "Fixed blurry/stretched widget rendering by drawing each widget at your phone's exact pixel density & launcher cell aspect ratio, increased outer breathing room to 20dp, and replaced nested boxes with clean hairlines & capsule bars."
+    },
     {
       "id": "2.17",
       "version": "v2.17",
@@ -20,13 +27,6 @@
       "kind": "NEW",
       "title": "Cross-Platform Live Update Feed",
       "description": "Android and Web now share a live update feed so Android phones also get notified about Web & ecosystem updates automatically."
-    },
-    {
-      "id": "2.16.5",
-      "version": "v2.16.5 (Web)",
-      "kind": "FIX",
-      "title": "Web UI & Winter Noel Visual Polish",
-      "description": "Fixed Winter Noel card snow-caps protruding outside rounded borders, stopped pine forest & snowdrifts from bleeding across the sidebar, and aligned responsive headers & toasts."
     }
   ]
 }

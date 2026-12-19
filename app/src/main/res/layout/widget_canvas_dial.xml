@@ -9,7 +9,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="@string/widget_study_counter"
-        android:scaleType="fitXY" />
+        android:scaleType="fitCenter" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -19,32 +19,32 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="22"
+            android:layout_weight="24"
             android:orientation="horizontal">
 
             <FrameLayout
                 android:id="@+id/hit_header"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="60" />
+                android:layout_weight="58" />
 
             <FrameLayout
                 android:id="@+id/hit_streak"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="40" />
+                android:layout_weight="42" />
         </LinearLayout>
 
         <FrameLayout
             android:id="@+id/hit_main"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="53" />
+            android:layout_weight="50" />
 
         <FrameLayout
             android:id="@+id/hit_cta"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="25" />
+            android:layout_weight="26" />
     </LinearLayout>
 </FrameLayout>

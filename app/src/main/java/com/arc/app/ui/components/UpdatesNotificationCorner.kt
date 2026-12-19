@@ -75,6 +75,13 @@ data class AppUpdateNote(
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
     AppUpdateNote(
+        id = "2.17.1",
+        version = "v2.17.1",
+        kind = UpdateNoteKind.FIX,
+        title = "Crisp Native-DPI & De-Cluttered Home Widgets",
+        description = "Fixed blurry/stretched widget rendering by drawing each widget at your phone's exact pixel density & launcher cell aspect ratio, increased outer breathing room to 20dp, and replaced nested boxes with clean hairlines & capsule bars."
+    ),
+    AppUpdateNote(
         id = "2.17",
         version = "v2.17",
         kind = UpdateNoteKind.NEW,

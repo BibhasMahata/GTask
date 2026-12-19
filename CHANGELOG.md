@@ -4,7 +4,17 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.17 (Latest) — 5 Distinct Theme-Synced Home-Screen Widgets
+## v2.17.1 (Latest Patch) — Crisp Native-DPI & De-Cluttered Home-Screen Widgets
+### Android
+- **Fixed (Sharpness & Zero Stretching):** Replaced fixed `320px`/`480px` `fitXY` widget bitmaps with dynamic per-instance native-DPI rendering (`getAppWidgetOptions` × device display density + `onAppWidgetOptionsChanged` + `fitCenter`), eliminating upscaling blur and aspect-ratio oval distortion on `1080p`/`1440p` screens and live widget resizes.
+- **Improved (Spacious De-Cluttered Layout):** Increased outer breathing room to `18–20dp`, switched to crisp `sans-serif-medium` / `sans-serif` bold typography hierarchy, replaced noisy nested boxes in the **Up Next Agenda** with clean hairline dividers, removed colliding per-bar top numbers in the **7-Day Rhythm Graph** in favor of clean capsule bars, made the **2×2 Focus Dial** CTA a compact floating pill, and made **35-Day Streak Heatmap** cells true `1:1` rounded squares.
+
+### Web App (PWA)
+- **Updated:** Synced release announcements, `version.json`, and Android APK download links to **`v2.17.1`**.
+
+---
+
+## v2.17 — 5 Distinct Theme-Synced Home-Screen Widgets
 ### Android
 - **Redesigned & Expanded (3 → 5 Widgets):** Replaced the identical 3-line text cards with **5 distinct, interactive, high-DPI Canvas home-screen widgets** synced directly to your active GTask palette (including *Living Sky*, *Obsidian Gold*, *Cyber Neon*, and *Winter Noel* frosted snow-caps):
   1. **Focus Goal Dial (`2×2`):** Radial daily goal progress ring, live streak badge, and 1-tap `▶ Start Flip Focus` button that launches directly into an armed Flip-to-Focus session.
