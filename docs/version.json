@@ -1,12 +1,19 @@
 {
-  "webVersion": "2.19.2",
-  "androidVersion": "2.19.2",
-  "tag": "v2.19.2",
+  "webVersion": "2.19.3",
+  "androidVersion": "2.19.3",
+  "tag": "v2.19.3",
   "notes": [
-    "Fixed mobile (390px) horizontal overflow on Today/Stats/Streak, clamped Floating Music Island on window resize, and fixed Focus Dial backdrop bleed-through on light themes",
-    "Prevented missed one-time Android task alarms from re-ringing tomorrow, respected Keep Sundays Free during Smart Catch-Up, and fixed expired Exam Pace & locked-crest share captions"
+    "Expanded offline Quick-Beam QR to Version 20 (858 bytes) with UTF-8 byte-safe adaptive bundling so multi-byte emoji/Devanagari titles never truncate, and aligned Android Agenda widget hit-zones & live aspect ratios",
+    "Hardened 320px–1440px alignments & 500-task performance: unbroken-URL containment, separated Music Island from mobile + FAB, 900px–1100px sidebar column spacing, virtualized Android LazyColumn + 7-query batched SQLite plan loading, and progressive Web task rendering"
   ],
   "announcements": [
+    {
+      "id": "2.19.3",
+      "version": "v2.19.3",
+      "kind": "FIX",
+      "title": "Stress-Test & Pixel-Alignment Hardening (500+ Tasks, Multi-Byte QR & Breakpoints)",
+      "description": "Expanded Quick-Beam QR to Version 20 (858 bytes) with UTF-8 byte-safe adaptive bundling so emojis/Hindi/Devanagari never truncate, fixed unbroken-URL overflow, separated Music Island from mobile FAB, refined 320px–1100px breakpoints, virtualized 500+ task lists, and aligned Android widget hit-zones."
+    },
     {
       "id": "2.19.2",
       "version": "v2.19.2",
@@ -20,13 +27,6 @@
       "kind": "FIX",
       "title": "Web App Quick-Beam QR Code & 1-Tap Phone Camera Sync",
       "description": "Added a live 100% offline Quick-Beam QR code generator and webcam/image QR scanner directly inside the Web App, plus 1-tap phone camera deep-link handoff (gtask://beam) into GTask Android with zero Android camera permission."
-    },
-    {
-      "id": "2.19",
-      "version": "v2.19",
-      "kind": "NEW",
-      "title": "Live Theme: Real-Time Weather, 4 Seasons & Day/Night Sky",
-      "description": "Living Sky is now Live Theme! Type your city once (zero GPS permission, asked only when picking Live Theme) and GTask automatically adapts to live Rain, Storms & Snow, cycles through Spring Blossoms, Summer Fireflies, Monsoon Rain, Autumn Leaves & Winter Snow, and keeps standalone seasonal themes pinnable."
     }
   ]
 }

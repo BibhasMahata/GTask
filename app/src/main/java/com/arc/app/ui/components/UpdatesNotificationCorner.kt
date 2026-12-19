@@ -75,6 +75,13 @@ data class AppUpdateNote(
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
     AppUpdateNote(
+        id = "2.19.3",
+        version = "v2.19.3",
+        kind = UpdateNoteKind.FIX,
+        title = "Stress-Test & Pixel-Alignment Hardening (500+ Tasks, Multi-Byte QR & Breakpoints)",
+        description = "Expanded Quick-Beam QR to Version 20 (858 bytes) with UTF-8 byte-safe adaptive bundling so emojis/Hindi/Devanagari never truncate, fixed unbroken-URL overflow, separated Music Island from mobile FAB, refined 320px–1100px breakpoints, virtualized 500+ task lists, and aligned Android widget hit-zones."
+    ),
+    AppUpdateNote(
         id = "2.19.2",
         version = "v2.19.2",
         kind = UpdateNoteKind.FIX,

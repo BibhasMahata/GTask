@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -137,8 +138,7 @@ fun TodayScreen(
     Box(Modifier.fillMaxSize().background(p.screenBg)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 96.dp)
         ) {
             // Dynamic sun/moon header
             item {
@@ -197,6 +197,7 @@ fun TodayScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(12.dp))
             }
 
             // Progress & Live Flame Streak card
@@ -306,6 +307,7 @@ fun TodayScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(12.dp))
             }
 
             // Unlocked Holographic Milestone Pass banner
@@ -342,6 +344,7 @@ fun TodayScreen(
                             Text("G\nT\nA\nS\nK", color = Color(0xFF18181B), fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Black)
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
                 }
             }
 
@@ -362,7 +365,14 @@ fun TodayScreen(
                                 letterSpacing = 0.8.sp
                             )
                             Spacer(Modifier.height(4.dp))
-                            Text(nextTask.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                nextTask.title,
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
@@ -386,6 +396,7 @@ fun TodayScreen(
                             }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
                 }
             }
 
@@ -421,7 +432,7 @@ fun TodayScreen(
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
                                 ) {
-                                    Text("⏭ Shift Schedule +1d", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text("⏭ Shift Schedule +1d", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 OutlinedButton(
                                     onClick = onSpreadOverdueThreeDays,
@@ -430,11 +441,12 @@ fun TodayScreen(
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     border = BorderStroke(1.dp, p.warn.copy(alpha = 0.5f))
                                 ) {
-                                    Text("⚖ Spread Over 3d", color = p.ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Text("⚖ Spread Over 3d", color = p.ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
                 }
             }
 
@@ -448,17 +460,41 @@ fun TodayScreen(
                         HighContrastChip(text = f.label, selected = filter == f, onClick = { filter = f })
                     }
                 }
+                Spacer(Modifier.height(12.dp))
             }
 
-            // Task list card
-            item {
-                ArcCard(padding = 6.dp) {
-                    if (filteredTasks.isEmpty()) {
+            // Virtualized task list (O(visible) composition even on 500+ roadmap tasks)
+            if (filteredTasks.isEmpty()) {
+                item {
+                    ArcCard(padding = 6.dp) {
                         Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                             Text("Nothing here. Tap + to add a task.", color = p.mute, fontSize = 14.sp)
                         }
-                    } else {
-                        filteredTasks.forEachIndexed { idx, task ->
+                    }
+                }
+            } else {
+                itemsIndexed(filteredTasks, key = { _, t -> t.id }) { idx, task ->
+                    val isFirst = idx == 0
+                    val isLast = idx == filteredTasks.lastIndex
+                    val rowShape = when {
+                        isFirst && isLast -> RoundedCornerShape(18.dp)
+                        isFirst -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+                        isLast -> RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
+                        else -> RoundedCornerShape(0.dp)
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = rowShape,
+                        color = p.card
+                    ) {
+                        Column(
+                            Modifier.padding(
+                                start = 6.dp,
+                                end = 6.dp,
+                                top = if (isFirst) 6.dp else 0.dp,
+                                bottom = if (isLast) 6.dp else 0.dp
+                            )
+                        ) {
                             TaskRowItem(
                                 task = task,
                                 onToggle = { onToggleTask(task) },
@@ -466,7 +502,7 @@ fun TodayScreen(
                                 onFocus = { onStartFocusTask(task) },
                                 onRevise = { onScheduleSpacedRepetition(task) }
                             )
-                            if (idx < filteredTasks.lastIndex) {
+                            if (!isLast) {
                                 HorizontalDivider(color = p.line, modifier = Modifier.padding(horizontal = 10.dp))
                             }
                         }

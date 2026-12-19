@@ -1,11 +1,11 @@
-/* GTask Web App (PWA) v2.19.2 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.19.3 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.19.2';
-  const ANDROID_APK_VERSION = '2.19.2';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.19.2';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.19.2/GTask-v2.19.2-release.apk';
+  const WEB_APP_VERSION = '2.19.3';
+  const ANDROID_APK_VERSION = '2.19.3';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.19.3';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.19.3/GTask-v2.19.3-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const WEB_VERSION_MANIFEST = './version.json';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
@@ -14,6 +14,13 @@
   const IDB_NAME = 'gtask_crypto_vault';
 
   const APP_UPDATES = [
+    {
+      id: '2.19.3',
+      ver: 'v2.19.3',
+      kind: 'fix',
+      title: 'Stress-Test & Pixel-Alignment Hardening (500+ Tasks, Multi-Byte QR & Breakpoints)',
+      desc: 'Expanded Quick-Beam QR to Version 20 (858 bytes) with UTF-8 byte-safe adaptive bundling so emojis/Hindi/Devanagari never truncate, fixed unbroken-URL overflow, separated Music Island from mobile FAB, refined 320px–1100px breakpoints, virtualized 500+ task lists, and aligned Android widget hit-zones.'
+    },
     {
       id: '2.19.2',
       ver: 'v2.19.2',
@@ -718,6 +725,7 @@
     tab: 'today',         // 'today' | 'plans' | 'focus' | 'stats'
     sub: null,            // null | 'taskDetail' | 'planDetail' | 'newPlan' | 'dayBreakdown' | 'streak' | 'settings'
     filter: 'Today',
+    taskLimit: 80,
     selectedTaskId: null,
     selectedPlanId: null,
     breakdownDay: toDayKey(),
@@ -1095,11 +1103,13 @@
     if (!layer) return;
     const m = UI.music;
     if (!m.visible) {
+      document.body.classList.remove('music-island-open');
       layer.classList.add('hidden');
       layer.innerHTML = '';
       layer.dataset.sig = '';
       return;
     }
+    document.body.classList.add('music-island-open');
     const wasHidden = layer.classList.contains('hidden');
     layer.classList.remove('hidden');
     layer.classList.toggle('mini', !!m.minimized);
@@ -1391,14 +1401,23 @@
   }
 
   /* ==================== CONFETTI & TOAST ==================== */
+  let toastTimer = null;
   function toast(msg) {
     const host = $('toast-host');
     if (!host) return;
+    if (toastTimer) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    host.innerHTML = '';
     const el = document.createElement('div');
     el.className = 'toast-msg';
     el.textContent = msg;
     host.appendChild(el);
-    setTimeout(() => el.remove(), 2200);
+    toastTimer = setTimeout(() => {
+      el.remove();
+      toastTimer = null;
+    }, 2400);
   }
 
   function paperPop(clientX, clientY) {
@@ -2171,7 +2190,10 @@
       <div class="notif-popover" role="dialog" aria-label="What's new in GTask">
         <div class="np-head">
           <div class="np-title">What’s New <span class="np-ver">v${esc(WEB_APP_VERSION)}</span></div>
-          <button data-action="mark-all-notifs-read" class="np-mark">Mark all read</button>
+          <div style="display:flex;align-items:center;gap:6px">
+            <button data-action="mark-all-notifs-read" class="np-mark">Mark all read</button>
+            <button data-action="toggle-notif" class="np-mark" aria-label="Close What's New" style="color:var(--mute);font-size:13px;padding:3px 7px">✕</button>
+          </div>
         </div>
         <div class="np-filters">
           ${[['all', 'All'], ['new', 'New'], ['fix', 'Fixes'], ['sec', 'Security']].map(([k, lbl]) => `
@@ -2515,10 +2537,10 @@
           ` : ''}
 
           ${nextTask ? `
-            <div style="border-radius:18px;padding:16px;background:var(--acc);color:#FFFFFF">
+            <div style="border-radius:18px;padding:16px;background:var(--acc);color:#FFFFFF;overflow:hidden;overflow-wrap:anywhere">
               <div style="font-size:11.5px;font-weight:700;letter-spacing:.08em;opacity:.85">UP NEXT${nextTask.time ? ' · ' + esc(nextTask.time) : ''}</div>
-              <div style="font-size:18px;font-weight:800;margin-top:4px">${esc(nextTask.title)}</div>
-              <div style="display:flex;gap:8px;margin-top:12px">
+              <div style="font-size:18px;font-weight:800;margin-top:4px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(nextTask.title)}</div>
+              <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
                 <button data-action="focus-task" data-id="${nextTask.id}" style="background:#FFFFFF;color:var(--acc);border-radius:12px;padding:9px 14px;font-size:13.5px;font-weight:700;display:inline-flex;align-items:center;gap:6px">
                   ${IC.play}<span>Start focus</span>
                 </button>
@@ -2556,32 +2578,44 @@
           </div>
 
           <div class="arc-card" style="padding:6px 14px">
-            ${filtered.length ? filtered.map(t => {
-              const badge = t.planName
-                ? `<span class="pill" style="background:var(--accSoft);color:var(--acc)">${esc(t.planName)}${t.kindLabel ? ' · ' + esc(t.kindLabel) : ''}</span>`
-                : `<span class="pill" style="background:var(--line);color:var(--mute)">${esc(t.subject || 'Personal')}</span>`;
-              const when = `${t.dueDay !== today ? formatHumanDate(t.dueDay) : ''}${t.dueDay !== today && t.time ? ' · ' : ''}${t.time || ''}`;
-              return `
-                <div class="task-row">
-                  <button data-action="toggle-task" data-id="${t.id}" class="chk ${t.done ? 'on' : ''}" aria-label="Toggle done">${t.done ? '✓' : ''}</button>
-                  <button data-action="open-task" data-id="${t.id}" class="task-body">
-                    <div class="task-title ${t.done ? 'done' : ''}">${esc(t.title)}</div>
-                    <div class="task-meta">
-                      ${badge}
-                      ${when ? `<span>${esc(when)}</span>` : ''}
-                      ${t.alarm ? `<span style="color:var(--acc);display:inline-flex;align-items:center;gap:3px">${IC.bell}Alarm</span>` : ''}
-                      ${((t.recur && t.recur !== 'Never') || (t.repeat && t.repeat !== 'None')) ? `<span style="display:inline-flex;align-items:center;gap:3px">${IC.rep}${esc(t.recur && t.recur !== 'Never' ? t.recur : t.repeat)}</span>` : ''}
-                      ${t.focusedMins ? `<span>${t.focusedMins}m focused</span>` : ''}
-                    </div>
-                  </button>
-                  ${!t.done ? `<button data-action="focus-task" data-id="${t.id}" class="play-btn" aria-label="Focus">${IC.play}</button>` : (t.kindLabel !== 'Spaced Recall' ? `<button data-action="queue-spaced-rep" data-id="${t.id}" class="pill" style="background:var(--okSoft);color:var(--ok);padding:5px 10px;font-size:11.5px;font-weight:700">+Revise</button>` : '')}
+            ${(() => {
+              if (!filtered.length) {
+                return `
+                  <div style="padding:32px 12px;text-align:center;color:var(--mute);font-size:14px">
+                    Nothing in <b>${esc(UI.filter)}</b> right now. Click <b>+ Add</b> to create a task.
+                  </div>
+                `;
+              }
+              const lim = Math.max(80, UI.taskLimit || 80);
+              const visibleTasks = filtered.slice(0, lim);
+              const remCnt = filtered.length - visibleTasks.length;
+              return visibleTasks.map(t => {
+                const badge = t.planName
+                  ? `<span class="pill" style="background:var(--accSoft);color:var(--acc);white-space:nowrap">${esc(t.planName)}${t.kindLabel ? ' · ' + esc(t.kindLabel) : ''}</span>`
+                  : `<span class="pill" style="background:var(--line);color:var(--mute);white-space:nowrap">${esc(t.subject || 'Personal')}</span>`;
+                const when = `${t.dueDay !== today ? formatHumanDate(t.dueDay) : ''}${t.dueDay !== today && t.time ? ' · ' : ''}${t.time || ''}`;
+                return `
+                  <div class="task-row">
+                    <button data-action="toggle-task" data-id="${t.id}" class="chk ${t.done ? 'on' : ''}" aria-label="Toggle done">${t.done ? '✓' : ''}</button>
+                    <button data-action="open-task" data-id="${t.id}" class="task-body">
+                      <div class="task-title ${t.done ? 'done' : ''}">${esc(t.title)}</div>
+                      <div class="task-meta">
+                        ${badge}
+                        ${when ? `<span>${esc(when)}</span>` : ''}
+                        ${t.alarm ? `<span style="color:var(--acc);display:inline-flex;align-items:center;gap:3px">${IC.bell}Alarm</span>` : ''}
+                        ${((t.recur && t.recur !== 'Never') || (t.repeat && t.repeat !== 'None')) ? `<span style="display:inline-flex;align-items:center;gap:3px">${IC.rep}${esc(t.recur && t.recur !== 'Never' ? t.recur : t.repeat)}</span>` : ''}
+                        ${t.focusedMins ? `<span>${t.focusedMins}m focused</span>` : ''}
+                      </div>
+                    </button>
+                    ${!t.done ? `<button data-action="focus-task" data-id="${t.id}" class="play-btn" aria-label="Focus">${IC.play}</button>` : (t.kindLabel !== 'Spaced Recall' ? `<button data-action="queue-spaced-rep" data-id="${t.id}" class="pill" style="background:var(--okSoft);color:var(--ok);padding:5px 10px;font-size:11.5px;font-weight:700;flex-shrink:0">+Revise</button>` : '')}
+                  </div>
+                `;
+              }).join('') + (remCnt > 0 ? `
+                <div style="padding:12px 4px 6px;text-align:center">
+                  <button data-action="show-more-tasks" class="btn-soft" style="width:100%;font-size:13px">Show more tasks (${remCnt} remaining)</button>
                 </div>
-              `;
-            }).join('') : `
-              <div style="padding:32px 12px;text-align:center;color:var(--mute);font-size:14px">
-                Nothing in <b>${esc(UI.filter)}</b> right now. Click <b>+ Add</b> to create a task.
-              </div>
-            `}
+              ` : '');
+            })()}
           </div>
         </div>
       </div>
@@ -2597,14 +2631,14 @@
     }
     return `
       <div class="page-header">
-        <div style="display:flex;align-items:center;gap:8px">
-          <button data-action="close-sub" class="icon-btn" aria-label="Back">${IC.back}</button>
-          <div>
-            <div style="font-size:12px;font-weight:700;color:var(--acc)">${esc(t.planName ? `${t.planName} · ${t.kindLabel || 'Task'}` : t.subject)}</div>
-            <h1 class="page-title" style="font-size:22px">${esc(t.title)}</h1>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">
+          <button data-action="close-sub" class="icon-btn" aria-label="Back" style="flex-shrink:0">${IC.back}</button>
+          <div style="min-width:0;flex:1">
+            <div style="font-size:12px;font-weight:700;color:var(--acc);overflow-wrap:anywhere">${esc(t.planName ? `${t.planName} · ${t.kindLabel || 'Task'}` : t.subject)}</div>
+            <h1 class="page-title" style="font-size:22px;overflow-wrap:anywhere;word-break:break-word">${esc(t.title)}</h1>
           </div>
         </div>
-        <button data-action="delete-task" data-id="${t.id}" class="btn-ghost" style="color:var(--warn)">Delete</button>
+        <button data-action="delete-task" data-id="${t.id}" class="btn-ghost" style="color:var(--warn);flex-shrink:0">Delete</button>
       </div>
 
       <div class="grid-2">
@@ -2638,7 +2672,7 @@
         <div style="display:flex;flex-direction:column;gap:12px">
           <div class="arc-card" style="display:flex;flex-direction:column;gap:10px">
             <div class="section-label" style="margin-top:0">Schedule &amp; Alarm</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="form-grid-2">
               <div>
                 <label style="font-size:12px;color:var(--mute)">Due date</label>
                 <input type="date" id="td-date" class="inp" value="${esc(t.dueDay)}" style="margin-top:4px" />
@@ -2648,7 +2682,7 @@
                 <input type="time" id="td-time" class="inp" value="${esc(t.time || '')}" style="margin-top:4px" />
               </div>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="form-grid-2">
               <div>
                 <label style="font-size:12px;color:var(--mute)">Subject</label>
                 <input id="td-subject" class="inp" value="${esc(t.subject || 'Personal')}" style="margin-top:4px" />
@@ -2712,7 +2746,7 @@
                     <div style="font-size:17px;font-weight:800">${esc(p.title)}</div>
                     <div style="font-size:12.5px;color:var(--mute);margin-top:2px">Starts ${esc(formatHumanDate(p.startDay))} · ${esc(p.sourceLabel)}</div>
                   </div>
-                  <span class="pill" style="background:${p.active ? 'var(--okSoft)' : 'var(--line)'};color:${p.active ? 'var(--ok)' : 'var(--mute)'}">
+                  <span class="pill" style="background:${p.active ? 'var(--okSoft)' : 'var(--line)'};color:${p.active ? 'var(--ok)' : 'var(--mute)'};white-space:nowrap;flex-shrink:0">
                     ${p.active ? 'In use' : 'Saved'}
                   </span>
                 </div>
@@ -2855,7 +2889,7 @@
                       <div style="display:flex;align-items:flex-start;gap:10px;padding:4px 0">
                         <button data-action="toggle-plan-day" data-plan="${plan.id}" data-day="${d.id}" class="sq ${d.done ? 'on' : ''}" style="margin-top:2px">${d.done ? '✓' : ''}</button>
                         <div style="font-size:12px;color:var(--mute);width:44px;flex-shrink:0;padding-top:2px">Day ${d.dayIndex}</div>
-                        <div style="flex:1">
+                        <div style="flex:1;min-width:0;overflow-wrap:anywhere">
                           <div style="font-size:14px;font-weight:600;${d.done ? 'text-decoration:line-through;color:var(--mute)' : ''}">${esc(d.topic)}</div>
                           ${d.practice ? `<div style="font-size:12.5px;color:var(--mute)">Practice: ${esc(d.practice)}</div>` : ''}
                         </div>
@@ -3091,9 +3125,9 @@
                 <div style="font-size:12px;color:${(DB.settings.focusIntervalMins || 0) ? 'var(--ok)' : 'var(--mute)'};margin-bottom:8px">
                   ${(DB.settings.focusIntervalMins || 0) ? `Soft double-pulse every ${DB.settings.focusIntervalMins}m without pausing timer` : 'Off · pure open-ended count-up'}
                 </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">
                   ${[[0, 'Off'], [25, '25m'], [45, '45m'], [50, '50m'], [60, '60m']].map(([m, lbl]) => `
-                    <button data-action="set-focus-interval" data-mins="${m}" class="chip ${(DB.settings.focusIntervalMins || 0) === m ? 'on' : ''}" style="flex:1;text-align:center">${lbl}</button>
+                    <button data-action="set-focus-interval" data-mins="${m}" class="chip ${(DB.settings.focusIntervalMins || 0) === m ? 'on' : ''}" style="padding:7px 4px;font-size:12px;text-align:center">${lbl}</button>
                   `).join('')}
                 </div>
               </div>
@@ -3134,12 +3168,12 @@
             const dt = new Date(s.startMs || Date.now());
             const at = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
             return `
-              <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px">
-                <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px">
+                <div style="min-width:0;flex:1;overflow-wrap:anywhere">
                   <div style="font-weight:600">${esc(s.title)}</div>
                   <div style="font-size:12px;color:var(--mute)">${esc(s.subject)} · started ${at}</div>
                 </div>
-                <span style="font-weight:700;color:var(--acc)">${fmtDur(s.secs)}</span>
+                <span style="font-weight:700;color:var(--acc);flex-shrink:0;white-space:nowrap">${fmtDur(s.secs)}</span>
               </div>
             `;
           }).join('') : `
@@ -3189,9 +3223,9 @@
 
     layer.style.background = `radial-gradient(circle at 50% 45%, ${haloCol} 0%, #08080D 66%), #08080D`;
     layer.innerHTML = `
-      <div style="text-align:center;max-width:480px">
+      <div style="text-align:center;max-width:min(480px, calc(100vw - 36px))">
         <div style="font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.5);font-weight:700">Working on</div>
-        <div style="font-size:22px;font-weight:800;margin-top:6px">${esc(f.title || 'Focus session')}</div>
+        <div style="font-size:21px;font-weight:800;margin-top:6px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(f.title || 'Focus session')}</div>
       </div>
 
       <div class="oled-dial-box">
@@ -3221,7 +3255,7 @@
             <span style="font-size:32px;font-weight:300;color:rgba(255,255,255,.45)">:</span>
             <div><div style="font-size:38px;font-weight:300;line-height:1">${ss}</div><div style="font-size:11px;color:rgba(255,255,255,.45);margin-top:5px">sec</div></div>
           </div>
-          <div style="margin-top:16px;font-size:12.5px;font-weight:600;color:${arcCol}">${esc(subText)}</div>
+          <div style="margin-top:14px;font-size:11.5px;font-weight:600;color:${arcCol};max-width:196px;margin-left:auto;margin-right:auto;line-height:1.35">${esc(subText)}</div>
         </div>
       </div>
 
@@ -3383,7 +3417,7 @@
       <div class="grid-2">
         <!-- Last 7 days bar chart -->
         <div class="arc-card">
-          <div style="display:flex;justify-content:space-between;align-items:baseline">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 10px">
             <span style="font-size:16px;font-weight:800">Last 7 days</span>
             <span style="font-size:12px;color:var(--acc);font-weight:600">Tap any bar for hourly log ›</span>
           </div>
@@ -3565,9 +3599,9 @@
           </div>
 
           <div class="arc-card">
-            <div style="display:flex;justify-content:space-between;align-items:baseline">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 10px">
               <span style="font-size:15.5px;font-weight:800">Hourly breakdown (6 AM – 11 PM)</span>
-              <span style="font-size:12.5px;font-weight:700;color:var(--acc)">${pad2(selH)}:00–${pad2((selH + 1) % 24)}:00 · ${buckets[selH] || 0} min</span>
+              <span style="font-size:12.5px;font-weight:700;color:var(--acc);white-space:nowrap">${pad2(selH)}:00–${pad2((selH + 1) % 24)}:00 · ${buckets[selH] || 0} min</span>
             </div>
             <div style="display:flex;align-items:flex-end;gap:4px;height:124px;margin-top:14px">
               ${Object.entries(buckets).map(([h, mins]) => {
@@ -3591,12 +3625,12 @@
             const en = new Date((s.startMs || Date.now()) + (s.secs || 0) * 1000);
             const range = `${pad2(st.getHours())}:${pad2(st.getMinutes())} – ${pad2(en.getHours())}:${pad2(en.getMinutes())}`;
             return `
-              <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">
-                <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">
+                <div style="min-width:0;flex:1;overflow-wrap:anywhere">
                   <div style="font-size:14.5px;font-weight:600">${esc(s.title)}</div>
                   <div style="font-size:12px;color:var(--mute);margin-top:2px">${range} · <span style="color:var(--acc)">${esc(s.subject)}</span></div>
                 </div>
-                <span style="font-weight:700;font-size:14px">${fmtDur(s.secs)}</span>
+                <span style="font-weight:700;font-size:14px;flex-shrink:0;white-space:nowrap">${fmtDur(s.secs)}</span>
               </div>
             `;
           }).join('') : `<div style="padding:28px 8px;text-align:center;color:var(--mute);font-size:13.5px">No sessions recorded on this date.</div>`}
@@ -3830,7 +3864,7 @@
                   <button data-action="open-live-city" class="btn-soft" style="padding:6px 12px;font-size:12px">${s.liveCityName ? 'Change' : 'Set city'}</button>
                 </div>
                 <div>
-                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-bottom:6px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:12.5px;margin-bottom:6px">
                     <span style="font-weight:700">Preview Live Theme clock (${pad2(effHr)}:00)</span>
                     ${s.simHour !== null ? `<button data-action="reset-sim-hour" style="color:var(--acc);font-weight:700">Use live clock</button>` : `<span style="color:var(--mute)">Synced to live clock</span>`}
                   </div>
@@ -3965,11 +3999,11 @@
           <div style="font-size:19px;font-weight:800;margin-bottom:12px">New task</div>
           <div style="display:flex;flex-direction:column;gap:10px">
             <input id="qa-title" class="inp" placeholder="What needs to get done?" autofocus />
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div class="form-grid-2">
               <input type="date" id="qa-date" class="inp" value="${today}" />
               <input type="time" id="qa-time" class="inp" />
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div class="form-grid-2">
               <input id="qa-subject" class="inp" value="Personal" placeholder="Subject" />
               <input type="number" id="qa-mins" class="inp" placeholder="Focus mins (e.g. 45)" min="0" max="480" />
             </div>
@@ -4156,7 +4190,7 @@
           <p style="font-size:14px;color:var(--mute);line-height:1.5">This permanently removes your tasks, plans, focus history, and encrypted API key from this browser.</p>
           <div style="display:flex;gap:8px">
             <button data-action="close-modal" class="btn-ghost" style="flex:1">Cancel</button>
-            <button data-action="execute-clear-all" class="btn-pri" style="flex:1;background:var(--warn)">Clear everything</button>
+            <button data-action="execute-clear-all" class="btn-pri" style="flex:1;background:#DC2626;color:#FFFFFF">Clear everything</button>
           </div>
         </div>
       `;
@@ -4372,6 +4406,12 @@
 
       case 'set-filter':
         UI.filter = el.dataset.filter;
+        UI.taskLimit = 80;
+        render();
+        break;
+
+      case 'show-more-tasks':
+        UI.taskLimit = (UI.taskLimit || 80) + 120;
         render();
         break;
 
@@ -5634,7 +5674,12 @@
       { ver: 12, dataBytes: 370, ec: 24, b1c: 2, b1d: 92,  b2c: 2, b2d: 93, align: [6, 32, 58] },
       { ver: 13, dataBytes: 428, ec: 26, b1c: 4, b1d: 107, b2c: 0, b2d: 0, align: [6, 34, 62] },
       { ver: 14, dataBytes: 461, ec: 30, b1c: 3, b1d: 115, b2c: 1, b2d: 116, align: [6, 26, 46, 66] },
-      { ver: 15, dataBytes: 523, ec: 22, b1c: 5, b1d: 87,  b2c: 1, b2d: 88, align: [6, 26, 48, 70] }
+      { ver: 15, dataBytes: 523, ec: 22, b1c: 5, b1d: 87,  b2c: 1, b2d: 88, align: [6, 26, 48, 70] },
+      { ver: 16, dataBytes: 589, ec: 24, b1c: 5, b1d: 98,  b2c: 1, b2d: 99, align: [6, 26, 50, 74] },
+      { ver: 17, dataBytes: 647, ec: 28, b1c: 1, b1d: 107, b2c: 5, b2d: 108, align: [6, 30, 54, 78] },
+      { ver: 18, dataBytes: 721, ec: 30, b1c: 5, b1d: 120, b2c: 1, b2d: 121, align: [6, 30, 56, 82] },
+      { ver: 19, dataBytes: 795, ec: 28, b1c: 3, b1d: 113, b2c: 4, b2d: 114, align: [6, 30, 58, 86] },
+      { ver: 20, dataBytes: 861, ec: 28, b1c: 3, b1d: 107, b2c: 5, b2d: 108, align: [6, 34, 62, 90] }
     ];
 
     function gfMul(x, y) {
@@ -5669,8 +5714,11 @@
     function encodeMatrix(str) {
       const raw = new TextEncoder().encode(str);
       const maxCap = SPECS[SPECS.length - 1].dataBytes - 3;
-      const data = raw.length > maxCap ? raw.slice(0, maxCap) : raw;
-      const spec = SPECS.find(s => data.length + 3 <= s.dataBytes) || SPECS[SPECS.length - 1];
+      if (raw.length > maxCap) {
+        throw new Error(`Sync bundle (${raw.length} bytes) exceeds offline QR limit (${maxCap} bytes) — use Export .gtask Bundle`);
+      }
+      const data = raw;
+      const spec = SPECS.find(s => data.length + 3 <= s.dataBytes);
       const ver = spec.ver;
       const size = ver * 4 + 17;
 
@@ -5977,28 +6025,66 @@
     render();
   }
 
+  function sliceUtf8Safe(str, maxBytes) {
+    const s = String(str || '');
+    const enc = new TextEncoder();
+    if (enc.encode(s).length <= maxBytes) return s;
+    let out = '';
+    for (const ch of s) {
+      if (enc.encode(out + ch).length > maxBytes) break;
+      out += ch;
+    }
+    return out;
+  }
+
+  async function deflateToGtask1(obj) {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    const cs = new CompressionStream('deflate-raw');
+    const writer = cs.writable.getWriter();
+    writer.write(bytes);
+    writer.close();
+    const buf = await new Response(cs.readable).arrayBuffer();
+    const arr = new Uint8Array(buf);
+    let bin = '';
+    arr.forEach(b => { bin += String.fromCharCode(b); });
+    const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return `GTASK1:${b64}`;
+  }
+
   async function buildQuickBeamCode() {
     const today = toDayKey();
-    const obj = {
-      g: DB.settings.dailyGoalMins,
-      t: DB.tasks.filter(t => !t.done && t.dueDay >= addDays(today, -2))
-        .sort((a, b) => (a.dueDay + (a.time || '99')).localeCompare(b.dueDay + (b.time || '99')))
-        .slice(0, 6)
-        .map(t => [t.title.slice(0, 36), (t.subject || 'Study').slice(0, 14), t.dueDay, t.time || '']),
-      s: DB.sessions.slice(0, 7).map(s => [s.dayKey, s.secs || 60, (s.subject || 'Focus').slice(0, 12)])
-    };
-    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    const allTasks = DB.tasks.filter(t => !t.done && t.dueDay >= addDays(today, -2))
+      .sort((a, b) => (a.dueDay + (a.time || '99')).localeCompare(b.dueDay + (b.time || '99')));
+    const allSess = DB.sessions.slice(0, 7);
     if (typeof CompressionStream === 'function') {
-      const cs = new CompressionStream('deflate-raw');
-      const writer = cs.writable.getWriter();
-      writer.write(bytes);
-      writer.close();
-      const buf = await new Response(cs.readable).arrayBuffer();
-      const arr = new Uint8Array(buf);
-      let bin = '';
-      arr.forEach(b => { bin += String.fromCharCode(b); });
-      const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      return `GTASK1:${b64}`;
+      // Adaptively fit within QR Version 20 (858 bytes incl. 43-byte Smart Link URL prefix) so multi-byte UTF-8 never truncates!
+      const budgets = [
+        [6, 7, 48, 20],
+        [5, 6, 40, 18],
+        [4, 5, 34, 16],
+        [3, 4, 28, 14],
+        [2, 3, 24, 12]
+      ];
+      let lastCode = '';
+      for (const [maxT, maxS, titleBytes, subjBytes] of budgets) {
+        const obj = {
+          g: DB.settings.dailyGoalMins,
+          t: allTasks.slice(0, maxT).map(t => [
+            sliceUtf8Safe(t.title, titleBytes),
+            sliceUtf8Safe(t.subject || 'Study', subjBytes),
+            t.dueDay,
+            t.time || ''
+          ]),
+          s: allSess.slice(0, maxS).map(s => [
+            s.dayKey,
+            s.secs || 60,
+            sliceUtf8Safe(s.subject || 'Focus', 16)
+          ])
+        };
+        lastCode = await deflateToGtask1(obj);
+        if (buildSmartBeamUrl(lastCode).length <= 845) return lastCode;
+      }
+      return lastCode;
     }
     return JSON.stringify(DB);
   }

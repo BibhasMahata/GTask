@@ -4,7 +4,23 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.19.2 (Latest Patch) — Full QA Stability, Mobile Layout & Alarm/Schedule Fixes
+## v2.19.3 (Latest Patch) — Stress-Test, 500-Task Performance & Pixel-Alignment Hardening
+### Android & Web App (PWA)
+- **Fixed (Multi-Byte UTF-8 Quick-Beam QR Capacity & Zero Truncation):** Expanded both pure-Kotlin and pure-JS offline ISO/IEC 18004 QR matrix encoders from Version 15 (`520` bytes) to **Version 20 (`858` bytes)**, removed silent mid-stream byte slicing, and added UTF-8 byte-safe adaptive bundling so Hindi/Devanagari/Bengali/emoji task titles + `#beam=` Smart Links round-trip 100% intact.
+- **Improved (500+ Task High-Volume Performance):** Virtualized Android's Today task list via `LazyColumn` `itemsIndexed`, replaced `queryPlans()` 4-level nested N+1 SQLite cursors with 7 flat batched queries (`O(N)` in-memory grouping), and added progressive 80-row rendering (`Show more tasks`) on Web so toggling tasks under 500-task roadmaps stays snappy (`< 60 ms`).
+
+### Android & Home-Screen Widgets
+- **Fixed (Widget Hit-Zone Precision & Uniform Aspect Scaling):** Widened `hit_mode_toggle` (`48/39/13` header split) in `widget_canvas_agenda.xml` so tapping `"Upcoming ▾"` never triggers `Quick Add`, and switched `WidgetCanvasKit.createWidgetSurface` to uniform aspect-preserving scaling so `fitCenter` never letterboxes or shifts checkbox/`▶` tap zones when widgets are resized small.
+- **Fixed (Fractional Goal Formatting & Narrow `320dp` Ellipsis):** Formatted fractional daily study goals (`45m`, `1.5h`) accurately in Stats KPI cards and `Weekly Study Wrapped` PNGs instead of integer-dividing to `0h` / `1h`, and added `TextOverflow.Ellipsis` guards on `UP NEXT`, Catch-Up buttons, and 3-column Stats cards.
+
+### Web App (PWA)
+- **Fixed (Unbroken URL / Long-Token Containment Across All Views):** Added `overflow-wrap: anywhere` and `min-width: 0` / `flex-shrink: 0` guards across Task Detail `<h1>`, Today `UP NEXT`, Focus quick-pick chips & session logs, Focus Dial `WORKING ON`, Day Breakdown rows, and Plan Detail topics.
+- **Fixed (Floating Element Collisions & Toast Stacking):** Anchored default Floating Music Island on the bottom-left clear of the mobile `+` FAB (zero overlap even at `320×568`), added dynamic bottom scroll clearance when the island is open, removed leading fade clipping on Music Island marquee text, raised `What's New` popover z-index with an explicit `✕` close button, and moved deduplicated single-slot toasts to the top center clear of modal & Focus Dial buttons.
+- **Fixed (`320px`–`1100px` Responsive Breakpoints & Form Alignment):** Kept `.today-layout` and `.grid-2` spacious single-column across `900px–1099px` when the `272px` desktop sidebar activates (preventing the `171px` right-column squeeze), unified `44px` `.inp` heights and responsive `.form-grid-2` date/time columns, switched Focus interval chips to an even 5-column grid, removed fixed-height clipping on the `320px` 3D Collector Pass, added `flex-wrap` gaps on card headers, and switched Clear Data to high-contrast `#DC2626` danger red.
+
+---
+
+## v2.19.2 (Patch) — Full QA Stability, Mobile Layout & Alarm/Schedule Fixes
 ### Android & Web App (PWA)
 - **Fixed (Smart Catch-Up `Keep Sundays Free`):** **`⏭ Shift Schedule +1d`** and **`⚖ Spread Over 3d`** now skip Sundays automatically whenever a roadmap has `Keep Sundays free` enabled, and `Spread Over 3d` is now always accessible directly inside Web Plan Detail.
 - **Fixed (Exam Pace Past/Today Deadlines):** Replaced clamped `"1d left"` math on past target dates with explicit **`Due today`** (`0d`) and **`Expired Xd ago`** amber warning states across Today, Plans, and Plan Detail on both Android and Web.

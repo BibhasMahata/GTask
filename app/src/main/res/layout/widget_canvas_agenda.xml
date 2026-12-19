@@ -27,19 +27,19 @@
                 android:id="@+id/hit_header_main"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="54" />
+                android:layout_weight="48" />
 
             <FrameLayout
                 android:id="@+id/hit_mode_toggle"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="29" />
+                android:layout_weight="39" />
 
             <FrameLayout
                 android:id="@+id/hit_quick_add"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="17" />
+                android:layout_weight="13" />
         </LinearLayout>
 
         <!-- Featured Up Next card (25%) -->

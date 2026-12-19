@@ -227,8 +227,19 @@ private object WidgetCanvasKit {
             }
         } else 0
 
-        val wDp = (if (rawW > 0) rawW.toFloat() else defaultWdp).coerceIn(minWdp, 560f)
-        val hDp = (if (rawH > 0) rawH.toFloat() else defaultHdp).coerceIn(minHdp, 520f)
+        // Preserve the exact live launcher cell aspect ratio (rawW : rawH) via uniform scaling so fitCenter never letterboxes or shifts XML hit-zones!
+        var wDp = if (rawW > 0) rawW.toFloat() else defaultWdp
+        var hDp = if (rawH > 0) rawH.toFloat() else defaultHdp
+        val minScale = max(minWdp / wDp.coerceAtLeast(1f), minHdp / hDp.coerceAtLeast(1f))
+        if (minScale > 1f) {
+            wDp *= minScale
+            hDp *= minScale
+        }
+        val maxScale = min(560f / wDp.coerceAtLeast(1f), 520f / hDp.coerceAtLeast(1f))
+        if (maxScale < 1f) {
+            wDp *= maxScale
+            hDp *= maxScale
+        }
 
         val displayDensity = context.resources.displayMetrics.density.coerceIn(2.0f, 3.5f)
         val maxPixels = 880_000f
@@ -237,8 +248,11 @@ private object WidgetCanvasKit {
             pxPerDp = sqrt(maxPixels / (wDp * hDp))
         }
 
-        val wPx = (wDp * pxPerDp).roundToInt().coerceAtLeast(360)
-        val hPx = (hDp * pxPerDp).roundToInt().coerceAtLeast(240)
+        val minPxScale = max(240f / (wDp * pxPerDp), 160f / (hDp * pxPerDp))
+        if (minPxScale > 1f) pxPerDp *= minPxScale
+
+        val wPx = (wDp * pxPerDp).roundToInt().coerceAtLeast(240)
+        val hPx = (hDp * pxPerDp).roundToInt().coerceAtLeast(160)
         val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val wf = wPx.toFloat()

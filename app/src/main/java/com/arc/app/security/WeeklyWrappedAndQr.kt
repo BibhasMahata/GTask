@@ -118,8 +118,13 @@ object WeeklyWrappedExporter {
             }
         )
 
+        val goalShort = when {
+            dailyGoalMinutes % 60 == 0 -> "${dailyGoalMinutes / 60}H"
+            dailyGoalMinutes > 60 -> String.format(Locale.US, "%.1fH", dailyGoalMinutes / 60f)
+            else -> "${dailyGoalMinutes}M"
+        }
         val chartTitleTp = tp(mute, 23f, bold = true).apply { letterSpacing = 0.06f }
-        c.drawText("7-DAY RHYTHM (GOAL ${dailyGoalMinutes / 60}H/DAY)", chartBox.left + 36f, chartBox.top + 52f, chartTitleTp)
+        c.drawText("7-DAY RHYTHM (GOAL $goalShort/DAY)", chartBox.left + 36f, chartBox.top + 52f, chartTitleTp)
 
         val maxM = max(max(dailyGoalMinutes, 120), (last7Days.maxOfOrNull { it.second } ?: 0) + 25)
         val barTop = chartBox.top + 92f
@@ -258,7 +263,12 @@ object QrMatrixGenerator {
         VerSpec(12, 370, 24, 2, 92, 2, 93, intArrayOf(6, 32, 58)),
         VerSpec(13, 428, 26, 4, 107, alignCenters = intArrayOf(6, 34, 62)),
         VerSpec(14, 461, 30, 3, 115, 1, 116, intArrayOf(6, 26, 46, 66)),
-        VerSpec(15, 523, 22, 5, 87, 1, 88, intArrayOf(6, 26, 48, 70))
+        VerSpec(15, 523, 22, 5, 87, 1, 88, intArrayOf(6, 26, 48, 70)),
+        VerSpec(16, 589, 24, 5, 98, 1, 99, intArrayOf(6, 26, 50, 74)),
+        VerSpec(17, 647, 28, 1, 107, 5, 108, intArrayOf(6, 30, 54, 78)),
+        VerSpec(18, 721, 30, 5, 120, 1, 121, intArrayOf(6, 30, 56, 82)),
+        VerSpec(19, 795, 28, 3, 113, 4, 114, intArrayOf(6, 30, 58, 86)),
+        VerSpec(20, 861, 28, 3, 107, 5, 108, intArrayOf(6, 34, 62, 90))
     )
 
     fun encodeToBitmap(payload: String, sizePx: Int = 520): Bitmap {
@@ -284,7 +294,10 @@ object QrMatrixGenerator {
 
     fun encode(raw: ByteArray): Array<BooleanArray> {
         val maxCap = SPECS.last().dataBytes - 3
-        val data = if (raw.size > maxCap) raw.copyOf(maxCap) else raw
+        require(raw.size <= maxCap) {
+            "Sync bundle (${raw.size} bytes) exceeds offline QR capacity ($maxCap bytes) — use Export .gtask Bundle"
+        }
+        val data = raw
         val spec = SPECS.first { data.size + 3 <= it.dataBytes }
         val ver = spec.ver
         val size = ver * 4 + 17

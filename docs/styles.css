@@ -312,7 +312,7 @@ a {
   border-color: var(--acc);
 }
 
-/* Responsive Grids */
+/* Responsive Grids — keep >=340px per column even when 272px desktop sidebar activates at 900px */
 .grid-2 {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -325,6 +325,24 @@ a {
   gap: 10px;
 }
 
+@media (max-width: 359px) {
+  .grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 359px) {
+  .form-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .today-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -334,9 +352,17 @@ a {
 
 .grid-2 > *,
 .grid-3 > *,
+.form-grid-2 > *,
 .today-layout > *,
 .arc-card {
   min-width: 0;
+}
+
+.page-title,
+.arc-card,
+.modal-sheet {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 details > summary .acc-toggle-lbl::after {
@@ -346,13 +372,24 @@ details[open] > summary .acc-toggle-lbl::after {
   content: "Collapse ▴";
 }
 
-@media (min-width: 820px) {
+@media (min-width: 780px) and (max-width: 899px) {
   .grid-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .today-layout {
-    grid-template-columns: 360px minmax(0, 1fr);
+    grid-template-columns: 330px minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .today-layout {
+    grid-template-columns: 344px minmax(0, 1fr);
     gap: 20px;
   }
 }
@@ -426,6 +463,9 @@ details[open] > summary .acc-toggle-lbl::after {
 
 .chip {
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border-radius: 999px;
   padding: 7px 14px;
   font-size: 13px;
@@ -444,11 +484,13 @@ details[open] > summary .acc-toggle-lbl::after {
 
 .inp, .textarea {
   width: 100%;
+  min-width: 0;
+  min-height: 44px;
   background: var(--bg);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 13px;
-  padding: 11px 14px;
+  padding: 10px 13px;
   font-size: 14.5px;
   outline: none;
   transition: border-color 0.16s ease;
@@ -583,6 +625,9 @@ details[open] > summary .acc-toggle-lbl::after {
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -728,7 +773,8 @@ details[open] > summary .acc-toggle-lbl::after {
   position: relative;
   z-index: 5;
   width: 100%;
-  min-height: 392px;
+  min-height: 376px;
+  height: auto;
   display: flex;
   overflow: hidden;
   color: #FFFFFF;
@@ -868,9 +914,10 @@ details[open] > summary .acc-toggle-lbl::after {
 .toast-host {
   position: fixed;
   left: 50%;
-  bottom: 84px;
+  top: 16px;
+  bottom: auto;
   transform: translateX(-50%);
-  z-index: 95;
+  z-index: 120;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -947,20 +994,34 @@ details[open] > summary .acc-toggle-lbl::after {
   z-index: -1;
 }
 
+/* Default anchor on left side so it NEVER collides with right-side .fab-mobile (+) even on 320px phones */
 .music-island-layer {
   position: fixed;
-  right: 16px;
-  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  left: 14px;
+  right: auto;
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
   z-index: 95;
-  width: min(300px, calc(100vw - 32px));
+  width: min(244px, calc(100vw - 88px));
   pointer-events: none;
   touch-action: none;
 }
 
 @media (min-width: 900px) {
   .music-island-layer {
-    right: 24px;
-    bottom: 24px;
+    left: 294px;
+    right: auto;
+    bottom: 22px;
+    width: 296px;
+  }
+}
+
+body.music-island-open .workspace {
+  padding-bottom: 168px;
+}
+
+@media (min-width: 900px) {
+  body.music-island-open .workspace {
+    padding-bottom: 108px;
   }
 }
 
@@ -1078,8 +1139,8 @@ details[open] > summary .acc-toggle-lbl::after {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
 }
 
 .island-marquee {
@@ -1089,7 +1150,7 @@ details[open] > summary .acc-toggle-lbl::after {
   font-weight: 700;
   letter-spacing: 0.01em;
   color: rgba(255, 255, 255, 0.94);
-  padding-left: 6px;
+  padding-left: 1px;
   animation: islandMarquee 14s linear infinite;
 }
 
@@ -1362,7 +1423,7 @@ body.theme-christmas .swipe-card::before {
 .notif-popover-layer {
   position: fixed;
   inset: 0;
-  z-index: 82;
+  z-index: 105;
   pointer-events: auto;
   background: transparent;
 }

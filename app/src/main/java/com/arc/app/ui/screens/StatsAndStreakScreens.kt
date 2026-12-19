@@ -204,28 +204,33 @@ fun StatsScreen(
 
         // Top 3 stat cards
         item {
+            val goalLbl = when {
+                dailyGoalMinutes % 60 == 0 -> "${dailyGoalMinutes / 60}h"
+                dailyGoalMinutes > 60 -> String.format(Locale.US, "%.1fh", dailyGoalMinutes / 60f)
+                else -> "${dailyGoalMinutes}m"
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ArcCard(modifier = Modifier.weight(1f), padding = 13.dp, onClick = { onOpenDay(today) }) {
-                    Text("TODAY", color = p.mute, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+                ArcCard(modifier = Modifier.weight(1f), padding = 12.dp, onClick = { onOpenDay(today) }) {
+                    Text("TODAY", color = p.mute, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, maxLines = 1)
                     Spacer(Modifier.height(6.dp))
-                    Text(formatDuration(todaySecs), color = p.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("Goal ${dailyGoalMinutes / 60}h", color = p.mute, fontSize = 11.sp)
+                    Text(formatDuration(todaySecs), color = p.ink, fontSize = 18.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Goal $goalLbl", color = p.mute, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                ArcCard(modifier = Modifier.weight(1f), padding = 13.dp, onClick = onOpenStreak) {
-                    Text("STREAK", color = p.mute, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+                ArcCard(modifier = Modifier.weight(1f), padding = 12.dp, onClick = onOpenStreak) {
+                    Text("STREAK", color = p.mute, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, maxLines = 1)
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        LiveFlameIcon(size = 18.dp)
-                        Spacer(Modifier.width(4.dp))
-                        Text("${streakDays}d", color = p.acc, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        LiveFlameIcon(size = 17.dp)
+                        Spacer(Modifier.width(3.dp))
+                        Text("${streakDays}d", color = p.acc, fontSize = 18.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text("Tap pass ›", color = p.acc, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    Text("Tap pass ›", color = p.acc, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
-                ArcCard(modifier = Modifier.weight(1f), padding = 13.dp) {
-                    Text("BEST", color = p.mute, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+                ArcCard(modifier = Modifier.weight(1f), padding = 12.dp) {
+                    Text("BEST", color = p.mute, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, maxLines = 1)
                     Spacer(Modifier.height(6.dp))
-                    Text("${bestStreak}d", color = p.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("All time", color = p.mute, fontSize = 11.sp)
+                    Text("${bestStreak}d", color = p.ink, fontSize = 18.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("All time", color = p.mute, fontSize = 11.sp, maxLines = 1)
                 }
             }
         }

@@ -832,69 +832,97 @@ class ArcRepository(context: Context) {
 
     private fun queryPlans(): List<RoadmapPlan> {
         val db = helper.readableDatabase
+
+        // Batch-load all child tables in 6 flat queries (O(N) in-memory grouping instead of 100+ nested N+1 cursors)
+        val daysByWeek = HashMap<Long, MutableList<PlanDay>>()
+        db.rawQuery("SELECT id, week_id, day_index, topic, practice, done FROM plan_days ORDER BY day_index ASC, id ASC", null).use { dc ->
+            while (dc.moveToNext()) {
+                val weekId = dc.getLong(1)
+                daysByWeek.getOrPut(weekId) { mutableListOf() }.add(
+                    PlanDay(
+                        id = dc.getLong(0),
+                        weekId = weekId,
+                        dayIndex = dc.getInt(2),
+                        topic = dc.getString(3) ?: "",
+                        practice = dc.getString(4) ?: "",
+                        done = dc.getInt(5) == 1
+                    )
+                )
+            }
+        }
+
+        val weeksByMonth = HashMap<Long, MutableList<PlanWeek>>()
+        db.rawQuery("SELECT id, month_id, week_number, title FROM plan_weeks ORDER BY week_number ASC, id ASC", null).use { wc ->
+            while (wc.moveToNext()) {
+                val wId = wc.getLong(0)
+                val mId = wc.getLong(1)
+                weeksByMonth.getOrPut(mId) { mutableListOf() }.add(
+                    PlanWeek(
+                        id = wId,
+                        monthId = mId,
+                        weekNumber = wc.getInt(2),
+                        title = wc.getString(3) ?: "",
+                        days = daysByWeek[wId] ?: emptyList()
+                    )
+                )
+            }
+        }
+
+        val goalsByMonth = HashMap<Long, MutableList<PlanGoal>>()
+        db.rawQuery("SELECT id, month_id, title, done FROM plan_goals ORDER BY id ASC", null).use { gc ->
+            while (gc.moveToNext()) {
+                val mId = gc.getLong(1)
+                goalsByMonth.getOrPut(mId) { mutableListOf() }.add(
+                    PlanGoal(gc.getLong(0), mId, gc.getString(2) ?: "", gc.getInt(3) == 1)
+                )
+            }
+        }
+
+        val checksByMonth = HashMap<Long, MutableList<PlanCheck>>()
+        db.rawQuery("SELECT id, month_id, question, done FROM plan_checks ORDER BY id ASC", null).use { cc ->
+            while (cc.moveToNext()) {
+                val mId = cc.getLong(1)
+                checksByMonth.getOrPut(mId) { mutableListOf() }.add(
+                    PlanCheck(cc.getLong(0), mId, cc.getString(2) ?: "", cc.getInt(3) == 1)
+                )
+            }
+        }
+
+        val resourcesByMonth = HashMap<Long, MutableList<PlanResource>>()
+        db.rawQuery("SELECT id, month_id, title, url FROM plan_resources ORDER BY id ASC", null).use { rc ->
+            while (rc.moveToNext()) {
+                val mId = rc.getLong(1)
+                resourcesByMonth.getOrPut(mId) { mutableListOf() }.add(
+                    PlanResource(rc.getLong(0), mId, rc.getString(2) ?: "", rc.getString(3) ?: "")
+                )
+            }
+        }
+
+        val monthsByPlan = HashMap<Long, MutableList<PlanMonth>>()
+        db.rawQuery("SELECT id, plan_id, month_number, title, objective FROM plan_months ORDER BY month_number ASC, id ASC", null).use { mc ->
+            while (mc.moveToNext()) {
+                val mId = mc.getLong(0)
+                val pId = mc.getLong(1)
+                monthsByPlan.getOrPut(pId) { mutableListOf() }.add(
+                    PlanMonth(
+                        id = mId,
+                        planId = pId,
+                        monthNumber = mc.getInt(2),
+                        title = mc.getString(3) ?: "",
+                        objective = mc.getString(4) ?: "",
+                        weeks = weeksByMonth[mId] ?: emptyList(),
+                        goals = goalsByMonth[mId] ?: emptyList(),
+                        checks = checksByMonth[mId] ?: emptyList(),
+                        resources = resourcesByMonth[mId] ?: emptyList()
+                    )
+                )
+            }
+        }
+
         val plans = mutableListOf<RoadmapPlan>()
         db.rawQuery("SELECT * FROM roadmap_plans ORDER BY is_active DESC, id DESC", null).use { pc ->
             while (pc.moveToNext()) {
                 val planId = pc.getLong(pc.getColumnIndexOrThrow("id"))
-                val months = mutableListOf<PlanMonth>()
-                db.rawQuery("SELECT * FROM plan_months WHERE plan_id = ? ORDER BY month_number ASC", arrayOf(planId.toString())).use { mc ->
-                    while (mc.moveToNext()) {
-                        val monthId = mc.getLong(mc.getColumnIndexOrThrow("id"))
-                        val weeks = mutableListOf<PlanWeek>()
-                        db.rawQuery("SELECT * FROM plan_weeks WHERE month_id = ? ORDER BY week_number ASC", arrayOf(monthId.toString())).use { wc ->
-                            while (wc.moveToNext()) {
-                                val weekId = wc.getLong(wc.getColumnIndexOrThrow("id"))
-                                val days = mutableListOf<PlanDay>()
-                                db.rawQuery("SELECT * FROM plan_days WHERE week_id = ? ORDER BY day_index ASC", arrayOf(weekId.toString())).use { dc ->
-                                    while (dc.moveToNext()) {
-                                        days.add(
-                                            PlanDay(
-                                                id = dc.getLong(dc.getColumnIndexOrThrow("id")),
-                                                weekId = weekId,
-                                                dayIndex = dc.getInt(dc.getColumnIndexOrThrow("day_index")),
-                                                topic = dc.getString(dc.getColumnIndexOrThrow("topic")),
-                                                practice = dc.getString(dc.getColumnIndexOrThrow("practice")),
-                                                done = dc.getInt(dc.getColumnIndexOrThrow("done")) == 1
-                                            )
-                                        )
-                                    }
-                                }
-                                weeks.add(PlanWeek(weekId, monthId, wc.getInt(wc.getColumnIndexOrThrow("week_number")), wc.getString(wc.getColumnIndexOrThrow("title")), days))
-                            }
-                        }
-                        val goals = mutableListOf<PlanGoal>()
-                        db.rawQuery("SELECT * FROM plan_goals WHERE month_id = ?", arrayOf(monthId.toString())).use { gc ->
-                            while (gc.moveToNext()) {
-                                goals.add(PlanGoal(gc.getLong(0), monthId, gc.getString(2), gc.getInt(3) == 1))
-                            }
-                        }
-                        val checks = mutableListOf<PlanCheck>()
-                        db.rawQuery("SELECT * FROM plan_checks WHERE month_id = ?", arrayOf(monthId.toString())).use { cc ->
-                            while (cc.moveToNext()) {
-                                checks.add(PlanCheck(cc.getLong(0), monthId, cc.getString(2), cc.getInt(3) == 1))
-                            }
-                        }
-                        val resources = mutableListOf<PlanResource>()
-                        db.rawQuery("SELECT * FROM plan_resources WHERE month_id = ?", arrayOf(monthId.toString())).use { rc ->
-                            while (rc.moveToNext()) {
-                                resources.add(PlanResource(rc.getLong(0), monthId, rc.getString(2), rc.getString(3)))
-                            }
-                        }
-                        months.add(
-                            PlanMonth(
-                                id = monthId,
-                                planId = planId,
-                                monthNumber = mc.getInt(mc.getColumnIndexOrThrow("month_number")),
-                                title = mc.getString(mc.getColumnIndexOrThrow("title")),
-                                objective = mc.getString(mc.getColumnIndexOrThrow("objective")),
-                                weeks = weeks,
-                                goals = goals,
-                                checks = checks,
-                                resources = resources
-                            )
-                        )
-                    }
-                }
                 plans.add(
                     RoadmapPlan(
                         id = planId,
@@ -906,7 +934,7 @@ class ArcRepository(context: Context) {
                         },
                         isActive = pc.getInt(pc.getColumnIndexOrThrow("is_active")) == 1,
                         keepSundaysFree = pc.getInt(pc.getColumnIndexOrThrow("keep_sundays_free")) == 1,
-                        months = months
+                        months = monthsByPlan[planId] ?: emptyList()
                     )
                 )
             }
@@ -1250,48 +1278,86 @@ class ArcRepository(context: Context) {
      * Generates a compact Deflate+Base64URL Quick-Beam string (`GTASK1:...`, <= ~360 chars) containing
      * active today/upcoming tasks + recent streak sessions so it fits cleanly inside a single offline QR code!
      */
-    fun exportQuickBeamCode(dailyGoalMinutes: Int): String {
-        val today = LocalDate.now().toEpochDay()
-        val compactTasks = _tasks.value
-            .filter { !it.isDone && it.dueEpochDay >= today - 2L }
-            .sortedWith(compareBy({ it.dueEpochDay }, { it.alarmHour ?: 99 }, { it.id }))
-            .take(6)
-        val compactSessions = _sessions.value.take(7)
-
-        val obj = JSONObject()
-        obj.put("g", dailyGoalMinutes)
-        val ta = JSONArray()
-        compactTasks.forEach { t ->
-            ta.put(JSONArray().apply {
-                put(t.title.take(36))
-                put(t.subject.take(14))
-                put(t.dueDate.toString())
-                val hhmm = if (t.alarmHour != null && t.alarmMinute != null) {
-                    String.format(Locale.US, "%02d:%02d", t.alarmHour, t.alarmMinute)
-                } else ""
-                put(hhmm)
-            })
+    private fun sliceUtf8Safe(input: String, maxBytes: Int): String {
+        if (input.toByteArray(Charsets.UTF_8).size <= maxBytes) return input
+        val sb = StringBuilder()
+        var used = 0
+        var i = 0
+        while (i < input.length) {
+            val cp = input.codePointAt(i)
+            val chStr = String(Character.toChars(cp))
+            val bLen = chStr.toByteArray(Charsets.UTF_8).size
+            if (used + bLen > maxBytes) break
+            sb.append(chStr)
+            used += bLen
+            i += Character.charCount(cp)
         }
-        obj.put("t", ta)
-        val sa = JSONArray()
-        compactSessions.forEach { s ->
-            sa.put(JSONArray().apply {
-                put(s.date.toString())
-                put(s.durationSeconds)
-                put(s.subject.take(12))
-            })
-        }
-        obj.put("s", sa)
+        return sb.toString()
+    }
 
+    private fun deflateToGtask1(obj: JSONObject): String {
         val rawBytes = obj.toString().toByteArray(Charsets.UTF_8)
         val deflater = Deflater(Deflater.BEST_COMPRESSION, true)
         deflater.setInput(rawBytes)
         deflater.finish()
-        val buf = ByteArray(rawBytes.size + 64)
-        val len = deflater.deflate(buf)
+        val out = java.io.ByteArrayOutputStream(rawBytes.size + 64)
+        val chunk = ByteArray(1024)
+        while (!deflater.finished()) {
+            val count = deflater.deflate(chunk)
+            if (count <= 0) break
+            out.write(chunk, 0, count)
+        }
         deflater.end()
-        val b64 = Base64.encodeToString(buf.copyOf(len), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        val b64 = Base64.encodeToString(out.toByteArray(), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         return "GTASK1:$b64"
+    }
+
+    fun exportQuickBeamCode(dailyGoalMinutes: Int): String {
+        val today = LocalDate.now().toEpochDay()
+        val allCandidates = _tasks.value
+            .filter { !it.isDone && it.dueEpochDay >= today - 2L }
+            .sortedWith(compareBy({ it.dueEpochDay }, { it.alarmHour ?: 99 }, { it.id }))
+        val allSessions = _sessions.value.take(7)
+
+        // Adaptively guarantee Smart Link + GTASK1 fits within QR Version 20 (858 bytes) even for multi-byte UTF-8 scripts
+        val budgets = listOf(
+            intArrayOf(6, 7, 48, 20),
+            intArrayOf(5, 6, 40, 18),
+            intArrayOf(4, 5, 34, 16),
+            intArrayOf(3, 4, 28, 14),
+            intArrayOf(2, 3, 24, 12)
+        )
+        var lastCode = ""
+        for (b in budgets) {
+            val maxT = b[0]; val maxS = b[1]; val titleBytes = b[2]; val subjBytes = b[3]
+            val obj = JSONObject()
+            obj.put("g", dailyGoalMinutes)
+            val ta = JSONArray()
+            allCandidates.take(maxT).forEach { t ->
+                ta.put(JSONArray().apply {
+                    put(sliceUtf8Safe(t.title, titleBytes))
+                    put(sliceUtf8Safe(t.subject, subjBytes))
+                    put(t.dueDate.toString())
+                    val hhmm = if (t.alarmHour != null && t.alarmMinute != null) {
+                        String.format(Locale.US, "%02d:%02d", t.alarmHour, t.alarmMinute)
+                    } else ""
+                    put(hhmm)
+                })
+            }
+            obj.put("t", ta)
+            val sa = JSONArray()
+            allSessions.take(maxS).forEach { s ->
+                sa.put(JSONArray().apply {
+                    put(s.date.toString())
+                    put(s.durationSeconds)
+                    put(sliceUtf8Safe(s.subject, 16))
+                })
+            }
+            obj.put("s", sa)
+            lastCode = deflateToGtask1(obj)
+            if (43 + lastCode.length <= 845) return lastCode
+        }
+        return lastCode
     }
 
     /**
@@ -1314,10 +1380,22 @@ class ArcRepository(context: Context) {
         val compressed = Base64.decode(b64, Base64.URL_SAFE)
         val inflater = Inflater(true)
         inflater.setInput(compressed)
-        val out = ByteArray(64 * 1024)
-        val len = inflater.inflate(out)
-        inflater.end()
-        val jsonStr = String(out, 0, len, Charsets.UTF_8)
+        val outStream = java.io.ByteArrayOutputStream(2048)
+        val chunk = ByteArray(2048)
+        try {
+            while (!inflater.finished()) {
+                val count = inflater.inflate(chunk)
+                if (count <= 0) {
+                    if (inflater.needsInput()) break
+                } else {
+                    outStream.write(chunk, 0, count)
+                    if (outStream.size() > 256 * 1024) throw IllegalArgumentException("Quick-Beam payload too large")
+                }
+            }
+        } finally {
+            inflater.end()
+        }
+        val jsonStr = String(outStream.toByteArray(), Charsets.UTF_8)
         val obj = JSONObject(jsonStr)
 
         // Expand compact arrays into standard universal sync JSON and merge
