@@ -1,11 +1,11 @@
-/* GTask Web App (PWA) v2.19.3 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.20 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.19.3';
-  const ANDROID_APK_VERSION = '2.19.3';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.19.3';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.19.3/GTask-v2.19.3-release.apk';
+  const WEB_APP_VERSION = '2.20';
+  const ANDROID_APK_VERSION = '2.20';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.20';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.20/GTask-v2.20-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const WEB_VERSION_MANIFEST = './version.json';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
@@ -14,6 +14,13 @@
   const IDB_NAME = 'gtask_crypto_vault';
 
   const APP_UPDATES = [
+    {
+      id: '2.20',
+      ver: 'v2.20',
+      kind: 'new',
+      title: 'Course Lecture Forecast, Morning Ritual, Routine Auto-Scheduler, Doubts Inbox & Distraction Log',
+      desc: '5 high-impact study upgrades: Lecture-level progress & access-expiry forecast on Plans, 2-minute Morning Planning Ritual, Routine-aware life blocks (Sleep/Meals/Writing/YouTube) with 1-tap Free-Slot Auto-Scheduling, Post-Focus Session Notes & Doubts Inbox, and 1-tap Focus Distraction Logger with peak-hour trigger analytics.'
+    },
     {
       id: '2.19.3',
       ver: 'v2.19.3',
@@ -301,7 +308,8 @@
         : '',
       lastAnnouncedWebVersion: typeof rawS.lastAnnouncedWebVersion === 'string'
         ? rawS.lastAnnouncedWebVersion.slice(0, 24)
-        : ''
+        : '',
+      lastMorningRitualDay: sanitizeDayKey(rawS.lastMorningRitualDay, '')
     };
 
     const cleanTasks = (Array.isArray(parsed.tasks) ? parsed.tasks : []).slice(0, 5000).map((t, idx) => {
@@ -336,7 +344,10 @@
         startMs: Number.isFinite(Number(s.startMs)) ? Number(s.startMs) : Date.now(),
         secs: Number.isFinite(Number(s.secs)) ? Math.max(0, Math.min(86400, Math.round(Number(s.secs)))) : 0,
         pickups: Number.isFinite(Number(s.pickups)) ? Math.max(0, Math.round(Number(s.pickups))) : 0,
-        longestSecs: Number.isFinite(Number(s.longestSecs)) ? Math.max(0, Math.round(Number(s.longestSecs))) : 0
+        longestSecs: Number.isFinite(Number(s.longestSecs)) ? Math.max(0, Math.round(Number(s.longestSecs))) : 0,
+        note: sanitizeStr(s.note, 600, ''),
+        distractions: Number.isFinite(Number(s.distractions)) ? Math.max(0, Math.round(Number(s.distractions))) : 0,
+        distractionTags: sanitizeStr(s.distractionTags, 200, '')
       };
     }).filter(Boolean);
 
@@ -381,11 +392,60 @@
         targetDay: pl.targetDay ? sanitizeDayKey(pl.targetDay, '') : '',
         active: Boolean(pl.active),
         keepSundaysFree: typeof pl.keepSundaysFree === 'boolean' ? pl.keepSundaysFree : true,
+        totalLectures: Number.isFinite(Number(pl.totalLectures)) ? Math.max(0, Math.min(5000, Math.round(Number(pl.totalLectures)))) : 0,
+        completedLectures: Number.isFinite(Number(pl.completedLectures)) ? Math.max(0, Math.min(5000, Math.round(Number(pl.completedLectures)))) : 0,
         months
       };
     }).filter(Boolean);
 
-    return { settings: cleanSettings, plans: cleanPlans, tasks: cleanTasks, sessions: cleanSessions };
+    const cleanRoutineBlocks = (Array.isArray(parsed.routineBlocks) ? parsed.routineBlocks : []).slice(0, 60).map((rb, ri) => {
+      if (!rb || typeof rb !== 'object') return null;
+      return {
+        id: Number.isFinite(Number(rb.id)) ? Number(rb.id) : (Date.now() + ri),
+        title: sanitizeStr(rb.title, 80, 'Routine Block').trim() || 'Routine Block',
+        category: ['sleep', 'meal', 'work', 'break'].includes(rb.category) ? rb.category : 'work',
+        startMins: Number.isFinite(Number(rb.startMins)) ? ((Math.round(Number(rb.startMins)) % 1440) + 1440) % 1440 : 0,
+        endMins: Number.isFinite(Number(rb.endMins)) ? ((Math.round(Number(rb.endMins)) % 1440) + 1440) % 1440 : 60,
+        daysMask: Number.isFinite(Number(rb.daysMask)) ? (Math.round(Number(rb.daysMask)) & 127) || 127 : 127,
+        enabled: typeof rb.enabled === 'boolean' ? rb.enabled : true
+      };
+    }).filter(Boolean);
+
+    const cleanDoubts = (Array.isArray(parsed.doubts) ? parsed.doubts : []).slice(0, 2000).map((d, di) => {
+      if (!d || typeof d !== 'object') return null;
+      const q = sanitizeStr(d.question, 400, '').trim();
+      if (!q) return null;
+      return {
+        id: Number.isFinite(Number(d.id)) ? Number(d.id) : (Date.now() + di),
+        question: q,
+        subject: sanitizeStr(d.subject, 80, 'Study').trim() || 'Study',
+        sessionId: Number.isFinite(Number(d.sessionId)) ? Number(d.sessionId) : null,
+        dayKey: sanitizeDayKey(d.dayKey, toDayKey()),
+        resolved: Boolean(d.resolved)
+      };
+    }).filter(Boolean);
+
+    const cleanDistractions = (Array.isArray(parsed.distractions) ? parsed.distractions : []).slice(0, 5000).map((x, xi) => {
+      if (!x || typeof x !== 'object') return null;
+      return {
+        id: Number.isFinite(Number(x.id)) ? Number(x.id) : (Date.now() + xi),
+        ts: Number.isFinite(Number(x.ts)) ? Number(x.ts) : Date.now(),
+        dayKey: sanitizeDayKey(x.dayKey, toDayKey()),
+        hour: Number.isFinite(Number(x.hour)) ? Math.max(0, Math.min(23, Math.round(Number(x.hour)))) : 12,
+        trigger: sanitizeStr(x.trigger, 60, 'Phone / Social'),
+        sessionTitle: sanitizeStr(x.sessionTitle, 140, 'Focus')
+      };
+    }).filter(Boolean);
+
+    return {
+      settings: cleanSettings,
+      plans: cleanPlans,
+      tasks: cleanTasks,
+      sessions: cleanSessions,
+      routineBlocks: cleanRoutineBlocks,
+      doubts: cleanDoubts,
+      distractions: cleanDistractions
+    };
   }
 
   /* ==================== THEMES & LIVE THEME (WEATHER + SEASONS + SKY) ==================== */
@@ -612,11 +672,15 @@
         hasEncryptedKey: false,
         seenUpdateIds: ['2.8', '2.7'],
         lastNotifiedUpdateTag: '',
-        lastAnnouncedWebVersion: ''
+        lastAnnouncedWebVersion: '',
+        lastMorningRitualDay: ''
       },
       plans: [],
       tasks: [],
-      sessions: []
+      sessions: [],
+      routineBlocks: [],
+      doubts: [],
+      distractions: []
     };
   }
 
@@ -633,6 +697,9 @@
       parsed.settings = Object.assign(createSeedState().settings, parsed.settings || {});
       if (parsed.settings.theme === 'Living Sky') parsed.settings.theme = 'Live Theme';
       parsed.plans = Array.isArray(parsed.plans) ? parsed.plans : [];
+      parsed.routineBlocks = Array.isArray(parsed.routineBlocks) ? parsed.routineBlocks : [];
+      parsed.doubts = Array.isArray(parsed.doubts) ? parsed.doubts : [];
+      parsed.distractions = Array.isArray(parsed.distractions) ? parsed.distractions : [];
       return parsed;
     } catch {
       return createSeedState();
@@ -735,7 +802,10 @@
     selectedMilestoneIdx: 0,
     cardSlot: 0,
     shareVibe: 0,
-    modal: null,          // null | 'quickAdd' | 'logTime' | 'sharePass' | 'liveCity' | 'qrBeam' | 'incomingBeam' | 'confirmClear'
+    modal: null,          // null | 'quickAdd' | 'logTime' | 'sharePass' | 'liveCity' | 'qrBeam' | 'incomingBeam' | 'confirmClear' | 'morningRitual' | 'routineEditor' | 'postFocus'
+    ritualLeftoverMode: 'autofit', // 'autofit' | 'spread' | 'keep'
+    doubtFilter: 'open',  // 'open' | 'resolved'
+    postFocus: null,      // { sessionId, title, subject, secs, distractions }
     qrTab: 'show',        // 'show' | 'scan'
     qrMode: 'link',       // 'link' | 'raw'
     qrPayloadCache: '',
@@ -778,7 +848,10 @@
       startedAtLabel: '',
       startedMs: 0,
       silence: true,
-      vibrate: true
+      vibrate: true,
+      distractions: 0,
+      distractionTags: [],
+      showDistractPicker: false
     },
     music: {
       visible: false,
@@ -1276,6 +1349,356 @@
       if (d.done) done++;
     })));
     return { total, done, pct: total ? Math.round((done / total) * 100) : 0 };
+  }
+
+  /* ==================== HIGH-IMPACT ENGINES (LECTURES, ROUTINE AUTO-SCHEDULER & DISTRACTIONS) ==================== */
+  function computeLectureForecast(plan) {
+    const total = Math.max(0, Number(plan && plan.totalLectures) || 0);
+    const done = Math.max(0, Math.min(total || 999999, Number(plan && plan.completedLectures) || 0));
+    if (total <= 0) return null;
+    const pct = Math.min(100, Math.round((done / total) * 100));
+    const rem = Math.max(0, total - done);
+    const today = toDayKey();
+    const startDay = (plan && plan.startDay) ? plan.startDay : today;
+    const daysElapsed = Math.max(1, Math.round((parseDayKey(today) - parseDayKey(startDay)) / 86400000) + 1);
+    const pacePerDay = done > 0 ? (done / daysElapsed) : 0;
+
+    if (rem === 0) {
+      return {
+        total, done, pct: 100, rem: 0, pacePerDay, estFinishDay: today,
+        statusKind: 'done',
+        headline: `✓ All ${total} lectures completed!`,
+        subline: plan.targetDay ? `Finished ahead of ${formatHumanDate(plan.targetDay)} access expiry` : 'Course 100% complete'
+      };
+    }
+
+    const estDaysNeeded = pacePerDay > 0 ? Math.ceil(rem / pacePerDay) : null;
+    const estFinishDay = estDaysNeeded !== null ? addDays(today, estDaysNeeded) : null;
+
+    if (plan.targetDay) {
+      const daysLeft = Math.round((parseDayKey(plan.targetDay) - parseDayKey(today)) / 86400000);
+      if (daysLeft < 0) {
+        return {
+          total, done, pct, rem, pacePerDay, estFinishDay,
+          statusKind: 'behind',
+          headline: `⚠ Access expired ${Math.abs(daysLeft)}d ago · ${rem} lecture${rem === 1 ? '' : 's'} remaining`,
+          subline: `Extend deadline date if you renewed course access`
+        };
+      }
+      if (daysLeft === 0) {
+        return {
+          total, done, pct, rem, pacePerDay, estFinishDay,
+          statusKind: 'behind',
+          headline: `⚡ Access expires today · ${rem} lecture${rem === 1 ? '' : 's'} left`,
+          subline: `Focus on priority remaining lectures today`
+        };
+      }
+      const reqPerDay = +(rem / daysLeft).toFixed(1);
+      if (pacePerDay > 0 && estDaysNeeded !== null && estFinishDay) {
+        const margin = daysLeft - estDaysNeeded;
+        if (margin >= 0) {
+          return {
+            total, done, pct, rem, pacePerDay, estFinishDay, reqPerDay, margin,
+            statusKind: 'ahead',
+            headline: `At this pace (${pacePerDay.toFixed(1)}/day) you'll finish on ${formatHumanDate(estFinishDay)} — ${margin === 0 ? 'right on expiry day!' : `${margin}d before access expires!`}`,
+            subline: `${rem} lectures left · ${reqPerDay}/day required before ${formatHumanDate(plan.targetDay)}`
+          };
+        }
+        return {
+          total, done, pct, rem, pacePerDay, estFinishDay, reqPerDay, margin,
+          statusKind: 'behind',
+          headline: `At ${pacePerDay.toFixed(1)}/day you'd finish ${formatHumanDate(estFinishDay)} (${Math.abs(margin)}d after expiry)`,
+          subline: `Step up to ${reqPerDay} lectures/day to beat ${formatHumanDate(plan.targetDay)} expiry`
+        };
+      }
+      return {
+        total, done, pct, rem, pacePerDay: 0, estFinishDay: null, reqPerDay,
+        statusKind: reqPerDay > 3 ? 'behind' : 'neutral',
+        headline: `Do ${reqPerDay} lectures/day to finish all ${total} before ${formatHumanDate(plan.targetDay)} (${daysLeft}d left)`,
+        subline: `Tick +1 lecture as you watch to see your live completion date forecast`
+      };
+    }
+
+    if (pacePerDay > 0 && estFinishDay) {
+      return {
+        total, done, pct, rem, pacePerDay, estFinishDay,
+        statusKind: 'ahead',
+        headline: `At ${pacePerDay.toFixed(1)} lectures/day, estimated finish: ${formatHumanDate(estFinishDay)}`,
+        subline: `Pin your course expiry date below to track days-ahead buffer`
+      };
+    }
+    return {
+      total, done, pct, rem, pacePerDay: 0, estFinishDay: null,
+      statusKind: 'neutral',
+      headline: `${rem} of ${total} lectures left · Tick +1 as you progress`,
+      subline: `Pin an access expiry date below for a live completion forecast`
+    };
+  }
+
+  function fmtClock24(mins) {
+    const m = ((Math.round(mins) % 1440) + 1440) % 1440;
+    return `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
+  }
+
+  function fmtClock12(mins) {
+    const m = ((Math.round(mins) % 1440) + 1440) % 1440;
+    const hr24 = Math.floor(m / 60);
+    const mn = m % 60;
+    const ap = hr24 >= 12 ? 'PM' : 'AM';
+    const hr12 = hr24 % 12 || 12;
+    return `${hr12}:${pad2(mn)} ${ap}`;
+  }
+
+  function parseClockToMins(hhmm) {
+    if (typeof hhmm !== 'string') return null;
+    const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    const h = Number(m[1]), mn = Number(m[2]);
+    if (h < 0 || h > 23 || mn < 0 || mn > 59) return null;
+    return h * 60 + mn;
+  }
+
+  function buildCreatorStudentPreset() {
+    const base = Date.now();
+    return [
+      { id: base + 1, title: 'Sleep', category: 'sleep', startMins: 240, endMins: 600, daysMask: 127, enabled: true },           // 04:00 – 10:00
+      { id: base + 2, title: 'Breakfast', category: 'meal', startMins: 600, endMins: 630, daysMask: 127, enabled: true },        // 10:00 – 10:30
+      { id: base + 3, title: 'Lunch & Power Nap', category: 'meal', startMins: 780, endMins: 900, daysMask: 127, enabled: true },// 13:00 – 15:00
+      { id: base + 4, title: 'Dinner', category: 'meal', startMins: 1200, endMins: 1320, daysMask: 127, enabled: true },         // 20:00 – 22:00
+      { id: base + 5, title: 'Night Writing', category: 'work', startMins: 1410, endMins: 120, daysMask: 127, enabled: true },   // 23:30 – 02:00
+      { id: base + 6, title: 'YouTube Recording / Editing', category: 'work', startMins: 120, endMins: 240, daysMask: 127, enabled: true } // 02:00 – 04:00
+    ];
+  }
+
+  function dayOfWeekBit(dayKey) {
+    // JS getDay(): 0=Sun, 1=Mon..6=Sat -> bit 0=Mon .. bit 6=Sun
+    const jsDay = parseDayKey(dayKey).getDay();
+    return (jsDay + 6) % 7;
+  }
+
+  function formatDaysMaskLabel(mask) {
+    const m = (Number(mask) || 127) & 127;
+    if (m === 127) return 'Every day';
+    if (m === 31) return 'Mon–Fri';
+    if (m === 63) return 'Mon–Sat';
+    if (m === 96) return 'Weekends';
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return names.filter((_, i) => (m & (1 << i)) !== 0).join(', ');
+  }
+
+  function buildDayBusyTimeline(dayKey, fixedTasks = []) {
+    const busy = new Uint8Array(1440);
+    const bitToday = dayOfWeekBit(dayKey);
+    const bitPrev = dayOfWeekBit(addDays(dayKey, -1));
+    const blocks = Array.isArray(DB.routineBlocks) ? DB.routineBlocks : [];
+
+    blocks.forEach(rb => {
+      if (!rb || !rb.enabled) return;
+      const mask = (Number(rb.daysMask) || 127) & 127;
+      const st = ((rb.startMins % 1440) + 1440) % 1440;
+      const en = ((rb.endMins % 1440) + 1440) % 1440;
+      if (st === en) return;
+      if (st < en) {
+        if ((mask & (1 << bitToday)) !== 0) {
+          for (let m = st; m < en; m++) busy[m] = 1;
+        }
+      } else {
+        // Overnight block: [st..1439] on start day, [0..en-1] on following morning
+        if ((mask & (1 << bitToday)) !== 0) {
+          for (let m = st; m < 1440; m++) busy[m] = 1;
+        }
+        if ((mask & (1 << bitPrev)) !== 0) {
+          for (let m = 0; m < en; m++) busy[m] = 1;
+        }
+      }
+    });
+
+    fixedTasks.forEach(t => {
+      const st = parseClockToMins(t.time);
+      if (st === null) return;
+      const dur = Math.max(20, Math.min(240, Number(t.plannedMins) || 45));
+      const end = Math.min(1440, st + dur + 10);
+      for (let m = st; m < end; m++) busy[m] = 2;
+    });
+
+    return busy;
+  }
+
+  function isTaskCollidingWithRoutine(task, dayKey = task.dueDay) {
+    const st = parseClockToMins(task.time);
+    if (st === null) return false;
+    const busy = buildDayBusyTimeline(dayKey, []);
+    const dur = Math.max(20, Math.min(180, Number(task.plannedMins) || 45));
+    for (let m = st; m < Math.min(1440, st + dur); m++) {
+      if (busy[m] === 1) return true;
+    }
+    return false;
+  }
+
+  function computeFreeStudyWindows(dayKey, { respectClockNow = true, fixedTasks = [] } = {}) {
+    const today = toDayKey();
+    const busy = buildDayBusyTimeline(dayKey, fixedTasks);
+    let minStart = 0;
+    if (respectClockNow && dayKey === today) {
+      const now = new Date();
+      const rawNow = now.getHours() * 60 + now.getMinutes() + 10;
+      minStart = Math.min(1440, Math.ceil(rawNow / 15) * 15);
+    } else if (! (DB.routineBlocks && DB.routineBlocks.some(b => b.enabled))) {
+      // Sensible daytime window (08:30 – 22:30) if user hasn't added routine blocks yet
+      minStart = Math.max(minStart, 510);
+      for (let m = 1350; m < 1440; m++) busy[m] = 1;
+    }
+
+    const windows = [];
+    let i = minStart;
+    while (i < 1440) {
+      while (i < 1440 && busy[i] !== 0) i++;
+      if (i >= 1440) break;
+      // Snap start to clean 5-minute mark
+      const winStart = Math.ceil(i / 5) * 5;
+      let j = winStart;
+      while (j < 1440 && busy[j] === 0) j++;
+      if (j - winStart >= 25) {
+        windows.push({ startMins: winStart, endMins: j, durationMins: j - winStart });
+      }
+      i = j + 1;
+    }
+    return windows;
+  }
+
+  function previewOrApplyRoutineAutoSchedule({ apply = false, includeOverdue = true, capPerDayToGoal = false } = {}) {
+    const today = toDayKey();
+    const planSkipSun = new Map(DB.plans.map(p => [p.id, p.keepSundaysFree !== false]));
+
+    // Candidates: overdue pending tasks + today's pending tasks that lack a time or collide with routine blocks
+    const candidates = DB.tasks.filter(t => {
+      if (t.done) return false;
+      if (includeOverdue && t.dueDay < today) return true;
+      if (t.dueDay === today) {
+        return !t.time || isTaskCollidingWithRoutine(t, today);
+      }
+      return false;
+    }).sort((a, b) => {
+      if (a.dueDay !== b.dueDay) return a.dueDay.localeCompare(b.dueDay);
+      if (Boolean(a.planId) !== Boolean(b.planId)) return a.planId ? -1 : 1;
+      return (a.id || 0) - (b.id || 0);
+    });
+
+    const candidateIds = new Set(candidates.map(t => t.id));
+    const fixedToday = DB.tasks.filter(t => !t.done && t.dueDay === today && !candidateIds.has(t.id) && t.time);
+    const todayWindows = computeFreeStudyWindows(today, { respectClockNow: true, fixedTasks: fixedToday });
+    const todayFreeMins = todayWindows.reduce((a, w) => a + w.durationMins, 0);
+
+    const maxDailyMins = capPerDayToGoal
+      ? Math.max(90, (DB.settings.dailyGoalMins || 180) + 30)
+      : 480;
+
+    const placements = [];
+    const remaining = [...candidates];
+
+    for (let dayOffset = 0; dayOffset < 21 && remaining.length > 0; dayOffset++) {
+      const curDay = addDays(today, dayOffset);
+      const isSunday = parseDayKey(curDay).getDay() === 0;
+      const fixedOnDay = DB.tasks.filter(t => !t.done && t.dueDay === curDay && !candidateIds.has(t.id) && t.time);
+      const alreadyScheduledMins = fixedOnDay.reduce((a, t) => a + (Number(t.plannedMins) || 45), 0);
+      let usedTodayMins = alreadyScheduledMins;
+
+      const windows = computeFreeStudyWindows(curDay, { respectClockNow: dayOffset === 0, fixedTasks: fixedOnDay })
+        .map(w => ({ cursor: w.startMins, endMins: w.endMins }));
+
+      for (let ri = 0; ri < remaining.length; ) {
+        const task = remaining[ri];
+        const skipSun = task.planId ? (planSkipSun.get(task.planId) ?? false) : false;
+        if (isSunday && skipSun) { ri++; continue; }
+
+        const dur = Math.max(25, Math.min(180, Number(task.plannedMins) || 45));
+        if (usedTodayMins + dur > maxDailyMins && dayOffset < 20) {
+          break; // Spill remaining tasks cleanly to next study day
+        }
+
+        const win = windows.find(w => (w.endMins - w.cursor) >= dur);
+        if (!win) {
+          ri++;
+          continue;
+        }
+
+        const startM = win.cursor;
+        const endM = startM + dur;
+        win.cursor = Math.ceil((endM + 10) / 5) * 5; // 10m breathing room
+        usedTodayMins += dur;
+
+        placements.push({
+          task,
+          dueDay: curDay,
+          time: fmtClock24(startM),
+          time12: fmtClock12(startM),
+          end12: fmtClock12(endM),
+          dur
+        });
+        remaining.splice(ri, 1);
+      }
+    }
+
+    if (apply && placements.length) {
+      placements.forEach(p => {
+        p.task.dueDay = p.dueDay;
+        p.task.time = p.time;
+        if (!p.task.plannedMins) p.task.plannedMins = p.dur;
+        p.task.alarm = true;
+      });
+      saveState();
+    }
+
+    return {
+      placements,
+      todayWindows,
+      todayFreeMins,
+      unplacedCount: remaining.length
+    };
+  }
+
+  function computeDistractionInsights() {
+    const today = toDayKey();
+    const cut7 = addDays(today, -6);
+    const logs7 = (DB.distractions || []).filter(d => d.dayKey >= cut7);
+    const sess7 = (DB.sessions || []).filter(s => s.dayKey >= cut7);
+    const pureCount = sess7.filter(s => !(s.distractions > 0) && !(s.pickups > 0)).length;
+    const purityPct = sess7.length ? Math.round((pureCount * 100) / sess7.length) : 100;
+
+    // Group triggers
+    const trigMap = new Map();
+    logs7.forEach(d => {
+      const k = d.trigger || 'Phone / Social';
+      trigMap.set(k, (trigMap.get(k) || 0) + 1);
+    });
+    const triggers = Array.from(trigMap.entries()).sort((a, b) => b[1] - a[1]);
+
+    // Find worst 2-hour window
+    const hrCounts = new Array(24).fill(0);
+    logs7.forEach(d => {
+      const h = Math.max(0, Math.min(23, Number(d.hour) || 0));
+      hrCounts[h]++;
+    });
+    let worstStart = -1, worstSum = 0;
+    for (let h = 0; h < 24; h++) {
+      const sum2 = hrCounts[h] + hrCounts[(h + 1) % 24];
+      if (sum2 > worstSum) {
+        worstSum = sum2;
+        worstStart = h;
+      }
+    }
+    const peakWindowLabel = worstSum > 0
+      ? `${fmtClock12(worstStart * 60).replace(':00 ', ' ')} – ${fmtClock12(((worstStart + 2) % 24) * 60).replace(':00 ', ' ')} (${worstSum}x)`
+      : 'None logged (100% clean)';
+
+    return {
+      total7d: logs7.length,
+      purityPct,
+      pureCount,
+      sessionCount: sess7.length,
+      peakWindowLabel,
+      triggers
+    };
   }
 
   /* ==================== WEB AUDIO SYNTHESIZER (ALARMS & TACTILE HAPTICS) ==================== */
@@ -1826,6 +2249,9 @@
     UI.focus.pickups = 0;
     UI.focus.longestSecs = 0;
     UI.focus.segBaseSecs = 0;
+    UI.focus.distractions = 0;
+    UI.focus.distractionTags = [];
+    UI.focus.showDistractPicker = false;
     UI.focus.startedAtLabel = '';
     UI.focus.startedMs = 0;
     UI.focus.phase = 'waiting';
@@ -1877,15 +2303,24 @@
     const longestSecs = Math.max(UI.focus.longestSecs || 0, pickups === 0 ? secs : 0, Math.min(secs, 60));
     const today = toDayKey();
 
+    const sessionId = Date.now();
+    const dCount = UI.focus.distractions || 0;
+    const dTags = Array.from(new Set(UI.focus.distractionTags || [])).join(', ').slice(0, 200);
+    const savedTitle = UI.focus.title || 'Focus session';
+    const savedSubj = UI.focus.subject || 'Focus';
+
     DB.sessions.unshift({
-      id: Date.now(),
-      title: UI.focus.title || 'Focus session',
-      subject: UI.focus.subject || 'Focus',
+      id: sessionId,
+      title: savedTitle,
+      subject: savedSubj,
       dayKey: today,
-      startMs: UI.focus.startedMs || Date.now(),
+      startMs: UI.focus.startedMs || sessionId,
       secs,
       pickups,
-      longestSecs
+      longestSecs,
+      note: '',
+      distractions: dCount,
+      distractionTags: dTags
     });
 
     if (UI.focus.taskId) {
@@ -1898,10 +2333,19 @@
       }
     }
     saveState();
+    UI.postFocus = {
+      sessionId,
+      title: savedTitle,
+      subject: savedSubj,
+      secs,
+      distractions: dCount
+    };
+    UI.modal = 'postFocus';
     UI.focus = {
       phase: 'setup', title: '', subject: 'Focus', taskId: null, secs: 0,
       startedAtLabel: '', startedMs: 0,
-      silence: DB.settings.focusSilence, vibrate: DB.settings.focusVibrate
+      silence: DB.settings.focusSilence, vibrate: DB.settings.focusVibrate,
+      distractions: 0, distractionTags: [], showDistractPicker: false
     };
     render();
     toast(markTaskDone ? `Saved ${fmtDur(secs)} & marked task done` : `Saved ${fmtDur(secs)} focus block`);
@@ -2494,7 +2938,19 @@
             <div style="margin-top:12px">${wavyBar(todayTasks.length ? (doneToday / todayTasks.length) * 100 : 0, 'var(--ok)')}</div>
             ${activePlan ? (() => {
               let paceRow = '';
-              if (activePlan.targetDay) {
+              const lec = computeLectureForecast(activePlan);
+              if (lec) {
+                const col = lec.statusKind === 'behind' ? 'var(--warn)' : 'var(--ok)';
+                paceRow += `
+                  <div style="margin-top:8px;padding:8px 10px;border-radius:11px;background:var(--bg);border:1px solid var(--line)">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px">
+                      <span style="font-weight:700">🎓 Lecture ${lec.done} of ${lec.total} (${lec.pct}%)</span>
+                      ${lec.rem > 0 ? `<button data-action="bump-plan-lecture" data-id="${activePlan.id}" data-delta="1" class="pill" style="background:var(--accSoft);color:var(--acc);padding:2px 9px;font-size:11px;font-weight:800">+1 Lec</button>` : ''}
+                    </div>
+                    <div style="font-size:11.5px;color:${col};font-weight:600;margin-top:4px;line-height:1.35">${esc(lec.headline)}</div>
+                  </div>
+                `;
+              } else if (activePlan.targetDay) {
                 const rawDiff = Math.round((parseDayKey(activePlan.targetDay) - parseDayKey(today)) / 86400000);
                 const remBlocks = DB.tasks.filter(x => x.planId === activePlan.id && !x.done).length;
                 if (remBlocks === 0) {
@@ -2517,7 +2973,46 @@
               ${paceRow}
             `;
             })() : ''}
+            ${(() => {
+              const openDoubts = (DB.doubts || []).filter(d => !d.resolved).length;
+              const activeBlocks = (DB.routineBlocks || []).filter(b => b.enabled).length;
+              const ritualDone = DB.settings.lastMorningRitualDay === today;
+              return `
+                <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:12px;padding-top:11px;border-top:1px solid var(--line)">
+                  <button data-action="open-morning-ritual" class="${ritualDone ? 'btn-soft' : 'btn-pri'}" style="flex:1;padding:7px 10px;font-size:12px;min-width:132px">
+                    ☀️ ${ritualDone ? 'Daily Plan' : 'Morning Ritual (2m)'}
+                  </button>
+                  <button data-action="open-routine-editor" class="btn-ghost" style="flex:1;padding:7px 10px;font-size:12px;min-width:132px">
+                    🕒 Routine${activeBlocks ? ` (${activeBlocks})` : ''} &amp; Auto-Fit
+                  </button>
+                  ${openDoubts > 0 ? `
+                    <button data-action="jump-doubts-inbox" class="pill" style="background:var(--warnSoft);color:var(--warn);padding:6px 11px;font-size:11.5px;font-weight:800">
+                      ❓ ${openDoubts} Doubt${openDoubts === 1 ? '' : 's'} ›
+                    </button>
+                  ` : ''}
+                </div>
+              `;
+            })()}
           </div>
+
+          ${DB.settings.lastMorningRitualDay !== today ? `
+            <div class="arc-card" style="border-color:var(--acc);background:var(--accSoft)">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                <div>
+                  <div style="font-size:11px;font-weight:800;letter-spacing:.07em;color:var(--acc)">2-MINUTE DAILY RITUAL</div>
+                  <div style="font-size:15.5px;font-weight:800;margin-top:2px">Lock in today's study load around your life blocks</div>
+                  <div style="font-size:12.5px;color:var(--mute);margin-top:3px;line-height:1.4">
+                    ${overdue.length ? `Handle ${overdue.length} carryover task${overdue.length === 1 ? '' : 's'} &amp; ` : ''}Auto-place study blocks into free windows around sleep, meals, writing &amp; editing.
+                  </div>
+                </div>
+                <button data-action="dismiss-morning-ritual" class="icon-btn" title="Dismiss for today" aria-label="Dismiss ritual" style="width:28px;height:28px;font-size:13px">✕</button>
+              </div>
+              <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+                <button data-action="open-morning-ritual" class="btn-pri" style="padding:8px 14px;font-size:12.5px">☀️ Start 2-Min Morning Plan</button>
+                <button data-action="auto-fit-routine-now" class="btn-ghost" style="padding:8px 12px;font-size:12.5px;background:var(--card)">⚡ 1-Tap Auto-Fit Slots</button>
+              </div>
+            </div>
+          ` : ''}
 
           ${curMile ? `
             <button data-action="open-sub" data-sub="streak" class="stardust" style="width:100%;text-align:left;border-radius:30px 15px 15px 15px;display:flex;overflow:hidden;color:#FFFFFF;position:relative;background:${gradCss(curMile.cards[0])};box-shadow:0 8px 22px rgba(0,0,0,.22)">
@@ -2762,6 +3257,20 @@
                     return `<span style="color:var(--acc);font-weight:700">🎯 ${rawDl}d left · ${(rem / rawDl).toFixed(1)}/day</span>`;
                   })() : `<span>${(p.months || []).length} month${(p.months || []).length === 1 ? '' : 's'} ›</span>`}
                 </div>
+                ${(() => {
+                  const lec = computeLectureForecast(p);
+                  if (!lec) return '';
+                  const col = lec.statusKind === 'behind' ? 'var(--warn)' : (lec.statusKind === 'ahead' || lec.statusKind === 'done' ? 'var(--ok)' : 'var(--acc)');
+                  return `
+                    <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px">
+                        <span style="font-weight:700">🎓 Lecture ${lec.done} of ${lec.total} (${lec.pct}%)</span>
+                        ${lec.rem > 0 ? `<button data-action="bump-plan-lecture" data-id="${p.id}" data-delta="1" class="pill" style="background:var(--accSoft);color:var(--acc);padding:3px 10px;font-size:11.5px;font-weight:800">+1 Lecture</button>` : `<span style="color:var(--ok);font-weight:800;font-size:12px">✓ Done</span>`}
+                      </div>
+                      <div style="font-size:11.5px;color:${col};font-weight:600;margin-top:4px;line-height:1.35">${esc(lec.headline)}</div>
+                    </div>
+                  `;
+                })()}
               </div>
             `;
           }).join('')}
@@ -2803,6 +3312,52 @@
         </div>
         ${wavyBar(prog.pct, prog.pct >= 100 ? 'var(--ok)' : 'var(--acc)')}
       </div>
+
+      <!-- Feature #1: Lecture-Level Course Tracker & Expiry Forecast -->
+      ${(() => {
+        const lec = computeLectureForecast(plan);
+        const totL = Number(plan.totalLectures) || 0;
+        const doneL = Number(plan.completedLectures) || 0;
+        const statusCol = !lec ? 'var(--mute)' : (lec.statusKind === 'behind' ? 'var(--warn)' : (lec.statusKind === 'ahead' || lec.statusKind === 'done' ? 'var(--ok)' : 'var(--acc)'));
+        const statusBg = !lec ? 'var(--bg)' : (lec.statusKind === 'behind' ? 'var(--warnSoft)' : (lec.statusKind === 'ahead' || lec.statusKind === 'done' ? 'var(--okSoft)' : 'var(--accSoft)'));
+        return `
+          <div class="arc-card" style="margin-bottom:14px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+              <div>
+                <div style="font-size:15px;font-weight:800">🎓 Lecture-Level Course Progress &amp; Expiry Forecast</div>
+                <div style="font-size:12px;color:var(--mute)">Track exact lectures watched and forecast your finish date before course access expires</div>
+              </div>
+              ${lec ? `<span class="pill" style="background:var(--accSoft);color:var(--acc);font-weight:800;font-size:12.5px">Lecture ${lec.done} of ${lec.total} (${lec.pct}%)</span>` : ''}
+            </div>
+
+            ${lec ? `
+              <div style="margin-top:12px">${wavyBar(lec.pct, lec.pct >= 100 ? 'var(--ok)' : 'var(--acc)')}</div>
+              <div style="margin-top:10px;padding:11px 13px;border-radius:13px;background:${statusBg};border:1px solid var(--line)">
+                <div style="font-size:13.5px;font-weight:800;color:${statusCol}">${esc(lec.headline)}</div>
+                <div style="font-size:12px;color:var(--mute);margin-top:3px">${esc(lec.subline)}</div>
+              </div>
+              <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px">
+                <button data-action="bump-plan-lecture" data-id="${plan.id}" data-delta="-1" class="btn-ghost" style="padding:7px 12px;font-size:12.5px" ${doneL <= 0 ? 'disabled' : ''}>−1</button>
+                <button data-action="bump-plan-lecture" data-id="${plan.id}" data-delta="1" class="btn-pri" style="padding:7px 14px;font-size:12.5px" ${doneL >= totL ? 'disabled' : ''}>+1 Lecture Done</button>
+                <button data-action="bump-plan-lecture" data-id="${plan.id}" data-delta="2" class="btn-soft" style="padding:7px 12px;font-size:12.5px" ${doneL >= totL ? 'disabled' : ''}>+2</button>
+                <button data-action="bump-plan-lecture" data-id="${plan.id}" data-delta="5" class="btn-soft" style="padding:7px 12px;font-size:12.5px" ${doneL >= totL ? 'disabled' : ''}>+5</button>
+              </div>
+            ` : ''}
+
+            <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
+              <div style="flex:1;min-width:110px">
+                <label style="font-size:11.5px;font-weight:700;color:var(--mute)">COMPLETED LECTURES</label>
+                <input type="number" id="plan-lec-done" class="inp" min="0" max="5000" value="${doneL || 0}" style="margin-top:4px;padding:8px 10px" />
+              </div>
+              <div style="flex:1;min-width:110px">
+                <label style="font-size:11.5px;font-weight:700;color:var(--mute)">TOTAL LECTURES IN COURSE</label>
+                <input type="number" id="plan-lec-total" class="inp" min="0" max="5000" value="${totL || ''}" placeholder="e.g. 92" style="margin-top:4px;padding:8px 10px" />
+              </div>
+              <button data-action="save-plan-lectures" data-id="${plan.id}" class="btn-soft" style="padding:10px 14px;font-size:12.5px;font-weight:700">Save Count</button>
+            </div>
+          </div>
+        `;
+      })()}
 
       ${(() => {
         const today = toDayKey();
@@ -3159,28 +3714,77 @@
           </div>
         </div>
 
-        <div class="arc-card">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
-            <span style="font-size:15.5px;font-weight:800">Today · ${fmtDur(todayTotalSecs)} worked</span>
-            <span style="font-size:12px;color:var(--mute)">${todaySessions.length} session${todaySessions.length === 1 ? '' : 's'}</span>
-          </div>
-          ${todaySessions.length ? todaySessions.map(s => {
-            const dt = new Date(s.startMs || Date.now());
-            const at = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
-            return `
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px">
-                <div style="min-width:0;flex:1;overflow-wrap:anywhere">
-                  <div style="font-weight:600">${esc(s.title)}</div>
-                  <div style="font-size:12px;color:var(--mute)">${esc(s.subject)} · started ${at}</div>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="arc-card">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
+              <span style="font-size:15.5px;font-weight:800">Today · ${fmtDur(todayTotalSecs)} worked</span>
+              <span style="font-size:12px;color:var(--mute)">${todaySessions.length} session${todaySessions.length === 1 ? '' : 's'}</span>
+            </div>
+            ${todaySessions.length ? todaySessions.map(s => {
+              const dt = new Date(s.startMs || Date.now());
+              const at = `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+              return `
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px">
+                  <div style="min-width:0;flex:1;overflow-wrap:anywhere">
+                    <div style="font-weight:600">${esc(s.title)}</div>
+                    <div style="font-size:12px;color:var(--mute)">${esc(s.subject)} · started ${at}${s.distractions > 0 ? ` · <span style="color:var(--warn)">⚡ ${s.distractions}x${s.distractionTags ? ' (' + esc(s.distractionTags) + ')' : ''}</span>` : ' · <span style="color:var(--ok)">✦ Pure</span>'}</div>
+                    ${s.note ? `<div style="font-size:12.5px;margin-top:4px;padding:6px 9px;border-radius:9px;background:var(--bg);color:var(--ink)">📝 ${esc(s.note)}</div>` : ''}
+                  </div>
+                  <span style="font-weight:700;color:var(--acc);flex-shrink:0;white-space:nowrap">${fmtDur(s.secs)}</span>
                 </div>
-                <span style="font-weight:700;color:var(--acc);flex-shrink:0;white-space:nowrap">${fmtDur(s.secs)}</span>
+              `;
+            }).join('') : `
+              <div style="padding:28px 8px;text-align:center;color:var(--mute);font-size:13.5px">
+                No focus blocks logged today yet. Start a session to light up your daily timeline.
+              </div>
+            `}
+          </div>
+
+          <!-- Feature #4: Doubts Inbox -->
+          ${(() => {
+            const allDoubts = Array.isArray(DB.doubts) ? DB.doubts : [];
+            const openD = allDoubts.filter(d => !d.resolved);
+            const resD = allDoubts.filter(d => d.resolved);
+            const list = UI.doubtFilter === 'resolved' ? resD : openD;
+            return `
+              <div id="doubts-inbox-card" class="arc-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+                  <div>
+                    <div style="font-size:15.5px;font-weight:800">❓ Doubts Inbox</div>
+                    <div style="font-size:12px;color:var(--mute)">Capture tricky concepts during Focus &amp; clear them later</div>
+                  </div>
+                  <div style="display:flex;gap:5px">
+                    <button data-action="set-doubt-filter" data-filter="open" class="chip ${UI.doubtFilter !== 'resolved' ? 'on' : ''}" style="padding:4px 10px;font-size:11.5px">Open (${openD.length})</button>
+                    <button data-action="set-doubt-filter" data-filter="resolved" class="chip ${UI.doubtFilter === 'resolved' ? 'on' : ''}" style="padding:4px 10px;font-size:11.5px">Resolved (${resD.length})</button>
+                  </div>
+                </div>
+
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+                  <input id="doubt-new-q" class="inp" placeholder="Park a doubt or question…" style="flex:2;min-width:160px;padding:8px 11px" />
+                  <input id="doubt-new-subj" class="inp" placeholder="Subject" value="${esc(UI.focus.subject && UI.focus.subject !== 'Focus' ? UI.focus.subject : 'DSA')}" style="flex:0.8;min-width:84px;padding:8px 10px" />
+                  <button data-action="add-doubt-inline" class="btn-soft" style="padding:8px 12px;font-size:12.5px;font-weight:700">+ Add</button>
+                </div>
+
+                ${list.length ? list.map(d => `
+                  <div style="display:flex;align-items:flex-start;gap:9px;padding:9px 0;border-top:1px solid var(--line)">
+                    <button data-action="toggle-doubt" data-id="${d.id}" class="chk ${d.resolved ? 'on' : ''}" style="margin-top:1px" aria-label="Toggle resolved">${d.resolved ? '✓' : ''}</button>
+                    <div style="flex:1;min-width:0;overflow-wrap:anywhere">
+                      <div style="font-size:13.5px;font-weight:600;${d.resolved ? 'text-decoration:line-through;color:var(--mute)' : ''}">${esc(d.question)}</div>
+                      <div style="font-size:11.5px;color:var(--mute);margin-top:2px">
+                        <span style="color:var(--acc);font-weight:700">${esc(d.subject)}</span> · ${esc(formatHumanDate(d.dayKey))}
+                      </div>
+                    </div>
+                    ${!d.resolved ? `<button data-action="doubt-to-task" data-id="${d.id}" class="pill" style="background:var(--accSoft);color:var(--acc);padding:4px 9px;font-size:11px;font-weight:800;flex-shrink:0" title="Schedule 25m task today">📅 +Task</button>` : ''}
+                    <button data-action="delete-doubt" data-id="${d.id}" class="icon-btn" style="width:26px;height:26px;font-size:12px;flex-shrink:0" aria-label="Delete doubt">✕</button>
+                  </div>
+                `).join('') : `
+                  <div style="padding:16px 8px;text-align:center;color:var(--mute);font-size:13px">
+                    ${UI.doubtFilter === 'resolved' ? 'No resolved doubts yet.' : 'No open doubts! Park tricky topics here or right after any Focus session.'}
+                  </div>
+                `}
               </div>
             `;
-          }).join('') : `
-            <div style="padding:28px 8px;text-align:center;color:var(--mute);font-size:13.5px">
-              No focus blocks logged today yet. Start a session to light up your daily timeline.
-            </div>
-          `}
+          })()}
         </div>
       </div>
     `;
@@ -3260,6 +3864,20 @@
       </div>
 
       <div style="width:100%;max-width:400px;display:flex;flex-direction:column;gap:10px;text-align:center">
+        ${(f.phase === 'running' || f.phase === 'paused') ? `
+          <div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:2px">
+            <button data-action="toggle-distract-picker" style="padding:7px 14px;border-radius:999px;background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.38);color:#FCD34D;font-size:12.5px;font-weight:700">
+              ⚡ Got distracted${f.distractions ? ` (${f.distractions})` : ''}
+            </button>
+            ${f.showDistractPicker ? `
+              <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
+                ${[['Phone / Social', '📱 Phone'], ['Noise / People', '🔊 Noise'], ['Fatigue', '😴 Fatigue'], ['Mind wandered', '💭 Mind wandered']].map(([trig, lbl]) => `
+                  <button data-action="log-focus-distraction" data-trigger="${esc(trig)}" style="padding:6px 11px;border-radius:999px;background:#1C1B26;border:1px solid rgba(255,255,255,.22);color:#F8FAFC;font-size:11.5px;font-weight:600">${lbl}</button>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
         ${f.phase === 'waiting' ? `
           <button data-action="flip-down" class="btn-pri" style="width:100%;padding:14px;background:${arcCol}">⬇ Start Focus (or Flip Face-Down)</button>
           <button data-action="cancel-focus" style="color:rgba(255,255,255,.6);padding:10px;font-size:14px">Cancel</button>
@@ -3523,6 +4141,51 @@
           `;
         })()}
 
+        <!-- Feature #5: Distraction Log & Trigger Analytics -->
+        ${(() => {
+          const ins = computeDistractionInsights();
+          const maxTrig = ins.triggers.length ? Math.max(1, ins.triggers[0][1]) : 1;
+          return `
+            <div class="arc-card" style="display:flex;flex-direction:column;gap:11px">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                <div>
+                  <div style="font-size:16px;font-weight:800">⚡ Distraction &amp; Focus Purity Insights</div>
+                  <div style="font-size:12px;color:var(--mute)">Worst hours &amp; triggers logged during Focus (last 7d)</div>
+                </div>
+                <span class="pill" style="background:${ins.purityPct >= 75 ? 'var(--okSoft)' : 'var(--warnSoft)'};color:${ins.purityPct >= 75 ? 'var(--ok)' : 'var(--warn)'};font-weight:800">
+                  ${ins.purityPct}% Pure Flow
+                </span>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <div style="padding:11px;border-radius:13px;background:var(--bg);border:1px solid var(--line)">
+                  <div style="font-size:10.5px;font-weight:800;color:var(--mute)">7-DAY DISTRACTIONS</div>
+                  <div style="font-size:20px;font-weight:800;color:${ins.total7d > 0 ? 'var(--warn)' : 'var(--ok)'};margin-top:3px">${ins.total7d}</div>
+                </div>
+                <div style="padding:11px;border-radius:13px;background:var(--bg);border:1px solid var(--line);min-width:0">
+                  <div style="font-size:10.5px;font-weight:800;color:var(--mute)">WORST WINDOW</div>
+                  <div style="font-size:13.5px;font-weight:800;color:var(--ink);margin-top:5px;overflow-wrap:anywhere">${esc(ins.peakWindowLabel)}</div>
+                </div>
+              </div>
+              ${ins.triggers.length ? `
+                <div style="display:flex;flex-direction:column;gap:6px;padding-top:4px">
+                  <div style="font-size:11px;font-weight:800;color:var(--mute);letter-spacing:.05em">TOP TRIGGERS</div>
+                  ${ins.triggers.slice(0, 4).map(([trig, cnt]) => `
+                    <div>
+                      <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px">
+                        <span style="font-weight:600">${esc(trig)}</span>
+                        <span style="color:var(--mute);font-weight:700">${cnt}x</span>
+                      </div>
+                      ${wavyBar((cnt / maxTrig) * 100, 'var(--warn)')}
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `
+                <div style="font-size:12.5px;color:var(--mute)">Tap <b>⚡ Got distracted</b> inside the Focus Dial anytime your mind wanders to uncover your worst hours and triggers.</div>
+              `}
+            </div>
+          `;
+        })()}
+
         <!-- Active plan month progress -->
         ${activePlan ? `
           <div class="arc-card">
@@ -3625,10 +4288,11 @@
             const en = new Date((s.startMs || Date.now()) + (s.secs || 0) * 1000);
             const range = `${pad2(st.getHours())}:${pad2(st.getMinutes())} – ${pad2(en.getHours())}:${pad2(en.getMinutes())}`;
             return `
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">
                 <div style="min-width:0;flex:1;overflow-wrap:anywhere">
                   <div style="font-size:14.5px;font-weight:600">${esc(s.title)}</div>
-                  <div style="font-size:12px;color:var(--mute);margin-top:2px">${range} · <span style="color:var(--acc)">${esc(s.subject)}</span></div>
+                  <div style="font-size:12px;color:var(--mute);margin-top:2px">${range} · <span style="color:var(--acc)">${esc(s.subject)}</span>${s.distractions > 0 ? ` · <span style="color:var(--warn)">⚡ ${s.distractions}x</span>` : ''}</div>
+                  ${s.note ? `<div style="font-size:12.5px;margin-top:4px;padding:6px 9px;border-radius:9px;background:var(--bg);color:var(--ink)">📝 ${esc(s.note)}</div>` : ''}
                 </div>
                 <span style="font-weight:700;font-size:14px;flex-shrink:0;white-space:nowrap">${fmtDur(s.secs)}</span>
               </div>
@@ -3927,6 +4591,18 @@
         </div>
 
         <div style="display:flex;flex-direction:column;gap:14px">
+          <!-- Feature #2 & #3: Routine-Aware Life Blocks & Auto-Scheduling -->
+          <div class="arc-card" style="display:flex;flex-direction:column;gap:10px">
+            <div class="section-label" style="margin-top:0">Routine Life Blocks &amp; Auto-Scheduler</div>
+            <div style="font-size:12.5px;color:var(--mute)">
+              Save fixed daily life blocks (Sleep, Meals, Night Writing, YouTube Recording/Editing) once — GTask places study tasks strictly into your free slots.
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button data-action="open-routine-editor" class="btn-pri" style="flex:1">🕒 Edit Life Blocks (${(DB.routineBlocks || []).filter(b => b.enabled).length})</button>
+              <button data-action="open-morning-ritual" class="btn-soft" style="flex:1">☀️ Morning Ritual</button>
+            </div>
+          </div>
+
           <!-- Phone <-> Laptop Offline Sync (.gtask & Quick-Beam Code) -->
           <div class="arc-card" style="display:flex;flex-direction:column;gap:10px">
             <div class="section-label" style="margin-top:0">Phone ↔ Laptop Offline Sync (.gtask &amp; Quick-Beam)</div>
@@ -4194,6 +4870,198 @@
           </div>
         </div>
       `;
+    } else if (UI.modal === 'morningRitual') {
+      const today = toDayKey();
+      const overdue = DB.tasks.filter(t => !t.done && t.dueDay < today);
+      const activeBlocks = (DB.routineBlocks || []).filter(b => b.enabled);
+      const preview = previewOrApplyRoutineAutoSchedule({
+        apply: false,
+        includeOverdue: UI.ritualLeftoverMode === 'autofit',
+        capPerDayToGoal: true
+      });
+      const todayPlacements = preview.placements.filter(p => p.dueDay === today);
+      const futurePlacements = preview.placements.filter(p => p.dueDay > today);
+      const freeHrs = (preview.todayFreeMins / 60).toFixed(1);
+      const goalHrs = ((DB.settings.dailyGoalMins || 180) / 60).toFixed(1).replace(/\.0$/, '');
+
+      layer.innerHTML = `
+        <div class="modal-sheet" style="max-width:500px;max-height:88vh;overflow-y:auto">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div>
+              <div style="font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--acc)">2-MINUTE DAILY CHECK-IN</div>
+              <div style="font-size:19px;font-weight:800">☀️ Morning Planning Ritual</div>
+            </div>
+            <button data-action="close-modal" class="btn-ghost" style="padding:5px 11px;font-size:12px">Close</button>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <!-- Step 1: Yesterday's Leftovers -->
+            <div style="padding:12px;border-radius:14px;background:var(--bg);border:1px solid var(--line)">
+              <div style="font-size:12.5px;font-weight:800;margin-bottom:6px">1. Yesterday's Leftovers (${overdue.length} missed)</div>
+              ${overdue.length ? `
+                <div style="font-size:12px;color:var(--mute);margin-bottom:8px">Choose how to handle unfinished tasks without overwhelming today:</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button data-action="set-ritual-leftover" data-mode="autofit" class="chip ${UI.ritualLeftoverMode === 'autofit' ? 'on' : ''}" style="font-size:11.5px">⚡ Auto-fit into free slots</button>
+                  <button data-action="set-ritual-leftover" data-mode="spread" class="chip ${UI.ritualLeftoverMode === 'spread' ? 'on' : ''}" style="font-size:11.5px">⚖ Spread over 3 days</button>
+                  <button data-action="set-ritual-leftover" data-mode="keep" class="chip ${UI.ritualLeftoverMode === 'keep' ? 'on' : ''}" style="font-size:11.5px">Leave untouched</button>
+                </div>
+              ` : `
+                <div style="font-size:12.5px;color:var(--ok);font-weight:700">✓ Clean slate — zero overdue leftovers from yesterday!</div>
+              `}
+            </div>
+
+            <!-- Step 2: Fixed Life Blocks & Free Capacity -->
+            <div style="padding:12px;border-radius:14px;background:var(--bg);border:1px solid var(--line)">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+                <span style="font-size:12.5px;font-weight:800">2. Today's Life Blocks &amp; Free Capacity</span>
+                <button data-action="open-routine-editor" style="font-size:11.5px;font-weight:800;color:var(--acc)">Edit Blocks ›</button>
+              </div>
+              ${activeBlocks.length ? `
+                <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
+                  ${activeBlocks.map(b => `
+                    <span class="pill" style="background:var(--card);border:1px solid var(--line);color:var(--ink);font-size:11px;padding:3px 8px">
+                      ${b.category === 'sleep' ? '😴' : b.category === 'meal' ? '🍽️' : '🎬'} ${esc(b.title)} · ${fmtClock12(b.startMins)}–${fmtClock12(b.endMins)}
+                    </span>
+                  `).join('')}
+                </div>
+              ` : `
+                <div style="font-size:12px;color:var(--mute);margin-bottom:8px">
+                  No life blocks saved yet. Load the 1-tap preset (Sleep, Meals, Night Writing, 2–4 AM YouTube) so GTask never schedules over your real life:
+                  <button data-action="load-routine-preset" class="pill" style="margin-top:6px;background:var(--accSoft);color:var(--acc);padding:4px 10px;font-weight:800">✨ Load Human Routine Preset</button>
+                </div>
+              `}
+              <div style="font-size:12px;color:var(--ok);font-weight:700">
+                🕒 ${freeHrs}h free today across ${preview.todayWindows.length} open window${preview.todayWindows.length === 1 ? '' : 's'} (Daily goal: ${goalHrs}h)
+              </div>
+            </div>
+
+            <!-- Step 3: Suggested Auto-Scheduled Study Load -->
+            <div style="padding:12px;border-radius:14px;background:var(--bg);border:1px solid var(--line)">
+              <div style="font-size:12.5px;font-weight:800;margin-bottom:6px">3. Suggested Today Study Load (${todayPlacements.length} block${todayPlacements.length === 1 ? '' : 's'} fitted)</div>
+              ${todayPlacements.length ? `
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  ${todayPlacements.slice(0, 6).map(p => `
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;padding:6px 9px;border-radius:9px;background:var(--card);border:1px solid var(--line)">
+                      <span style="font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.task.title)}</span>
+                      <span style="font-weight:800;color:var(--acc);flex-shrink:0;white-space:nowrap">${p.time12} (${p.dur}m)</span>
+                    </div>
+                  `).join('')}
+                  ${futurePlacements.length ? `<div style="font-size:11.5px;color:var(--mute);margin-top:3px">+ ${futurePlacements.length} extra task${futurePlacements.length === 1 ? '' : 's'} cleanly spilled to upcoming days so today stays realistic.</div>` : ''}
+                </div>
+              ` : `
+                <div style="font-size:12px;color:var(--mute)">All today's tasks already fit cleanly or no unscheduled tasks are waiting.</div>
+              `}
+            </div>
+
+            <div style="display:flex;gap:8px;margin-top:2px">
+              <button data-action="dismiss-morning-ritual" class="btn-ghost" style="flex:1">Skip today</button>
+              <button data-action="commit-morning-ritual" class="btn-pri" style="flex:1.6">✨ Lock In Today's Plan</button>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (UI.modal === 'routineEditor') {
+      const blocks = Array.isArray(DB.routineBlocks) ? DB.routineBlocks : [];
+      const todayWins = computeFreeStudyWindows(toDayKey(), { respectClockNow: false, fixedTasks: [] });
+      layer.innerHTML = `
+        <div class="modal-sheet" style="max-width:510px;max-height:88vh;overflow-y:auto">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div>
+              <div style="font-size:18.5px;font-weight:800">🕒 Routine Life Blocks &amp; Auto-Fit</div>
+              <div style="font-size:12px;color:var(--mute)">Protect sleep, meals, writing &amp; YouTube editing from study tasks</div>
+            </div>
+            <button data-action="close-modal" class="btn-ghost" style="padding:5px 11px;font-size:12px">Done</button>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <button data-action="load-routine-preset" class="btn-soft" style="flex:1;font-size:12px;padding:8px 11px">✨ Load Creator/Student Preset</button>
+            <button data-action="auto-fit-routine-now" class="btn-pri" style="flex:1;font-size:12px;padding:8px 11px">⚡ Auto-Fit Free Slots Now</button>
+          </div>
+
+          <div style="font-size:11.5px;color:var(--ok);font-weight:700;margin-bottom:8px">
+            Daily Free Study Windows: ${todayWins.length ? todayWins.map(w => `${fmtClock12(w.startMins)}–${fmtClock12(w.endMins)}`).join(' · ') : 'None (adjust blocks below)'}
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:12px">
+            ${blocks.length ? blocks.map(b => `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:12px;background:var(--bg);border:1px solid var(--line)">
+                <div style="min-width:0;flex:1">
+                  <div style="font-size:13.5px;font-weight:700">${b.category === 'sleep' ? '😴' : b.category === 'meal' ? '🍽️' : b.category === 'break' ? '🌿' : '🎬'} ${esc(b.title)}</div>
+                  <div style="font-size:11.5px;color:var(--mute)">${fmtClock12(b.startMins)} – ${fmtClock12(b.endMins)} · ${esc(formatDaysMaskLabel(b.daysMask))}</div>
+                </div>
+                <span data-action="toggle-routine-block" data-id="${b.id}" class="switch ${b.enabled ? 'on' : ''}"></span>
+                <button data-action="delete-routine-block" data-id="${b.id}" class="icon-btn" style="width:28px;height:28px;font-size:12px" aria-label="Remove block">✕</button>
+              </div>
+            `).join('') : `
+              <div style="padding:16px 10px;text-align:center;color:var(--mute);font-size:12.5px;border:1px dashed var(--line);border-radius:12px">
+                No fixed life blocks saved yet. Click <b>Load Creator/Student Preset</b> above or add your custom block below.
+              </div>
+            `}
+          </div>
+
+          <div style="padding:12px;border-radius:14px;background:var(--bg);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px">
+            <div style="font-size:12px;font-weight:800;color:var(--mute)">ADD FIXED LIFE BLOCK</div>
+            <div class="form-grid-2">
+              <input id="rb-title" class="inp" placeholder="e.g. Lunch, Gym, Editing" />
+              <select id="rb-cat" class="inp">
+                <option value="meal">🍽️ Meal</option>
+                <option value="sleep">😴 Sleep</option>
+                <option value="work">🎬 Work / Creator</option>
+                <option value="break">🌿 Break / Chores</option>
+              </select>
+            </div>
+            <div class="form-grid-2">
+              <div>
+                <label style="font-size:11px;color:var(--mute)">Start time</label>
+                <input type="time" id="rb-start" class="inp" value="13:00" style="margin-top:2px" />
+              </div>
+              <div>
+                <label style="font-size:11px;color:var(--mute)">End time</label>
+                <input type="time" id="rb-end" class="inp" value="15:00" style="margin-top:2px" />
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select id="rb-days" class="inp" style="flex:1">
+                <option value="127">Every day (Mon–Sun)</option>
+                <option value="31">Weekdays (Mon–Fri)</option>
+                <option value="63">Mon–Sat</option>
+                <option value="96">Weekends (Sat–Sun)</option>
+              </select>
+              <button data-action="add-routine-block" class="btn-pri" style="white-space:nowrap">+ Save Block</button>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (UI.modal === 'postFocus' && UI.postFocus) {
+      const pf = UI.postFocus;
+      layer.innerHTML = `
+        <div class="modal-sheet" style="max-width:460px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <div>
+              <div style="font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--ok)">SESSION SAVED · ${esc(fmtDur(pf.secs).toUpperCase())}</div>
+              <div style="font-size:18.5px;font-weight:800">📝 Quick Focus Reflection</div>
+            </div>
+            <button data-action="close-modal" class="btn-ghost" style="padding:5px 11px;font-size:12px">Skip</button>
+          </div>
+          <div style="font-size:12.5px;color:var(--mute);margin-bottom:10px">
+            <b>${esc(pf.title)}</b> (${esc(pf.subject)})${pf.distractions ? ` · ⚡ ${pf.distractions} distraction${pf.distractions === 1 ? '' : 's'} logged` : ' · ✦ Zero distractions'}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div>
+              <label style="font-size:12px;font-weight:700;color:var(--ink)">What did you cover?</label>
+              <textarea id="pf-note" class="textarea" style="min-height:64px;margin-top:4px" placeholder="e.g. Finished Lecture 15 + dry-ran 3 sliding window problems"></textarea>
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:700;color:var(--ink)">Any doubts to revisit later? <span style="font-weight:400;color:var(--mute)">(goes to Doubts Inbox, one per line)</span></label>
+              <textarea id="pf-doubts" class="textarea" style="min-height:64px;margin-top:4px" placeholder="e.g. Why does negative edge break Dijkstra?"></textarea>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:2px">
+              <button data-action="close-modal" class="btn-ghost" style="flex:1">Skip</button>
+              <button data-action="save-post-focus" class="btn-pri" style="flex:1.6">Save Notes &amp; Doubts</button>
+            </div>
+          </div>
+        </div>
+      `;
     }
   }
 
@@ -4356,6 +5224,286 @@
         UI.notif.open = !UI.notif.open;
         render();
         break;
+
+      case 'bump-plan-lecture': {
+        e.stopPropagation();
+        const pl = DB.plans.find(p => p.id === Number(el.dataset.id));
+        if (!pl) break;
+        const delta = Number(el.dataset.delta) || 1;
+        const tot = Math.max(0, Number(pl.totalLectures) || 0);
+        const cur = Math.max(0, Number(pl.completedLectures) || 0);
+        pl.completedLectures = tot > 0 ? Math.max(0, Math.min(tot, cur + delta)) : Math.max(0, cur + delta);
+        if (delta > 0) paperPop(e.clientX, e.clientY);
+        saveState();
+        render();
+        toast(`Lecture ${pl.completedLectures}${tot ? ' of ' + tot : ''} logged`);
+        break;
+      }
+
+      case 'save-plan-lectures': {
+        const pl = DB.plans.find(p => p.id === Number(el.dataset.id));
+        if (!pl) break;
+        const tot = Math.max(0, Math.min(5000, Math.round(Number($('plan-lec-total')?.value || 0))));
+        const dn = Math.max(0, Math.min(tot > 0 ? tot : 5000, Math.round(Number($('plan-lec-done')?.value || 0))));
+        pl.totalLectures = tot;
+        pl.completedLectures = dn;
+        saveState();
+        render();
+        toast(tot > 0 ? `Tracking ${dn} / ${tot} lectures with live expiry forecast` : 'Lecture counter cleared');
+        break;
+      }
+
+      case 'open-morning-ritual':
+        UI.modal = 'morningRitual';
+        render();
+        break;
+
+      case 'dismiss-morning-ritual':
+        DB.settings.lastMorningRitualDay = toDayKey();
+        saveState();
+        UI.modal = null;
+        render();
+        break;
+
+      case 'set-ritual-leftover':
+        UI.ritualLeftoverMode = el.dataset.mode || 'autofit';
+        render();
+        break;
+
+      case 'commit-morning-ritual': {
+        const today = toDayKey();
+        if (UI.ritualLeftoverMode === 'spread') {
+          const missed = DB.tasks.filter(t => !t.done && t.dueDay < today).sort((a, b) => a.dueDay.localeCompare(b.dueDay));
+          const planSkipSun = new Map(DB.plans.map(p => [p.id, p.keepSundaysFree !== false]));
+          const buildSlots = skipSun => {
+            const slots = [];
+            let cur = today;
+            while (slots.length < 3) {
+              if (!(skipSun && parseDayKey(cur).getDay() === 0)) slots.push(cur);
+              cur = addDays(cur, 1);
+            }
+            return slots;
+          };
+          const sunFreeSlots = buildSlots(true);
+          const allDaySlots = buildSlots(false);
+          missed.forEach((t, idx) => {
+            const skip = t.planId ? (planSkipSun.get(t.planId) ?? false) : false;
+            t.dueDay = (skip ? sunFreeSlots : allDaySlots)[idx % 3];
+          });
+        }
+        const res = previewOrApplyRoutineAutoSchedule({
+          apply: true,
+          includeOverdue: UI.ritualLeftoverMode === 'autofit',
+          capPerDayToGoal: true
+        });
+        DB.settings.lastMorningRitualDay = today;
+        saveState();
+        UI.modal = null;
+        paperPop(e.clientX, e.clientY);
+        render();
+        const todayCnt = res.placements.filter(p => p.dueDay === today).length;
+        toast(`Locked in today's plan (${todayCnt} study block${todayCnt === 1 ? '' : 's'} fitted to free slots)!`);
+        break;
+      }
+
+      case 'open-routine-editor':
+        UI.modal = 'routineEditor';
+        render();
+        break;
+
+      case 'load-routine-preset':
+        DB.routineBlocks = buildCreatorStudentPreset();
+        saveState();
+        render();
+        toast('Loaded Sleep, Meals, Writing & 2–4 AM YouTube routine blocks!');
+        break;
+
+      case 'add-routine-block': {
+        const title = ($('rb-title')?.value || '').trim();
+        if (!title) { toast('Enter a block name (e.g. Lunch, Gym, Editing)'); break; }
+        const st = parseClockToMins($('rb-start')?.value || '13:00');
+        const en = parseClockToMins($('rb-end')?.value || '15:00');
+        if (st === null || en === null || st === en) { toast('Choose valid start and end times'); break; }
+        const cat = $('rb-cat')?.value || 'work';
+        const daysMask = (Number($('rb-days')?.value) || 127) & 127;
+        DB.routineBlocks = Array.isArray(DB.routineBlocks) ? DB.routineBlocks : [];
+        DB.routineBlocks.push({
+          id: Date.now(),
+          title: title.slice(0, 80),
+          category: ['sleep', 'meal', 'work', 'break'].includes(cat) ? cat : 'work',
+          startMins: st,
+          endMins: en,
+          daysMask: daysMask || 127,
+          enabled: true
+        });
+        saveState();
+        render();
+        toast(`Saved fixed block: ${title}`);
+        break;
+      }
+
+      case 'toggle-routine-block': {
+        const rb = (DB.routineBlocks || []).find(b => b.id === Number(el.dataset.id));
+        if (rb) {
+          rb.enabled = !rb.enabled;
+          saveState();
+          render();
+        }
+        break;
+      }
+
+      case 'delete-routine-block':
+        DB.routineBlocks = (DB.routineBlocks || []).filter(b => b.id !== Number(el.dataset.id));
+        saveState();
+        render();
+        break;
+
+      case 'auto-fit-routine-now': {
+        const res = previewOrApplyRoutineAutoSchedule({ apply: true, includeOverdue: true, capPerDayToGoal: true });
+        if (UI.modal === 'routineEditor') UI.modal = null;
+        render();
+        toast(res.placements.length
+          ? `Auto-scheduled ${res.placements.length} task${res.placements.length === 1 ? '' : 's'} into free study slots!`
+          : 'All pending tasks are already fitted cleanly!');
+        break;
+      }
+
+      case 'jump-doubts-inbox':
+        UI.sub = null;
+        UI.tab = 'focus';
+        UI.doubtFilter = 'open';
+        render();
+        setTimeout(() => $('doubts-inbox-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40);
+        break;
+
+      case 'set-doubt-filter':
+        UI.doubtFilter = el.dataset.filter === 'resolved' ? 'resolved' : 'open';
+        render();
+        break;
+
+      case 'add-doubt-inline': {
+        const q = ($('doubt-new-q')?.value || '').trim();
+        if (!q) { toast('Type your doubt or question first'); break; }
+        const subj = ($('doubt-new-subj')?.value || '').trim() || 'Study';
+        DB.doubts = Array.isArray(DB.doubts) ? DB.doubts : [];
+        DB.doubts.unshift({
+          id: Date.now(),
+          question: q.slice(0, 400),
+          subject: subj.slice(0, 80),
+          sessionId: null,
+          dayKey: toDayKey(),
+          resolved: false
+        });
+        UI.doubtFilter = 'open';
+        saveState();
+        render();
+        toast('Parked in Doubts Inbox');
+        break;
+      }
+
+      case 'toggle-doubt': {
+        const d = (DB.doubts || []).find(x => x.id === Number(el.dataset.id));
+        if (d) {
+          d.resolved = !d.resolved;
+          if (d.resolved) paperPop(e.clientX, e.clientY);
+          saveState();
+          render();
+        }
+        break;
+      }
+
+      case 'doubt-to-task': {
+        const d = (DB.doubts || []).find(x => x.id === Number(el.dataset.id));
+        if (!d) break;
+        const today = toDayKey();
+        const fixedToday = DB.tasks.filter(t => !t.done && t.dueDay === today && t.time);
+        const wins = computeFreeStudyWindows(today, { respectClockNow: true, fixedTasks: fixedToday });
+        const slot = wins.find(w => w.durationMins >= 25);
+        const slotTime = slot ? fmtClock24(slot.startMins) : '';
+        DB.tasks.push({
+          id: Date.now(),
+          title: `[Clear Doubt] ${d.question}`.slice(0, 220),
+          subject: d.subject || 'Study',
+          planId: null,
+          planName: null,
+          kindLabel: 'Doubt Review',
+          dueDay: today,
+          time: slotTime,
+          done: false,
+          plannedMins: 25,
+          focusedMins: 0,
+          recur: 'Never',
+          alarm: Boolean(slotTime),
+          notes: `Created from Doubts Inbox (${d.dayKey})`,
+          origin: ''
+        });
+        saveState();
+        render();
+        toast(slotTime ? `Scheduled 25m doubt review today at ${slotTime}` : 'Added 25m doubt review task to Today');
+        break;
+      }
+
+      case 'delete-doubt':
+        DB.doubts = (DB.doubts || []).filter(x => x.id !== Number(el.dataset.id));
+        saveState();
+        render();
+        break;
+
+      case 'save-post-focus': {
+        const pf = UI.postFocus;
+        const note = ($('pf-note')?.value || '').trim().slice(0, 600);
+        const rawDoubts = ($('pf-doubts')?.value || '').split('\n').map(x => x.trim()).filter(Boolean);
+        if (pf && note) {
+          const sess = DB.sessions.find(s => s.id === pf.sessionId);
+          if (sess) sess.note = note;
+        }
+        if (rawDoubts.length) {
+          DB.doubts = Array.isArray(DB.doubts) ? DB.doubts : [];
+          rawDoubts.slice(0, 20).forEach((q, idx) => {
+            DB.doubts.unshift({
+              id: Date.now() + idx,
+              question: q.slice(0, 400),
+              subject: (pf && pf.subject) || 'Study',
+              sessionId: pf ? pf.sessionId : null,
+              dayKey: toDayKey(),
+              resolved: false
+            });
+          });
+        }
+        saveState();
+        UI.modal = null;
+        UI.postFocus = null;
+        render();
+        toast(rawDoubts.length
+          ? `Saved reflection & added ${rawDoubts.length} doubt${rawDoubts.length === 1 ? '' : 's'} to Inbox!`
+          : (note ? 'Session reflection note saved!' : 'Session logged'));
+        break;
+      }
+
+      case 'toggle-distract-picker':
+        UI.focus.showDistractPicker = !UI.focus.showDistractPicker;
+        renderFocusOverlayOnly();
+        break;
+
+      case 'log-focus-distraction': {
+        const trig = String(el.dataset.trigger || 'Phone / Social').slice(0, 60);
+        UI.focus.distractions = (UI.focus.distractions || 0) + 1;
+        UI.focus.distractionTags = [...(UI.focus.distractionTags || []), trig];
+        UI.focus.showDistractPicker = false;
+        DB.distractions = Array.isArray(DB.distractions) ? DB.distractions : [];
+        DB.distractions.unshift({
+          id: Date.now(),
+          ts: Date.now(),
+          dayKey: toDayKey(),
+          hour: new Date().getHours(),
+          trigger: trig,
+          sessionTitle: (UI.focus.title || 'Focus').slice(0, 140)
+        });
+        saveState();
+        renderFocusOverlayOnly();
+        toast(`Logged (${trig}) · Eyes back on flow`);
+        break;
+      }
 
       case 'set-notif-filter':
         UI.notif.filter = el.dataset.filter || 'all';
@@ -5459,13 +6607,18 @@
 
   // Keyboard shortcut for Focus Dial (Spacebar toggles flip down / pick up, Escape closes modal/popover)
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && UI.notif.open) {
+    const activeTag = (document.activeElement && document.activeElement.tagName) || '';
+    const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+    if (e.key === 'Enter' && document.activeElement && document.activeElement.id === 'doubt-new-q') {
+      e.preventDefault();
+      document.querySelector('[data-action="add-doubt-inline"]')?.click();
+    } else if (e.key === 'Escape' && UI.notif.open) {
       UI.notif.open = false;
       render();
     } else if (e.key === 'Escape' && UI.modal) {
       UI.modal = null;
       render();
-    } else if (e.code === 'Space' && UI.focus.phase !== 'setup') {
+    } else if (e.code === 'Space' && !isTyping && !UI.modal && UI.focus.phase !== 'setup') {
       e.preventDefault();
       if (UI.focus.phase === 'waiting' || UI.focus.phase === 'paused') flipFaceDown();
       else if (UI.focus.phase === 'running') pickPhoneUp();
@@ -6159,6 +7312,28 @@
         DB.sessions.push(ss); existStarts.add(ss.startMs); sAdd++;
       }
     });
+    if (Array.isArray(clean.routineBlocks) && clean.routineBlocks.length) {
+      const existRb = new Set((DB.routineBlocks || []).map(b => `${b.title.toLowerCase()}|${b.startMins}|${b.endMins}`));
+      DB.routineBlocks = Array.isArray(DB.routineBlocks) ? DB.routineBlocks : [];
+      clean.routineBlocks.forEach(rb => {
+        const k = `${rb.title.toLowerCase()}|${rb.startMins}|${rb.endMins}`;
+        if (!existRb.has(k)) { DB.routineBlocks.push(rb); existRb.add(k); }
+      });
+    }
+    if (Array.isArray(clean.doubts) && clean.doubts.length) {
+      const existDq = new Set((DB.doubts || []).map(d => d.question.toLowerCase()));
+      DB.doubts = Array.isArray(DB.doubts) ? DB.doubts : [];
+      clean.doubts.forEach(d => {
+        if (!existDq.has(d.question.toLowerCase())) { DB.doubts.push(d); existDq.add(d.question.toLowerCase()); }
+      });
+    }
+    if (Array.isArray(clean.distractions) && clean.distractions.length) {
+      const existTs = new Set((DB.distractions || []).map(x => x.ts));
+      DB.distractions = Array.isArray(DB.distractions) ? DB.distractions : [];
+      clean.distractions.forEach(x => {
+        if (!existTs.has(x.ts)) { DB.distractions.push(x); existTs.add(x.ts); }
+      });
+    }
     saveState();
     return `Synced +${pAdd} plans, +${tAdd} tasks, +${sAdd} sessions!`;
   }

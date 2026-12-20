@@ -39,6 +39,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -57,7 +58,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arc.app.ArcApplication
@@ -82,6 +86,7 @@ fun PlansScreen(
     plans: List<RoadmapPlan>,
     tasks: List<ArcTask> = emptyList(),
     onOpenPlan: (Long) -> Unit,
+    onBumpPlanLecture: (planId: Long, delta: Int) -> Unit = { _, _ -> },
     onNewPlan: () -> Unit,
     unreadUpdatesCount: Int = 0,
     isUpdatesOpen: Boolean = false,
@@ -173,6 +178,48 @@ fun PlansScreen(
                             Text("${plan.months.size} month${if (plan.months.size == 1) "" else "s"} · ${plan.totalDays} days", color = p.mute, fontSize = 12.sp)
                         }
                     }
+                    val lec = plan.computeLectureForecast(todayEpoch)
+                    if (lec != null) {
+                        Spacer(Modifier.height(10.dp))
+                        HorizontalDivider(color = p.line)
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "🎓 Lecture ${lec.done} of ${lec.total} (${lec.pct}%)",
+                                color = p.ink,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (lec.remaining > 0) {
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable { onBumpPlanLecture(plan.id, 1) },
+                                    color = p.accSoft,
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(
+                                        "+1 Lecture",
+                                        color = p.acc,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        val fCol = when (lec.statusKind) {
+                            "behind" -> p.warn
+                            "ahead", "done" -> p.ok
+                            else -> p.acc
+                        }
+                        Text(lec.headline, color = fCol, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -197,6 +244,8 @@ fun PlanDetailScreen(
     onBack: () -> Unit,
     onSetActive: (Long) -> Unit,
     onSetTargetDeadline: (Long?) -> Unit = {},
+    onBumpLectures: (delta: Int) -> Unit = {},
+    onSaveLectures: (completed: Int, total: Int) -> Unit = { _, _ -> },
     onShiftPlanOneDay: () -> Unit = {},
     onSpreadPlanOverdue: () -> Unit = {},
     onDelete: (Long) -> Unit,
@@ -246,6 +295,137 @@ fun PlanDetailScreen(
                 WavyProgressBar(progress = livePct / 100f, color = p.acc)
                 Spacer(Modifier.height(8.dp))
                 Text("Started ${plan.startDate.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))} · ${plan.sourceLabel}", color = p.mute, fontSize = 12.sp)
+            }
+
+            // Feature #1: Lecture-Level Course Progress & Access Expiry Forecast
+            var doneLecInput by remember(plan.id, plan.completedLectures) { mutableStateOf(plan.completedLectures.toString()) }
+            var totalLecInput by remember(plan.id, plan.totalLectures) { mutableStateOf(if (plan.totalLectures > 0) plan.totalLectures.toString() else "") }
+            val lecForecast = plan.computeLectureForecast(todayEpoch)
+
+            ArcCard(padding = 14.dp) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("🎓 Course Lectures & Expiry Forecast", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                        Text("Tick lectures watched & see exact finish date vs expiry", color = p.mute, fontSize = 12.sp)
+                    }
+                    if (lecForecast != null) {
+                        Surface(color = p.accSoft, shape = RoundedCornerShape(999.dp)) {
+                            Text(
+                                "${lecForecast.done}/${lecForecast.total} (${lecForecast.pct}%)",
+                                color = p.acc,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (lecForecast != null) {
+                    Spacer(Modifier.height(10.dp))
+                    WavyProgressBar(
+                        progress = lecForecast.pct / 100f,
+                        color = if (lecForecast.pct >= 100) p.ok else p.acc
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    val fBg = when (lecForecast.statusKind) {
+                        "behind" -> p.warnSoft
+                        "ahead", "done" -> p.okSoft
+                        else -> p.accSoft
+                    }
+                    val fCol = when (lecForecast.statusKind) {
+                        "behind" -> p.warn
+                        "ahead", "done" -> p.ok
+                        else -> p.acc
+                    }
+                    Surface(
+                        color = fBg,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(11.dp)) {
+                            Text(lecForecast.headline, color = fCol, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(2.dp))
+                            Text(lecForecast.subline, color = p.mute, fontSize = 11.5.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { onBumpLectures(-1) },
+                            enabled = plan.completedLectures > 0,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) { Text("−1", color = p.ink, fontSize = 12.sp) }
+                        Button(
+                            onClick = { onBumpLectures(1) },
+                            enabled = plan.completedLectures < plan.totalLectures,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White),
+                            modifier = Modifier.weight(1f).height(36.dp)
+                        ) { Text("+1 Lecture Done", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        OutlinedButton(
+                            onClick = { onBumpLectures(2) },
+                            enabled = plan.completedLectures < plan.totalLectures,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) { Text("+2", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        OutlinedButton(
+                            onClick = { onBumpLectures(5) },
+                            enabled = plan.completedLectures < plan.totalLectures,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) { Text("+5", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    }
+                }
+
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 10.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = doneLecInput,
+                        onValueChange = { doneLecInput = it.filter { ch -> ch.isDigit() }.take(4) },
+                        label = { Text("Watched", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = totalLecInput,
+                        onValueChange = { totalLecInput = it.filter { ch -> ch.isDigit() }.take(4) },
+                        label = { Text("Total (e.g. 92)", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.weight(1.2f)
+                    )
+                    Button(
+                        onClick = {
+                            val tot = totalLecInput.toIntOrNull() ?: 0
+                            val dn = doneLecInput.toIntOrNull() ?: 0
+                            onSaveLectures(dn, tot)
+                        },
+                        shape = RoundedCornerShape(11.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.accSoft, contentColor = p.acc),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text("Save", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    }
+                }
             }
 
             // Course Expiry / Exam Pace Tracker + Smart Catch-Up Rescheduler

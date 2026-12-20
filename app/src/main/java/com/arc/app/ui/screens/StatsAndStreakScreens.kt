@@ -94,8 +94,10 @@ import androidx.compose.ui.zIndex
 import com.arc.app.R
 import com.arc.app.domain.AppIconOption
 import com.arc.app.domain.ArcTask
+import com.arc.app.domain.DistractionEvent
 import com.arc.app.domain.MonthlyTotal
 import com.arc.app.domain.RoadmapPlan
+import com.arc.app.domain.RoutineBlock
 import com.arc.app.domain.StreakMilestone
 import com.arc.app.domain.StreakMilestones
 import com.arc.app.domain.StudySession
@@ -127,6 +129,7 @@ fun StatsScreen(
     streakDays: Int,
     bestStreak: Int,
     dailyGoalMinutes: Int,
+    distractions: List<DistractionEvent> = emptyList(),
     onOpenDay: (LocalDate) -> Unit,
     onOpenStreak: () -> Unit,
     onLogStudyTime: (title: String, subject: String, minutes: Int) -> Unit,
@@ -430,6 +433,106 @@ fun StatsScreen(
                         Icon(Icons.Outlined.Download, null, tint = p.ink, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Save PNG", color = p.ink, fontSize = 12.5.sp)
+                    }
+                }
+            }
+        }
+
+        // Feature #5: Distraction Log & Focus Purity Analytics
+        item {
+            val logs7 = remember(distractions, cutoff7) { distractions.filter { it.dateEpochDay >= cutoff7 } }
+            val pureSessCount = remember(weekSessions) {
+                weekSessions.count { it.distractionCount == 0 && it.pickupCount == 0 }
+            }
+            val purityPct = if (weekSessions.isEmpty()) 100 else (pureSessCount * 100 / weekSessions.size)
+            val triggerCounts = remember(logs7) {
+                logs7.groupBy { it.trigger.ifBlank { "Phone / Social" } }
+                    .mapValues { it.value.size }
+                    .entries.sortedByDescending { it.value }
+                    .take(4)
+            }
+            val worstWindowLbl = remember(logs7) {
+                if (logs7.isEmpty()) "None logged (100% clean)"
+                else {
+                    val hrCounts = IntArray(24)
+                    logs7.forEach { hrCounts[it.hour.coerceIn(0, 23)]++ }
+                    var bestStart = 0
+                    var bestSum = 0
+                    for (h in 0 until 24) {
+                        val s2 = hrCounts[h] + hrCounts[(h + 1) % 24]
+                        if (s2 > bestSum) { bestSum = s2; bestStart = h }
+                    }
+                    "${RoutineBlock.fmtMins12h(bestStart * 60).replace(":00 ", " ")} – ${RoutineBlock.fmtMins12h(((bestStart + 2) % 24) * 60).replace(":00 ", " ")} (${bestSum}x)"
+                }
+            }
+
+            ArcCard {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("⚡ Distraction & Focus Purity", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Worst hours & triggers logged during Focus (7d)", color = p.mute, fontSize = 12.sp)
+                    }
+                    Surface(
+                        color = if (purityPct >= 75) p.okSoft else p.warnSoft,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            "$purityPct% Pure Flow",
+                            color = if (purityPct >= 75) p.ok else p.warn,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        color = p.bg,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text("7-DAY LOGS", color = p.mute, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(3.dp))
+                            Text("${logs7.size}", color = if (logs7.isNotEmpty()) p.warn else p.ok, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Surface(
+                        color = p.bg,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line),
+                        modifier = Modifier.weight(1.3f)
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text("WORST WINDOW", color = p.mute, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(5.dp))
+                            Text(worstWindowLbl, color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                if (triggerCounts.isEmpty()) {
+                    Text(
+                        "Tap '⚡ Got distracted' inside the Focus Dial anytime your mind wanders to uncover your worst hours & triggers.",
+                        color = p.mute,
+                        fontSize = 12.sp
+                    )
+                } else {
+                    val maxTrig = triggerCounts.first().value.coerceAtLeast(1)
+                    triggerCounts.forEachIndexed { idx, (trig, cnt) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(trig, color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${cnt}x", color = p.mute, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        WavyProgressBar(progress = cnt.toFloat() / maxTrig.toFloat(), color = p.warn)
+                        if (idx < triggerCounts.lastIndex) Spacer(Modifier.height(8.dp))
                     }
                 }
             }
@@ -981,10 +1084,17 @@ fun DayBreakdownScreen(
                     daySessions.forEachIndexed { idx, s ->
                         val start = Instant.ofEpochMilli(s.startMillis).atZone(ZoneId.systemDefault()).toLocalTime()
                         val end = start.plusSeconds(s.durationSeconds.toLong())
-                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text(s.title, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text("${s.subject} · ${start.format(timeFmt)} – ${end.format(timeFmt)}", color = p.mute, fontSize = 12.sp)
+                                val distTag = if (s.distractionCount > 0) " · ⚡ ${s.distractionCount}x" else ""
+                                Text("${s.subject} · ${start.format(timeFmt)} – ${end.format(timeFmt)}$distTag", color = p.mute, fontSize = 12.sp)
+                                if (s.sessionNote.isNotBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Surface(color = p.bg, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Text("📝 ${s.sessionNote}", color = p.ink, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+                                    }
+                                }
                             }
                             Text(formatDuration(s.durationSeconds), color = p.acc, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                         }

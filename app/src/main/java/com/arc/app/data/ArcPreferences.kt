@@ -64,7 +64,8 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             liveCityPromptDismissed = prefs.getBoolean("live_city_prompt_dismissed", false),
             liveWeatherCode = prefs.getInt("live_weather_code", -1),
             liveTempC = prefs.getString("live_temp_c", null)?.toFloatOrNull() ?: Float.NaN,
-            liveWeatherUpdatedMillis = prefs.getLong("live_weather_updated_ms", 0L)
+            liveWeatherUpdatedMillis = prefs.getLong("live_weather_updated_ms", 0L),
+            lastMorningRitualEpochDay = prefs.getLong("last_morning_ritual_epoch_day", 0L)
         )
     }
 
@@ -101,6 +102,7 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             .putInt("live_weather_code", next.liveWeatherCode)
             .putString("live_temp_c", if (next.liveTempC.isNaN()) "" else next.liveTempC.toString())
             .putLong("live_weather_updated_ms", next.liveWeatherUpdatedMillis)
+            .putLong("last_morning_ritual_epoch_day", next.lastMorningRitualEpochDay)
             .apply()
         _settings.value = next.copy(hasEncryptedApiKey = keyStore.hasApiKey())
     }

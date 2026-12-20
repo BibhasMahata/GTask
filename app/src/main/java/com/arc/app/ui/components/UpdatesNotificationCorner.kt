@@ -75,6 +75,13 @@ data class AppUpdateNote(
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
     AppUpdateNote(
+        id = "2.20",
+        version = "v2.20",
+        kind = UpdateNoteKind.NEW,
+        title = "Course Lecture Forecast, Morning Ritual, Routine Auto-Scheduler, Doubts Inbox & Distraction Log",
+        description = "5 high-impact study upgrades: Lecture-level progress & access-expiry forecast on Plans, 2-minute Morning Planning Ritual, Routine-aware life blocks (Sleep/Meals/Writing/YouTube) with 1-tap Free-Slot Auto-Scheduling, Post-Focus Session Notes & Doubts Inbox, and 1-tap Focus Distraction Logger with peak-hour trigger analytics."
+    ),
+    AppUpdateNote(
         id = "2.19.3",
         version = "v2.19.3",
         kind = UpdateNoteKind.FIX,

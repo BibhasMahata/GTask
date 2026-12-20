@@ -208,7 +208,11 @@ private fun GTaskRootApp(
     val tasks by app.repository.tasks.collectAsState()
     val plans by app.repository.plans.collectAsState()
     val sessions by app.repository.sessions.collectAsState()
+    val routineBlocks by app.repository.routineBlocks.collectAsState()
+    val doubts by app.repository.doubts.collectAsState()
+    val distractions by app.repository.distractions.collectAsState()
     val focusState by app.focusManager.state.collectAsState()
+    val pendingReflection by app.focusManager.pendingReflection.collectAsState()
     val pendingIntent by deepLinkFlow.collectAsState()
 
     var currentTab by remember { mutableStateOf(MainTab.TODAY) }
@@ -529,13 +533,108 @@ private fun GTaskRootApp(
                                 onOpenSettings = { route = AppRoute.Settings },
                                 unreadUpdatesCount = unreadUpdatesCount,
                                 isUpdatesOpen = showUpdatesSheet,
-                                onOpenUpdates = { showUpdatesSheet = true }
+                                onOpenUpdates = { showUpdatesSheet = true },
+                                dailyGoalMinutes = settings.dailyStudyGoalMinutes,
+                                routineBlocks = routineBlocks,
+                                dailyFreeWindows = remember(routineBlocks, tasks) {
+                                    app.repository.computeFreeStudyWindowsSync(LocalDate.now().toEpochDay(), respectClockNow = false)
+                                },
+                                autoSchedulePreview = { includeOverdue ->
+                                    app.repository.previewRoutineAutoScheduleSync(
+                                        includeOverdue = includeOverdue,
+                                        capPerDayToGoal = true,
+                                        dailyGoalMinutes = settings.dailyStudyGoalMinutes
+                                    )
+                                },
+                                openDoubtsCount = doubts.count { !it.resolved },
+                                ritualDoneToday = settings.lastMorningRitualEpochDay == LocalDate.now().toEpochDay(),
+                                onDismissRitualToday = {
+                                    app.preferences.update { it.copy(lastMorningRitualEpochDay = LocalDate.now().toEpochDay()) }
+                                },
+                                onCommitMorningRitual = { leftoverMode ->
+                                    scope.launch {
+                                        val todayEp = LocalDate.now().toEpochDay()
+                                        if (leftoverMode == "spread") {
+                                            app.repository.spreadOverdueOverNextDays(spanDays = 3)
+                                        }
+                                        val res = app.repository.applyRoutineAutoSchedule(
+                                            includeOverdue = leftoverMode == "autofit",
+                                            capPerDayToGoal = true,
+                                            dailyGoalMinutes = settings.dailyStudyGoalMinutes
+                                        )
+                                        app.preferences.update { it.copy(lastMorningRitualEpochDay = todayEp) }
+                                        app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
+                                        ArcWidgetUpdater.refreshAll(app)
+                                        confetti.pop()
+                                        val todayCnt = res.placements.count { it.dueEpochDay == todayEp }
+                                        toast("Locked in today's plan ($todayCnt block${if (todayCnt == 1) "" else "s"} fitted to free slots)!")
+                                    }
+                                },
+                                onLoadRoutinePreset = {
+                                    scope.launch {
+                                        app.repository.loadCreatorStudentRoutinePreset()
+                                        toast("Loaded Sleep, Meals, Writing & 2–4 AM YouTube routine blocks!")
+                                    }
+                                },
+                                onAddRoutineBlock = { rb ->
+                                    scope.launch {
+                                        app.repository.addRoutineBlock(rb)
+                                        toast("Saved fixed block: ${rb.title}")
+                                    }
+                                },
+                                onToggleRoutineBlock = { id, en ->
+                                    scope.launch { app.repository.toggleRoutineBlock(id, en) }
+                                },
+                                onDeleteRoutineBlock = { id ->
+                                    scope.launch { app.repository.deleteRoutineBlock(id) }
+                                },
+                                onAutoFitFreeSlotsNow = {
+                                    scope.launch {
+                                        val res = app.repository.applyRoutineAutoSchedule(
+                                            includeOverdue = true,
+                                            capPerDayToGoal = true,
+                                            dailyGoalMinutes = settings.dailyStudyGoalMinutes
+                                        )
+                                        app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
+                                        ArcWidgetUpdater.refreshAll(app)
+                                        toast(
+                                            if (res.placements.isNotEmpty())
+                                                "Auto-scheduled ${res.placements.size} task${if (res.placements.size == 1) "" else "s"} into free slots!"
+                                            else "All pending tasks are already fitted cleanly!"
+                                        )
+                                    }
+                                },
+                                onBumpActivePlanLecture = {
+                                    val ap = activePlan ?: return@TodayScreen
+                                    scope.launch {
+                                        val updated = app.repository.bumpPlanLecture(ap.id, 1)
+                                        confetti.pop()
+                                        ArcWidgetUpdater.refreshAll(app)
+                                        if (updated != null) {
+                                            toast("Lecture ${updated.completedLectures}/${updated.totalLectures} logged!")
+                                        }
+                                    }
+                                },
+                                onOpenDoubtsInbox = {
+                                    currentTab = MainTab.FOCUS
+                                    route = AppRoute.Tab(MainTab.FOCUS)
+                                }
                             )
 
                             MainTab.PLANS -> PlansScreen(
                                 plans = plans,
                                 tasks = tasks,
                                 onOpenPlan = { id -> route = AppRoute.PlanDetail(id) },
+                                onBumpPlanLecture = { planId, delta ->
+                                    scope.launch {
+                                        val updated = app.repository.bumpPlanLecture(planId, delta)
+                                        if (delta > 0) confetti.pop()
+                                        ArcWidgetUpdater.refreshAll(app)
+                                        if (updated != null) {
+                                            toast("Lecture ${updated.completedLectures}/${updated.totalLectures} logged!")
+                                        }
+                                    }
+                                },
                                 onNewPlan = { route = AppRoute.NewPlan },
                                 unreadUpdatesCount = unreadUpdatesCount,
                                 isUpdatesOpen = showUpdatesSheet,
@@ -551,6 +650,53 @@ private fun GTaskRootApp(
                                     nowPlaying = nowPlaying,
                                     todayOpenTasks = tasks.filter { it.dueEpochDay == todayEpoch && !it.isDone },
                                     todaySessions = sessions.filter { it.dateEpochDay == todayEpoch },
+                                    doubts = doubts,
+                                    pendingReflection = pendingReflection,
+                                    onDismissReflection = { app.focusManager.dismissPendingReflection() },
+                                    onSaveReflection = { sessId, note, doubtLines, subj ->
+                                        scope.launch {
+                                            app.repository.saveSessionReflectionAndDoubts(sessId, note, doubtLines, subj)
+                                            app.focusManager.dismissPendingReflection()
+                                            toast(
+                                                if (doubtLines.isNotEmpty())
+                                                    "Saved reflection & added ${doubtLines.size} doubt${if (doubtLines.size == 1) "" else "s"} to Inbox!"
+                                                else "Session reflection saved!"
+                                            )
+                                        }
+                                    },
+                                    onLogDistraction = { trig ->
+                                        scope.launch {
+                                            app.focusManager.logDistraction(trig)
+                                            toast("Logged ($trig) · Eyes back on flow")
+                                        }
+                                    },
+                                    onAddDoubt = { q, subj ->
+                                        scope.launch {
+                                            app.repository.addDoubt(q, subj)
+                                            toast("Parked in Doubts Inbox")
+                                        }
+                                    },
+                                    onToggleDoubt = { d ->
+                                        scope.launch {
+                                            app.repository.toggleDoubtResolved(d.id, !d.resolved)
+                                            if (!d.resolved) confetti.pop()
+                                        }
+                                    },
+                                    onDoubtToTask = { d ->
+                                        scope.launch {
+                                            val scheduled = app.repository.scheduleDoubtAsTodayTask(d)
+                                            if (scheduled.alarmEnabled) app.alarmScheduler.scheduleTaskAlarm(scheduled)
+                                            ArcWidgetUpdater.refreshAll(app)
+                                            toast(
+                                                if (scheduled.timeLabel.isNotBlank())
+                                                    "Scheduled 25m doubt review today at ${scheduled.timeLabel}"
+                                                else "Added 25m doubt review task to Today"
+                                            )
+                                        }
+                                    },
+                                    onDeleteDoubt = { id ->
+                                        scope.launch { app.repository.deleteDoubt(id) }
+                                    },
                                     onUpdateDraft = { title, subj, taskId, silence, vib, capVol, capPct ->
                                         app.focusManager.updateDraft(title, subj, taskId, silence, vib, capVol, capPct)
                                         app.preferences.update { it.copy(focusCapVolume = capVol, focusVolumeCapPercent = capPct) }
@@ -600,6 +746,7 @@ private fun GTaskRootApp(
                                 streakDays = streakDays,
                                 bestStreak = bestStreak,
                                 dailyGoalMinutes = settings.dailyStudyGoalMinutes,
+                                distractions = distractions,
                                 onOpenDay = { d -> route = AppRoute.DayBreakdown(d) },
                                 onOpenStreak = { route = AppRoute.Streak },
                                 onLogStudyTime = { title, subj, mins ->
@@ -674,6 +821,26 @@ private fun GTaskRootApp(
                                     app.repository.setPlanTargetDeadline(activeRoute.planId, targetEp)
                                     ArcWidgetUpdater.refreshAll(app)
                                     toast(if (targetEp != null) "Target deadline pinned" else "Target deadline cleared")
+                                }
+                            },
+                            onBumpLectures = { delta ->
+                                scope.launch {
+                                    val updated = app.repository.bumpPlanLecture(activeRoute.planId, delta)
+                                    if (delta > 0) confetti.pop()
+                                    ArcWidgetUpdater.refreshAll(app)
+                                    if (updated != null) {
+                                        toast("Lecture ${updated.completedLectures}/${updated.totalLectures} logged!")
+                                    }
+                                }
+                            },
+                            onSaveLectures = { doneCnt, totalCnt ->
+                                scope.launch {
+                                    app.repository.setPlanLectures(activeRoute.planId, doneCnt, totalCnt)
+                                    ArcWidgetUpdater.refreshAll(app)
+                                    toast(
+                                        if (totalCnt > 0) "Tracking $doneCnt / $totalCnt lectures with live expiry forecast"
+                                        else "Lecture counter cleared"
+                                    )
                                 }
                             },
                             onShiftPlanOneDay = {

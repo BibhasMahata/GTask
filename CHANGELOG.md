@@ -4,7 +4,18 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.19.3 (Latest Patch) — Stress-Test, 500-Task Performance & Pixel-Alignment Hardening
+## v2.20 (Latest) — Course Lecture Forecast, Morning Ritual, Routine Auto-Scheduler, Doubts Inbox & Distraction Log
+### Android & Web App (PWA)
+- **Added (Lecture-Level Course Progress & Access Expiry Forecast):** Track exact watched vs. total lectures (`Lecture 15 of 92 · 16%`) with `-1 / +1 / +2 / +5` quick controls on **Plan Detail**, **Plans**, and **Today**, paired with a live pace forecast showing your projected finish date and days-ahead/behind buffer relative to your course access expiry date.
+- **Added (Routine-Aware Life Blocks & Free-Slot Auto-Scheduler):** Save fixed daily life blocks (*Sleep*, *Meals*, *Night Writing*, *YouTube Recording / Editing*, including overnight wrap-around blocks and weekday/weekend day masks, plus a 1-tap *Creator & Student Routine Preset*). Tapping **`⚡ Auto-Fit Free Slots`** places unscheduled and carryover tasks strictly into open study windows with 10-minute breathing buffers and automatic alarm scheduling.
+- **Added (2-Minute Morning Planning Ritual):** Daily check-in sheet on **Today** combining yesterday's unfinished carryovers (*Auto-fit*, *Spread over 3d*, or *Keep*), today's active life blocks & free study capacity, and a live preview of today's auto-fitted study schedule locked in with 1 tap.
+- **Added (Post-Focus Session Notes & Doubts Inbox):** Automatic **`📝 Quick Focus Reflection`** sheet after completing a Focus session (`"What did you cover?"` saved on the session & shown in Focus/Day Breakdown logs + `"Any doubts to revisit?"` routed straight into a new **`❓ Doubts Inbox`** with *Open / Resolved* filtering and 1-tap **`📅 +Task`** scheduling into a 25-minute free study slot).
+- **Added (1-Tap Distraction Log & Stats Trigger Analytics):** Subtle **`⚡ Got distracted`** pill inside the active OLED Focus Dial (*Phone / Social*, *Noise / People*, *Fatigue*, *Mind wandered*) that logs timestamped triggers without interrupting your timer, powering a new **`⚡ Distraction & Focus Purity Insights`** card in **Stats** (*Pure Flow %*, *Worst 2-Hour Vulnerability Window*, and *Top Triggers* breakdown).
+- **Improved (Universal `.gtask` Sync Schema):** Extended cross-platform `.gtask` JSON export/import on both Android (SQLite v3 additive migration, zero data loss) and Web to include lecture counts, routine blocks, session notes, doubts, and distraction logs.
+
+---
+
+## v2.19.3 (Patch) — Stress-Test, 500-Task Performance & Pixel-Alignment Hardening
 ### Android & Web App (PWA)
 - **Fixed (Multi-Byte UTF-8 Quick-Beam QR Capacity & Zero Truncation):** Expanded both pure-Kotlin and pure-JS offline ISO/IEC 18004 QR matrix encoders from Version 15 (`520` bytes) to **Version 20 (`858` bytes)**, removed silent mid-stream byte slicing, and added UTF-8 byte-safe adaptive bundling so Hindi/Devanagari/Bengali/emoji task titles + `#beam=` Smart Links round-trip 100% intact.
 - **Improved (500+ Task High-Volume Performance):** Virtualized Android's Today task list via `LazyColumn` `itemsIndexed`, replaced `queryPlans()` 4-level nested N+1 SQLite cursors with 7 flat batched queries (`O(N)` in-memory grouping), and added progressive 80-row rendering (`Show more tasks`) on Web so toggling tasks under 500-task roadmaps stays snappy (`< 60 ms`).

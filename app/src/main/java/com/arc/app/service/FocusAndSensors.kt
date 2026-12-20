@@ -67,7 +67,17 @@ data class FocusUiState(
     val intervalBuzzMinutes: Int = 0,
     val pickupCount: Int = 0,
     val longestStretchSeconds: Int = 0,
+    val distractionCount: Int = 0,
+    val distractionTags: List<String> = emptyList(),
     val lastHapticEvent: String = ""
+)
+
+data class CompletedFocusSummary(
+    val sessionId: Long,
+    val title: String,
+    val subject: String,
+    val durationSeconds: Int,
+    val distractionCount: Int
 )
 
 class HapticFlipController(private val context: Context) {
@@ -350,6 +360,24 @@ class FocusSessionManager(private val app: ArcApplication) {
     private val _state = MutableStateFlow(FocusUiState())
     val state: StateFlow<FocusUiState> = _state.asStateFlow()
 
+    private val _pendingReflection = MutableStateFlow<CompletedFocusSummary?>(null)
+    val pendingReflection: StateFlow<CompletedFocusSummary?> = _pendingReflection.asStateFlow()
+
+    fun dismissPendingReflection() {
+        _pendingReflection.value = null
+    }
+
+    suspend fun logDistraction(trigger: String) {
+        val cur = _state.value
+        val clean = trigger.take(60).ifBlank { "Phone / Social" }
+        _state.value = cur.copy(
+            distractionCount = cur.distractionCount + 1,
+            distractionTags = cur.distractionTags + clean,
+            lastHapticEvent = "Logged ($clean) · Eyes back on flow"
+        )
+        app.repository.logDistractionEvent(clean, cur.title.ifBlank { "Focus session" })
+    }
+
     private val haptics = HapticFlipController(app)
     val dnd = DndController(app)
     val audioCap = FocusAudioCapController(app)
@@ -424,6 +452,8 @@ class FocusSessionManager(private val app: ArcApplication) {
             intervalBuzzMinutes = cur.intervalBuzzMinutes.coerceIn(0, 180),
             pickupCount = 0,
             longestStretchSeconds = 0,
+            distractionCount = 0,
+            distractionTags = emptyList(),
             lastHapticEvent = ""
         )
         runCatching { FlipFocusTileService.requestRefresh(app) }
@@ -515,15 +545,26 @@ class FocusSessionManager(private val app: ArcApplication) {
         val finalLongest = maxOf(cur.longestStretchSeconds, finalSegSecs, if (cur.pickupCount == 0) finalSecs else 0)
         stopServiceAndRestore()
         if (finalSecs > 0) {
-            app.repository.logStudySession(
-                title = cur.title.ifBlank { "Focus session" },
-                subject = cur.subject.ifBlank { "Focus" },
+            val savedTitle = cur.title.ifBlank { "Focus session" }
+            val savedSubj = cur.subject.ifBlank { "Focus" }
+            val sessionId = app.repository.logStudySession(
+                title = savedTitle,
+                subject = savedSubj,
                 durationSeconds = finalSecs,
                 taskId = cur.taskId,
                 markTaskDone = markTaskDone,
                 startMillis = if (cur.startedAtMillis > 0L) cur.startedAtMillis else System.currentTimeMillis(),
                 pickupCount = cur.pickupCount,
-                longestStretchSeconds = finalLongest.coerceAtLeast(1)
+                longestStretchSeconds = finalLongest.coerceAtLeast(1),
+                distractionCount = cur.distractionCount,
+                distractionTags = cur.distractionTags.distinct().joinToString(", ").take(200)
+            )
+            _pendingReflection.value = CompletedFocusSummary(
+                sessionId = sessionId,
+                title = savedTitle,
+                subject = savedSubj,
+                durationSeconds = finalSecs,
+                distractionCount = cur.distractionCount
             )
         }
         accumulatedRunningMs = 0L

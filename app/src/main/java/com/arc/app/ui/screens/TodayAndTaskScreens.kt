@@ -65,8 +65,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arc.app.domain.ArcTask
+import com.arc.app.domain.AutoScheduleResult
+import com.arc.app.domain.FreeStudyWindow
 import com.arc.app.domain.RecurrenceRule
 import com.arc.app.domain.RoadmapPlan
+import com.arc.app.domain.RoutineBlock
 import com.arc.app.domain.StreakMilestones
 import com.arc.app.domain.TaskFilter
 import com.arc.app.ui.components.AnimatedSkyBadge
@@ -105,7 +108,24 @@ fun TodayScreen(
     onOpenSettings: () -> Unit,
     unreadUpdatesCount: Int = 0,
     isUpdatesOpen: Boolean = false,
-    onOpenUpdates: () -> Unit = {}
+    onOpenUpdates: () -> Unit = {},
+    dailyGoalMinutes: Int = 180,
+    routineBlocks: List<RoutineBlock> = emptyList(),
+    dailyFreeWindows: List<FreeStudyWindow> = emptyList(),
+    autoSchedulePreview: (includeOverdue: Boolean) -> AutoScheduleResult = {
+        AutoScheduleResult(emptyList(), emptyList(), 0, 0)
+    },
+    openDoubtsCount: Int = 0,
+    ritualDoneToday: Boolean = true,
+    onDismissRitualToday: () -> Unit = {},
+    onCommitMorningRitual: (leftoverMode: String) -> Unit = {},
+    onLoadRoutinePreset: () -> Unit = {},
+    onAddRoutineBlock: (RoutineBlock) -> Unit = {},
+    onToggleRoutineBlock: (Long, Boolean) -> Unit = { _, _ -> },
+    onDeleteRoutineBlock: (Long) -> Unit = {},
+    onAutoFitFreeSlotsNow: () -> Unit = {},
+    onBumpActivePlanLecture: () -> Unit = {},
+    onOpenDoubtsInbox: () -> Unit = {}
 ) {
     val p = LocalArcPalette.current
     val today = LocalDate.now()
@@ -118,6 +138,8 @@ fun TodayScreen(
 
     var filter by remember { mutableStateOf(TaskFilter.TODAY) }
     var showQuickAdd by remember { mutableStateOf(false) }
+    var showMorningRitual by remember { mutableStateOf(false) }
+    var showRoutineEditor by remember { mutableStateOf(false) }
 
     LaunchedEffect(autoOpenQuickAdd) {
         if (autoOpenQuickAdd) {
@@ -265,49 +287,216 @@ fun TodayScreen(
                                 )
                             }
                         }
-                        val targetEpoch = activePlan.targetEndEpochDay
-                        if (targetEpoch != null) {
-                            val rawDiff = (targetEpoch - todayEpoch).toInt()
-                            val remBlocks = tasks.count { it.planId == activePlan.id && !it.isDone }
-                            val targetFmt = LocalDate.ofEpochDay(targetEpoch).format(DateTimeFormatter.ofPattern("MMM d"))
-                            val warnTone = remBlocks > 0 && (rawDiff <= 0 || (remBlocks.toFloat() / rawDiff.toFloat()) > 2.2f)
-                            val leftLabel = when {
-                                remBlocks == 0 -> "Deadline $targetFmt"
-                                rawDiff < 0 -> "Deadline passed (${-rawDiff}d ago)"
-                                rawDiff == 0 -> "Deadline Today"
-                                else -> "Deadline $targetFmt (${rawDiff}d left)"
-                            }
-                            val rightLabel = when {
-                                remBlocks == 0 -> "✓ Finished ahead!"
-                                rawDiff < 0 -> "⚠ $remBlocks block${if (remBlocks == 1) "" else "s"} left"
-                                rawDiff == 0 -> "⚡ $remBlocks due today"
-                                else -> {
-                                    val perDay = String.format(java.util.Locale.US, "%.1f", remBlocks.toFloat() / rawDiff.toFloat())
-                                    "${if (warnTone) "⚡" else "✓"} $perDay blocks/day needed"
+                        val lec = activePlan.computeLectureForecast(todayEpoch)
+                        if (lec != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                color = p.bg,
+                                shape = RoundedCornerShape(11.dp),
+                                border = BorderStroke(1.dp, p.line),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "🎓 Lecture ${lec.done} of ${lec.total} (${lec.pct}%)",
+                                            color = p.ink,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (lec.remaining > 0) {
+                                            Surface(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .clickable(onClick = onBumpActivePlanLecture),
+                                                color = p.accSoft,
+                                                shape = RoundedCornerShape(999.dp)
+                                            ) {
+                                                Text(
+                                                    "+1 Lec",
+                                                    color = p.acc,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(3.dp))
+                                    val lCol = if (lec.statusKind == "behind") p.warn else p.ok
+                                    Text(lec.headline, color = lCol, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                        } else {
+                            val targetEpoch = activePlan.targetEndEpochDay
+                            if (targetEpoch != null) {
+                                val rawDiff = (targetEpoch - todayEpoch).toInt()
+                                val remBlocks = tasks.count { it.planId == activePlan.id && !it.isDone }
+                                val targetFmt = LocalDate.ofEpochDay(targetEpoch).format(DateTimeFormatter.ofPattern("MMM d"))
+                                val warnTone = remBlocks > 0 && (rawDiff <= 0 || (remBlocks.toFloat() / rawDiff.toFloat()) > 2.2f)
+                                val leftLabel = when {
+                                    remBlocks == 0 -> "Deadline $targetFmt"
+                                    rawDiff < 0 -> "Deadline passed (${-rawDiff}d ago)"
+                                    rawDiff == 0 -> "Deadline Today"
+                                    else -> "Deadline $targetFmt (${rawDiff}d left)"
+                                }
+                                val rightLabel = when {
+                                    remBlocks == 0 -> "✓ Finished ahead!"
+                                    rawDiff < 0 -> "⚠ $remBlocks block${if (remBlocks == 1) "" else "s"} left"
+                                    rawDiff == 0 -> "⚡ $remBlocks due today"
+                                    else -> {
+                                        val perDay = String.format(java.util.Locale.US, "%.1f", remBlocks.toFloat() / rawDiff.toFloat())
+                                        "${if (warnTone) "⚡" else "✓"} $perDay blocks/day needed"
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        leftLabel,
+                                        color = if (rawDiff < 0 && remBlocks > 0) p.warn else p.mute,
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        rightLabel,
+                                        color = if (warnTone) p.warn else p.ok,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Quick bar: Morning Ritual, Routine Auto-Fit & Open Doubts
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = p.line)
+                    Spacer(Modifier.height(10.dp))
+                    val activeBlockCount = routineBlocks.count { it.enabled }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = { showMorningRitual = true },
+                            modifier = Modifier.weight(1f).height(36.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (ritualDoneToday) p.accSoft else p.acc,
+                                contentColor = if (ritualDoneToday) p.acc else Color.White
+                            )
+                        ) {
+                            Text(
+                                if (ritualDoneToday) "☀️ Daily Plan" else "☀️ Morning Ritual",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { showRoutineEditor = true },
+                            modifier = Modifier.weight(1f).height(36.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            border = BorderStroke(1.dp, p.line)
+                        ) {
+                            Text(
+                                "🕒 Routine${if (activeBlockCount > 0) " ($activeBlockCount)" else ""}",
+                                color = p.ink,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (openDoubtsCount > 0) {
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(onClick = onOpenDoubtsInbox),
+                                color = p.warnSoft,
+                                shape = RoundedCornerShape(999.dp)
                             ) {
                                 Text(
-                                    leftLabel,
-                                    color = if (rawDiff < 0 && remBlocks > 0) p.warn else p.mute,
-                                    fontSize = 12.sp
-                                )
-                                Text(
-                                    rightLabel,
-                                    color = if (warnTone) p.warn else p.ok,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    "❓ $openDoubtsCount",
+                                    color = p.warn,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                                 )
                             }
                         }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+            }
+
+            // Feature #2: 2-Minute Daily Morning Ritual Card (shown once each morning until completed/dismissed)
+            if (!ritualDoneToday) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = p.accSoft,
+                        border = BorderStroke(1.dp, p.acc),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(14.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("2-MINUTE DAILY RITUAL", color = p.acc, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text("Lock in today's study load around your life blocks", color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        (if (overdue.isNotEmpty()) "Handle ${overdue.size} carryover task${if (overdue.size == 1) "" else "s"} & " else "") +
+                                            "Auto-fit study blocks around sleep, meals, writing & YouTube.",
+                                        color = p.mute,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                TextButton(onClick = onDismissRitualToday) {
+                                    Text("✕", color = p.mute, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { showMorningRitual = true },
+                                    modifier = Modifier.weight(1.2f).height(38.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                                ) {
+                                    Text("☀️ Start Morning Plan", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = onAutoFitFreeSlotsNow,
+                                    modifier = Modifier.weight(1f).height(38.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                    border = BorderStroke(1.dp, p.line)
+                                ) {
+                                    Text("⚡ Auto-Fit Slots", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
             }
 
             // Unlocked Holographic Milestone Pass banner
@@ -534,6 +723,308 @@ fun TodayScreen(
                     showQuickAdd = false
                 }
             )
+        }
+    }
+
+    if (showMorningRitual) {
+        ModalBottomSheet(
+            onDismissRequest = { showMorningRitual = false },
+            containerColor = p.card
+        ) {
+            var leftoverMode by remember { mutableStateOf("autofit") }
+            val preview = remember(tasks, routineBlocks, leftoverMode) {
+                autoSchedulePreview(leftoverMode == "autofit")
+            }
+            val todayPlacements = preview.placements.filter { it.dueEpochDay == todayEpoch }
+            val futurePlacements = preview.placements.filter { it.dueEpochDay > todayEpoch }
+            val activeBlocks = routineBlocks.filter { it.enabled }
+            val freeHrs = String.format(java.util.Locale.US, "%.1f", preview.todayFreeMinutes / 60f)
+            val goalHrs = String.format(java.util.Locale.US, "%.1f", dailyGoalMinutes / 60f).removeSuffix(".0")
+
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("2-MINUTE DAILY CHECK-IN", color = p.acc, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                Text("☀️ Morning Planning Ritual", color = p.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+
+                // Step 1: Leftovers
+                Surface(color = p.bg, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, p.line), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("1. Yesterday's Leftovers (${overdue.size} missed)", color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        if (overdue.isEmpty()) {
+                            Text("✓ Clean slate — zero overdue tasks from yesterday!", color = p.ok, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        } else {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                HighContrastChip("⚡ Auto-fit free slots", selected = leftoverMode == "autofit", onClick = { leftoverMode = "autofit" })
+                                HighContrastChip("⚖ Spread 3d", selected = leftoverMode == "spread", onClick = { leftoverMode = "spread" })
+                                HighContrastChip("Keep as-is", selected = leftoverMode == "keep", onClick = { leftoverMode = "keep" })
+                            }
+                        }
+                    }
+                }
+
+                // Step 2: Fixed Life Blocks
+                Surface(color = p.bg, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, p.line), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("2. Today's Life Blocks & Free Slots", color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                "Edit Blocks ›",
+                                color = p.acc,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable {
+                                    showMorningRitual = false
+                                    showRoutineEditor = true
+                                }
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        if (activeBlocks.isEmpty()) {
+                            Text("No life blocks saved yet. Load Sleep, Meals, Writing & 2–4 AM YouTube preset:", color = p.mute, fontSize = 12.sp)
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedButton(
+                                onClick = onLoadRoutinePreset,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.height(34.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp)
+                            ) { Text("✨ Load Human Routine Preset", color = p.acc, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                        } else {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                activeBlocks.forEach { b ->
+                                    Surface(color = p.card, shape = RoundedCornerShape(999.dp), border = BorderStroke(1.dp, p.line)) {
+                                        Text(
+                                            "${b.emoji} ${b.title} · ${b.formatTimeRange12h()}",
+                                            color = p.ink,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "🕒 ${freeHrs}h free today across ${preview.todayWindows.size} window${if (preview.todayWindows.size == 1) "" else "s"} (Goal: ${goalHrs}h)",
+                            color = p.ok,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Step 3: Suggested Today Study Load
+                Surface(color = p.bg, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, p.line), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("3. Suggested Today Study Load (${todayPlacements.size} fitted)", color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        if (todayPlacements.isEmpty()) {
+                            Text("All today's tasks already fit cleanly or no unscheduled tasks are waiting.", color = p.mute, fontSize = 12.sp)
+                        } else {
+                            todayPlacements.take(6).forEach { pl ->
+                                Surface(color = p.card, shape = RoundedCornerShape(9.dp), border = BorderStroke(1.dp, p.line), modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(pl.task.title, color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("${pl.time12} (${pl.durationMinutes}m)", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            if (futurePlacements.isNotEmpty()) {
+                                Text("+ ${futurePlacements.size} extra task${if (futurePlacements.size == 1) "" else "s"} spilled to upcoming days so today stays realistic.", color = p.mute, fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            onDismissRitualToday()
+                            showMorningRitual = false
+                        },
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(13.dp)
+                    ) { Text("Skip today", color = p.mute) }
+                    Button(
+                        onClick = {
+                            onCommitMorningRitual(leftoverMode)
+                            showMorningRitual = false
+                        },
+                        modifier = Modifier.weight(1.6f).height(46.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                    ) { Text("✨ Lock In Today's Plan", fontWeight = FontWeight.Bold) }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+    }
+
+    if (showRoutineEditor) {
+        ModalBottomSheet(
+            onDismissRequest = { showRoutineEditor = false },
+            containerColor = p.card
+        ) {
+            var rbTitle by remember { mutableStateOf("") }
+            var rbCategory by remember { mutableStateOf("meal") }
+            var rbStartH by remember { mutableStateOf("13") }
+            var rbStartM by remember { mutableStateOf("00") }
+            var rbEndH by remember { mutableStateOf("15") }
+            var rbEndM by remember { mutableStateOf("00") }
+            var rbDaysMask by remember { mutableIntStateOf(127) }
+
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("🕒 Routine Life Blocks & Auto-Fit", color = p.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Protect sleep, meals, writing & YouTube editing from study tasks.", color = p.mute, fontSize = 12.5.sp)
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onLoadRoutinePreset,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) { Text("✨ Load Preset", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    Button(
+                        onClick = {
+                            onAutoFitFreeSlotsNow()
+                            showRoutineEditor = false
+                        },
+                        modifier = Modifier.weight(1.2f).height(40.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                    ) { Text("⚡ Auto-Fit Slots Now", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                }
+
+                if (dailyFreeWindows.isNotEmpty()) {
+                    Text(
+                        "Free Study Windows: ${dailyFreeWindows.joinToString(" · ") { it.format12h() }}",
+                        color = p.ok,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                if (routineBlocks.isEmpty()) {
+                    Text("No fixed blocks yet — tap 'Load Preset' or add a custom block below.", color = p.mute, fontSize = 12.5.sp)
+                } else {
+                    routineBlocks.forEach { b ->
+                        Surface(color = p.bg, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, p.line), modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${b.emoji} ${b.title}", color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("${b.formatTimeRange12h()} · ${b.formatDaysLabel()}", color = p.mute, fontSize = 11.5.sp)
+                                }
+                                Switch(checked = b.enabled, onCheckedChange = { onToggleRoutineBlock(b.id, it) })
+                                IconButton(onClick = { onDeleteRoutineBlock(b.id) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Outlined.DeleteOutline, "Remove", tint = p.mute, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = p.line)
+                Text("ADD CUSTOM LIFE BLOCK", color = p.mute, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = rbTitle,
+                    onValueChange = { rbTitle = it },
+                    placeholder = { Text("Block name (e.g. Lunch, Gym, Editing)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("meal" to "🍽️ Meal", "sleep" to "😴 Sleep", "work" to "🎬 Work", "break" to "🌿 Break").forEach { (cat, lbl) ->
+                        HighContrastChip(lbl, selected = rbCategory == cat, onClick = { rbCategory = cat })
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = rbStartH,
+                        onValueChange = { rbStartH = it.filter { c -> c.isDigit() }.take(2) },
+                        label = { Text("Start H", fontSize = 10.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = rbStartM,
+                        onValueChange = { rbStartM = it.filter { c -> c.isDigit() }.take(2) },
+                        label = { Text("Start M", fontSize = 10.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = rbEndH,
+                        onValueChange = { rbEndH = it.filter { c -> c.isDigit() }.take(2) },
+                        label = { Text("End H", fontSize = 10.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = rbEndM,
+                        onValueChange = { rbEndM = it.filter { c -> c.isDigit() }.take(2) },
+                        label = { Text("End M", fontSize = 10.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(127 to "Every day", 31 to "Mon–Fri", 63 to "Mon–Sat", 96 to "Weekends").forEach { (mask, lbl) ->
+                        HighContrastChip(lbl, selected = rbDaysMask == mask, onClick = { rbDaysMask = mask })
+                    }
+                }
+                Button(
+                    onClick = {
+                        val sh = (rbStartH.toIntOrNull() ?: 13).coerceIn(0, 23)
+                        val sm = (rbStartM.toIntOrNull() ?: 0).coerceIn(0, 59)
+                        val eh = (rbEndH.toIntOrNull() ?: 15).coerceIn(0, 23)
+                        val em = (rbEndM.toIntOrNull() ?: 0).coerceIn(0, 59)
+                        val stM = sh * 60 + sm
+                        val enM = eh * 60 + em
+                        if (rbTitle.isNotBlank() && stM != enM) {
+                            onAddRoutineBlock(
+                                RoutineBlock(
+                                    title = rbTitle.trim(),
+                                    category = rbCategory,
+                                    startMinutes = stM,
+                                    endMinutes = enM,
+                                    daysMask = rbDaysMask,
+                                    enabled = true
+                                )
+                            )
+                            rbTitle = ""
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.accSoft, contentColor = p.acc)
+                ) { Text("+ Save Fixed Block", fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.height(14.dp))
+            }
         }
     }
 }

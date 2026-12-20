@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://bibhasmahata.github.io/GTask/"><strong>Launch Web App ↗</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.19.3) ↓</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.20) ↓</strong></a> &nbsp;·&nbsp;
   <a href="./CHANGELOG.md"><strong>Read Full Changelog</strong></a>
 </p>
 
@@ -26,7 +26,7 @@
 
 ## Why GTask?
 
-Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.19.3`)** is built for deep, quiet work:
+Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.20`)** is built for deep, quiet work:
 
 - **Flip to Focus (No Countdown Stress):** Lay your phone face-down and GTask starts counting up automatically — 1 vibration buzz to start, 2 buzzes when you pick it up to pause, with optional Do Not Disturb. On PC/Web, tap Spacebar with synthesized tactile buzz feedback.
 - **Dynamic Island Focus Music Player:**
@@ -36,10 +36,12 @@ Most study timers trap you behind subscriptions, noisy gamification, or cloud ac
   - **Live Theme** (evolved from *Living Sky*) blends **real-time local weather** (type your city once — zero GPS permission, asked **only** when selecting *Live Theme*), **calendar seasons** (*Spring Blossoms 🌸*, *Summer Sun & Night Fireflies ✨*, *Monsoon Rain 🌧️*, *Autumn Leaves 🍂*, *Winter Snow ❄️*), and **6 day/night sky phases** across both the app and Android home-screen widgets!
   - **Pinnable Seasonal Themes:** Pin **Spring Blossom**, **Monsoon Rain**, **Autumn Study**, or **Winter Noel** permanently anytime (100% offline, zero weather requests).
   - Plus **4 exclusive streak-unlock themes** (*Crimson Ember*, *Solstice Gold*, *Aurora Prism*, *Eternal Diamond*).
-- **Study Superpowers (Smart Catch-Up, Exam Pace & Spaced Repetition):**
-  - **1-Tap Smart Catch-Up Rescheduler:** Shift missed study days forward cleanly (`+1d`) or spread overdue blocks evenly over the next 3 days with automatic alarm rescheduling.
-  - **Course Expiry / Exam Pace Tracker:** Pin a target deadline to any roadmap to see live daily block velocity (`Xd left · Y blocks/day needed`).
-  - **1-Tap Spaced Repetition (`+3d & +7d`):** Queue 15-minute recall check-ins directly from any completed study topic.
+- **Study Superpowers (Course Lecture Forecast, Morning Ritual, Routine Auto-Scheduler, Doubts Inbox & Distraction Log):**
+  - **Lecture-Level Course Progress & Expiry Forecast:** Tick `"Lecture 15 of 92"` right on Plans or Today and see a live completion date & days-ahead buffer against your course access expiry date.
+  - **2-Minute Morning Planning Ritual & Routine-Aware Auto-Scheduler:** Save fixed daily life blocks once (*Sleep*, *Meals*, *Night Writing*, *YouTube Recording/Editing*) and let GTask auto-fit study & carryover tasks strictly into open study windows — never scheduling over sleep or real life.
+  - **Post-Focus Reflection Notes & Doubts Inbox:** Capture what you covered right after finishing a Focus session, park tricky questions in your **Doubts Inbox**, and turn any doubt into a 25-minute Today task in 1 tap.
+  - **1-Tap Distraction Log & Peak-Hour Trigger Insights:** Log distractions (*Phone / Social*, *Noise*, *Fatigue*, *Mind wandered*) in 1 tap inside the OLED Focus Dial without breaking your timer, and uncover your worst vulnerability windows & focus purity % in **Stats**.
+  - **1-Tap Smart Catch-Up & Spaced Repetition (`+3d & +7d`):** Shift missed study days forward (`+1d`), spread overdue blocks evenly over 3 days, or queue 15-minute spaced recall blocks in 1 tap.
 - **Phone ↔ Laptop Offline Sync & Weekly Study Wrapped:**
   - Transfer full roadmaps, timestamped tasks, and streaks between Android and Web via universal **`.gtask` bundles** or **2-way Quick-Beam QR codes** (100% offline pure-JS & Kotlin QR matrix generators + 1-tap phone camera `gtask://beam` handoff + Web webcam/image QR scanner, zero servers), and export high-DPI **Weekly "Study Wrapped" PNG cards** from Stats.
 - **Local Syllabus & Roadmap Importer:** Drop in a `.docx`, `.pdf`, `.md`, or `.txt` study roadmap and parse it 100% on-device into structured Months, Weeks, Days, Goals, and Self-Checks.
@@ -98,4 +100,4 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 
 ## Version History
 
-See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.19.3`.
+See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.20`.

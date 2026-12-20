@@ -102,7 +102,8 @@ data class UserSettings(
     val liveCityPromptDismissed: Boolean = false,
     val liveWeatherCode: Int = -1,
     val liveTempC: Float = Float.NaN,
-    val liveWeatherUpdatedMillis: Long = 0L
+    val liveWeatherUpdatedMillis: Long = 0L,
+    val lastMorningRitualEpochDay: Long = 0L
 ) {
     override fun toString(): String =
         "UserSettings(theme=$theme, dailyGoal=$dailyStudyGoalMinutes, hasKey=$hasEncryptedApiKey)"
@@ -154,6 +155,16 @@ data class PlanMonth(
     val pct: Int get() = if (totalDays == 0) 0 else (doneDays * 100 / totalDays)
 }
 
+data class LectureForecast(
+    val total: Int,
+    val done: Int,
+    val pct: Int,
+    val remaining: Int,
+    val statusKind: String, // "done" | "ahead" | "behind" | "neutral"
+    val headline: String,
+    val subline: String
+)
+
 data class RoadmapPlan(
     val id: Long = 0,
     val title: String,
@@ -162,6 +173,8 @@ data class RoadmapPlan(
     val targetEndEpochDay: Long? = null,
     val isActive: Boolean = false,
     val keepSundaysFree: Boolean = true,
+    val totalLectures: Int = 0,
+    val completedLectures: Int = 0,
     val months: List<PlanMonth> = emptyList()
 ) {
     val startDate: LocalDate get() = LocalDate.ofEpochDay(startEpochDay)
@@ -169,6 +182,93 @@ data class RoadmapPlan(
     val totalDays: Int get() = months.sumOf { it.totalDays }
     val doneDays: Int get() = months.sumOf { it.doneDays }
     val progressPct: Int get() = if (totalDays == 0) 0 else (doneDays * 100 / totalDays)
+
+    fun computeLectureForecast(todayEpoch: Long = LocalDate.now().toEpochDay()): LectureForecast? {
+        if (totalLectures <= 0) return null
+        val safeDone = completedLectures.coerceIn(0, totalLectures)
+        val pct = (safeDone * 100) / totalLectures
+        val rem = (totalLectures - safeDone).coerceAtLeast(0)
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.US)
+        if (rem == 0) {
+            return LectureForecast(
+                total = totalLectures,
+                done = safeDone,
+                pct = 100,
+                remaining = 0,
+                statusKind = "done",
+                headline = "✓ All $totalLectures lectures completed!",
+                subline = targetEndDate?.let { "Finished ahead of ${it.format(fmt)} access expiry" } ?: "Course 100% complete"
+            )
+        }
+        val daysElapsed = ((todayEpoch - startEpochDay) + 1L).coerceAtLeast(1L).toFloat()
+        val pace = if (safeDone > 0) safeDone.toFloat() / daysElapsed else 0f
+        val estDaysNeeded = if (pace > 0f) kotlin.math.ceil(rem.toDouble() / pace.toDouble()).toLong() else null
+        val estFinish = estDaysNeeded?.let { LocalDate.ofEpochDay(todayEpoch + it) }
+
+        val targetEp = targetEndEpochDay
+        if (targetEp != null) {
+            val daysLeft = (targetEp - todayEpoch).toInt()
+            val expLabel = LocalDate.ofEpochDay(targetEp).format(fmt)
+            if (daysLeft < 0) {
+                return LectureForecast(
+                    total = totalLectures, done = safeDone, pct = pct, remaining = rem,
+                    statusKind = "behind",
+                    headline = "⚠ Access expired ${-daysLeft}d ago · $rem lecture${if (rem == 1) "" else "s"} left",
+                    subline = "Extend deadline if you renewed course access"
+                )
+            }
+            if (daysLeft == 0) {
+                return LectureForecast(
+                    total = totalLectures, done = safeDone, pct = pct, remaining = rem,
+                    statusKind = "behind",
+                    headline = "⚡ Access expires today · $rem lecture${if (rem == 1) "" else "s"} left",
+                    subline = "Prioritize key remaining lectures today"
+                )
+            }
+            val reqPerDay = String.format(java.util.Locale.US, "%.1f", rem.toFloat() / daysLeft.toFloat())
+            if (pace > 0f && estDaysNeeded != null && estFinish != null) {
+                val margin = daysLeft - estDaysNeeded.toInt()
+                val paceLbl = String.format(java.util.Locale.US, "%.1f", pace)
+                return if (margin >= 0) {
+                    LectureForecast(
+                        total = totalLectures, done = safeDone, pct = pct, remaining = rem,
+                        statusKind = "ahead",
+                        headline = "At this pace ($paceLbl/day) you'll finish on ${estFinish.format(fmt)} — ${if (margin == 0) "right on expiry day!" else "${margin}d before access expires!"}",
+                        subline = "$rem left · $reqPerDay/day needed before $expLabel"
+                    )
+                } else {
+                    LectureForecast(
+                        total = totalLectures, done = safeDone, pct = pct, remaining = rem,
+                        statusKind = "behind",
+                        headline = "At $paceLbl/day you'd finish ${estFinish.format(fmt)} (${-margin}d after expiry)",
+                        subline = "Step up to $reqPerDay lectures/day to beat $expLabel expiry"
+                    )
+                }
+            }
+            return LectureForecast(
+                total = totalLectures, done = safeDone, pct = pct, remaining = rem,
+                statusKind = if (rem.toFloat() / daysLeft.toFloat() > 3f) "behind" else "neutral",
+                headline = "Do $reqPerDay lectures/day to finish all $totalLectures before $expLabel (${daysLeft}d left)",
+                subline = "Tick +1 lecture as you watch for a live finish-date forecast"
+            )
+        }
+
+        if (pace > 0f && estFinish != null) {
+            val paceLbl = String.format(java.util.Locale.US, "%.1f", pace)
+            return LectureForecast(
+                total = totalLectures, done = safeDone, pct = pct, remaining = rem,
+                statusKind = "ahead",
+                headline = "At $paceLbl lectures/day, estimated finish: ${estFinish.format(fmt)}",
+                subline = "Pin your course expiry date below to track days-ahead buffer"
+            )
+        }
+        return LectureForecast(
+            total = totalLectures, done = safeDone, pct = pct, remaining = rem,
+            statusKind = "neutral",
+            headline = "$rem of $totalLectures lectures left · Tick +1 as you progress",
+            subline = "Pin an access expiry date below for a live completion forecast"
+        )
+    }
 }
 
 data class StudySession(
@@ -180,12 +280,112 @@ data class StudySession(
     val startMillis: Long = System.currentTimeMillis(),
     val durationSeconds: Int = 0,
     val pickupCount: Int = 0,
-    val longestStretchSeconds: Int = 0
+    val longestStretchSeconds: Int = 0,
+    val sessionNote: String = "",
+    val distractionCount: Int = 0,
+    val distractionTags: String = ""
 ) {
     val durationMinutes: Int get() = (durationSeconds / 60).coerceAtLeast(if (durationSeconds > 0) 1 else 0)
     val effectiveLongestStretchSeconds: Int get() = if (longestStretchSeconds > 0) longestStretchSeconds else durationSeconds
     val date: LocalDate get() = LocalDate.ofEpochDay(dateEpochDay)
 }
+
+data class RoutineBlock(
+    val id: Long = 0,
+    val title: String,
+    val category: String = "work", // "sleep" | "meal" | "work" | "break"
+    val startMinutes: Int,         // 0..1439
+    val endMinutes: Int,           // 0..1439 (supports overnight wrap when startMinutes > endMinutes)
+    val daysMask: Int = 127,       // bit 0=Mon .. bit 6=Sun (127=Every day, 31=Mon-Fri, 96=Sat-Sun)
+    val enabled: Boolean = true
+) {
+    val emoji: String get() = when (category) {
+        "sleep" -> "😴"
+        "meal" -> "🍽️"
+        "break" -> "🌿"
+        else -> "🎬"
+    }
+
+    fun formatTimeRange12h(): String = "${fmtMins12h(startMinutes)} – ${fmtMins12h(endMinutes)}"
+
+    fun formatDaysLabel(): String = when (daysMask and 127) {
+        127 -> "Every day"
+        31 -> "Mon–Fri"
+        63 -> "Mon–Sat"
+        96 -> "Weekends"
+        else -> {
+            val names = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+            names.filterIndexed { i, _ -> (daysMask and (1 shl i)) != 0 }.joinToString(", ")
+        }
+    }
+
+    companion object {
+        fun fmtMins12h(mins: Int): String {
+            val m = ((mins % 1440) + 1440) % 1440
+            val h24 = m / 60
+            val mn = m % 60
+            val ap = if (h24 >= 12) "PM" else "AM"
+            val h12 = if (h24 % 12 == 0) 12 else (h24 % 12)
+            return String.format(java.util.Locale.US, "%d:%02d %s", h12, mn, ap)
+        }
+
+        fun fmtMins24h(mins: Int): String {
+            val m = ((mins % 1440) + 1440) % 1440
+            return String.format(java.util.Locale.US, "%02d:%02d", m / 60, m % 60)
+        }
+
+        fun creatorStudentPreset(): List<RoutineBlock> = listOf(
+            RoutineBlock(title = "Sleep", category = "sleep", startMinutes = 240, endMinutes = 600, daysMask = 127, enabled = true),
+            RoutineBlock(title = "Breakfast", category = "meal", startMinutes = 600, endMinutes = 630, daysMask = 127, enabled = true),
+            RoutineBlock(title = "Lunch & Power Nap", category = "meal", startMinutes = 780, endMinutes = 900, daysMask = 127, enabled = true),
+            RoutineBlock(title = "Dinner", category = "meal", startMinutes = 1200, endMinutes = 1320, daysMask = 127, enabled = true),
+            RoutineBlock(title = "Night Writing", category = "work", startMinutes = 1410, endMinutes = 120, daysMask = 127, enabled = true),
+            RoutineBlock(title = "YouTube Recording / Editing", category = "work", startMinutes = 120, endMinutes = 240, daysMask = 127, enabled = true)
+        )
+    }
+}
+
+data class FreeStudyWindow(val startMinutes: Int, val endMinutes: Int) {
+    val durationMinutes: Int get() = (endMinutes - startMinutes).coerceAtLeast(0)
+    fun format12h(): String = "${RoutineBlock.fmtMins12h(startMinutes)}–${RoutineBlock.fmtMins12h(endMinutes)}"
+}
+
+data class AutoSchedulePlacement(
+    val task: ArcTask,
+    val dueEpochDay: Long,
+    val startMinutes: Int,
+    val durationMinutes: Int
+) {
+    val time24: String get() = RoutineBlock.fmtMins24h(startMinutes)
+    val time12: String get() = RoutineBlock.fmtMins12h(startMinutes)
+}
+
+data class AutoScheduleResult(
+    val placements: List<AutoSchedulePlacement>,
+    val todayWindows: List<FreeStudyWindow>,
+    val todayFreeMinutes: Int,
+    val unplacedCount: Int
+)
+
+data class StudyDoubt(
+    val id: Long = 0,
+    val question: String,
+    val subject: String = "Study",
+    val sessionId: Long? = null,
+    val createdEpochDay: Long = LocalDate.now().toEpochDay(),
+    val resolved: Boolean = false
+) {
+    val createdDate: LocalDate get() = LocalDate.ofEpochDay(createdEpochDay)
+}
+
+data class DistractionEvent(
+    val id: Long = 0,
+    val timestampMillis: Long = System.currentTimeMillis(),
+    val dateEpochDay: Long = LocalDate.now().toEpochDay(),
+    val hour: Int = 12,
+    val trigger: String = "Phone / Social",
+    val sessionTitle: String = "Focus"
+)
 
 data class MonthlyTotal(
     val yearMonth: YearMonth,

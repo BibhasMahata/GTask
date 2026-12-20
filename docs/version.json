@@ -1,12 +1,19 @@
 {
-  "webVersion": "2.19.3",
-  "androidVersion": "2.19.3",
-  "tag": "v2.19.3",
+  "webVersion": "2.20",
+  "androidVersion": "2.20",
+  "tag": "v2.20",
   "notes": [
-    "Expanded offline Quick-Beam QR to Version 20 (858 bytes) with UTF-8 byte-safe adaptive bundling so multi-byte emoji/Devanagari titles never truncate, and aligned Android Agenda widget hit-zones & live aspect ratios",
-    "Hardened 320px–1440px alignments & 500-task performance: unbroken-URL containment, separated Music Island from mobile + FAB, 900px–1100px sidebar column spacing, virtualized Android LazyColumn + 7-query batched SQLite plan loading, and progressive Web task rendering"
+    "Lecture-level course progress & access-expiry forecast on Plans & Today (e.g. 'Lecture 14 of 92 · Finish 12d before access expires'), plus a 2-minute Morning Planning Ritual & Routine-Aware Free-Slot Auto-Scheduler that protects Sleep, Meals, Night Writing & YouTube editing",
+    "Post-Focus Reflection Notes ('What did you cover?') + Doubts Inbox (convert any doubt into a 25m today task in 1 tap) + 1-tap Distraction Logger inside the OLED Focus Dial with Peak-Hour & Trigger Insights in Stats"
   ],
   "announcements": [
+    {
+      "id": "2.20",
+      "version": "v2.20",
+      "kind": "NEW",
+      "title": "Course Lecture Forecast, Morning Ritual, Routine Auto-Scheduler, Doubts Inbox & Distraction Log",
+      "description": "5 high-impact study upgrades: Lecture-level progress & access-expiry forecast on Plans, 2-minute Morning Planning Ritual, Routine-aware life blocks (Sleep/Meals/Writing/YouTube) with 1-tap Free-Slot Auto-Scheduling, Post-Focus Session Notes & Doubts Inbox, and 1-tap Focus Distraction Logger with peak-hour trigger analytics."
+    },
     {
       "id": "2.19.3",
       "version": "v2.19.3",

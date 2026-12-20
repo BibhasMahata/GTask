@@ -5,6 +5,10 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.arc.app.domain.ArcTask
+import com.arc.app.domain.AutoSchedulePlacement
+import com.arc.app.domain.AutoScheduleResult
+import com.arc.app.domain.DistractionEvent
+import com.arc.app.domain.FreeStudyWindow
 import com.arc.app.domain.MonthlyTotal
 import com.arc.app.domain.ParsedRoadmapDraft
 import com.arc.app.domain.PlanCheck
@@ -15,6 +19,8 @@ import com.arc.app.domain.PlanResource
 import com.arc.app.domain.PlanWeek
 import com.arc.app.domain.RecurrenceRule
 import com.arc.app.domain.RoadmapPlan
+import com.arc.app.domain.RoutineBlock
+import com.arc.app.domain.StudyDoubt
 import com.arc.app.domain.StudySession
 import com.arc.app.domain.TaskStatus
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +42,7 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
-private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v3.db", null, 2) {
+private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v3.db", null, 3) {
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.setForeignKeyConstraintsEnabled(true)
@@ -162,6 +168,12 @@ private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v
             if ("target_end_epoch_day" !in planCols) {
                 db.execSQL("ALTER TABLE roadmap_plans ADD COLUMN target_end_epoch_day INTEGER")
             }
+            if ("total_lectures" !in planCols) {
+                db.execSQL("ALTER TABLE roadmap_plans ADD COLUMN total_lectures INTEGER NOT NULL DEFAULT 0")
+            }
+            if ("completed_lectures" !in planCols) {
+                db.execSQL("ALTER TABLE roadmap_plans ADD COLUMN completed_lectures INTEGER NOT NULL DEFAULT 0")
+            }
             val sessCols = tableColumns(db, "study_sessions")
             if ("pickup_count" !in sessCols) {
                 db.execSQL("ALTER TABLE study_sessions ADD COLUMN pickup_count INTEGER NOT NULL DEFAULT 0")
@@ -169,6 +181,46 @@ private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v
             if ("longest_stretch_seconds" !in sessCols) {
                 db.execSQL("ALTER TABLE study_sessions ADD COLUMN longest_stretch_seconds INTEGER NOT NULL DEFAULT 0")
             }
+            if ("session_note" !in sessCols) {
+                db.execSQL("ALTER TABLE study_sessions ADD COLUMN session_note TEXT NOT NULL DEFAULT ''")
+            }
+            if ("distraction_count" !in sessCols) {
+                db.execSQL("ALTER TABLE study_sessions ADD COLUMN distraction_count INTEGER NOT NULL DEFAULT 0")
+            }
+            if ("distraction_tags" !in sessCols) {
+                db.execSQL("ALTER TABLE study_sessions ADD COLUMN distraction_tags TEXT NOT NULL DEFAULT ''")
+            }
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS routine_blocks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    title TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT 'work',
+                    start_minutes INTEGER NOT NULL,
+                    end_minutes INTEGER NOT NULL,
+                    days_mask INTEGER NOT NULL DEFAULT 127,
+                    enabled INTEGER NOT NULL DEFAULT 1
+                )
+            """)
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS study_doubts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    question TEXT NOT NULL,
+                    subject TEXT NOT NULL DEFAULT 'Study',
+                    session_id INTEGER,
+                    created_epoch_day INTEGER NOT NULL,
+                    resolved INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS distraction_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp_millis INTEGER NOT NULL,
+                    date_epoch_day INTEGER NOT NULL,
+                    hour INTEGER NOT NULL DEFAULT 12,
+                    trigger_label TEXT NOT NULL DEFAULT 'Phone / Social',
+                    session_title TEXT NOT NULL DEFAULT 'Focus'
+                )
+            """)
         }
     }
 
@@ -197,6 +249,15 @@ class ArcRepository(context: Context) {
     private val _sessions = MutableStateFlow<List<StudySession>>(emptyList())
     val sessions: StateFlow<List<StudySession>> = _sessions.asStateFlow()
 
+    private val _routineBlocks = MutableStateFlow<List<RoutineBlock>>(emptyList())
+    val routineBlocks: StateFlow<List<RoutineBlock>> = _routineBlocks.asStateFlow()
+
+    private val _doubts = MutableStateFlow<List<StudyDoubt>>(emptyList())
+    val doubts: StateFlow<List<StudyDoubt>> = _doubts.asStateFlow()
+
+    private val _distractions = MutableStateFlow<List<DistractionEvent>>(emptyList())
+    val distractions: StateFlow<List<DistractionEvent>> = _distractions.asStateFlow()
+
     init {
         runCatching { reloadAll() }
     }
@@ -205,6 +266,9 @@ class ArcRepository(context: Context) {
         _tasks.value = queryTasks()
         _plans.value = queryPlans()
         _sessions.value = querySessions()
+        _routineBlocks.value = queryRoutineBlocks()
+        _doubts.value = queryDoubts()
+        _distractions.value = queryDistractions()
     }
 
     fun getTaskByIdSync(taskId: Long): ArcTask? = queryTasks().firstOrNull { it.id == taskId }
@@ -389,6 +453,256 @@ class ArcRepository(context: Context) {
         reloadAll()
     }
 
+    suspend fun setPlanLectures(planId: Long, completed: Int, total: Int) = withContext(Dispatchers.IO) {
+        val safeTotal = total.coerceIn(0, 5000)
+        val safeDone = completed.coerceIn(0, if (safeTotal > 0) safeTotal else 5000)
+        val cv = ContentValues().apply {
+            put("total_lectures", safeTotal)
+            put("completed_lectures", safeDone)
+        }
+        helper.writableDatabase.update("roadmap_plans", cv, "id = ?", arrayOf(planId.toString()))
+        reloadAll()
+    }
+
+    suspend fun bumpPlanLecture(planId: Long, delta: Int): RoadmapPlan? = withContext(Dispatchers.IO) {
+        val cur = _plans.value.firstOrNull { it.id == planId } ?: return@withContext null
+        val tot = cur.totalLectures.coerceAtLeast(0)
+        val nextDone = if (tot > 0) (cur.completedLectures + delta).coerceIn(0, tot) else (cur.completedLectures + delta).coerceAtLeast(0)
+        val cv = ContentValues().apply { put("completed_lectures", nextDone) }
+        helper.writableDatabase.update("roadmap_plans", cv, "id = ?", arrayOf(planId.toString()))
+        reloadAll()
+        _plans.value.firstOrNull { it.id == planId }
+    }
+
+    /* ==================== ROUTINE LIFE BLOCKS & FREE-SLOT AUTO-SCHEDULER ==================== */
+    suspend fun loadCreatorStudentRoutinePreset() = withContext(Dispatchers.IO) {
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("routine_blocks", null, null)
+            RoutineBlock.creatorStudentPreset().forEach { b ->
+                db.insert("routine_blocks", null, ContentValues().apply {
+                    put("title", b.title)
+                    put("category", b.category)
+                    put("start_minutes", b.startMinutes)
+                    put("end_minutes", b.endMinutes)
+                    put("days_mask", b.daysMask)
+                    put("enabled", if (b.enabled) 1 else 0)
+                })
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        reloadAll()
+    }
+
+    suspend fun addRoutineBlock(block: RoutineBlock) = withContext(Dispatchers.IO) {
+        helper.writableDatabase.insert("routine_blocks", null, ContentValues().apply {
+            put("title", block.title.take(80).trim().ifEmpty { "Routine Block" })
+            put("category", block.category)
+            put("start_minutes", ((block.startMinutes % 1440) + 1440) % 1440)
+            put("end_minutes", ((block.endMinutes % 1440) + 1440) % 1440)
+            put("days_mask", (block.daysMask and 127).let { if (it == 0) 127 else it })
+            put("enabled", if (block.enabled) 1 else 0)
+        })
+        reloadAll()
+    }
+
+    suspend fun toggleRoutineBlock(blockId: Long, enabled: Boolean) = withContext(Dispatchers.IO) {
+        val cv = ContentValues().apply { put("enabled", if (enabled) 1 else 0) }
+        helper.writableDatabase.update("routine_blocks", cv, "id = ?", arrayOf(blockId.toString()))
+        reloadAll()
+    }
+
+    suspend fun deleteRoutineBlock(blockId: Long) = withContext(Dispatchers.IO) {
+        helper.writableDatabase.delete("routine_blocks", "id = ?", arrayOf(blockId.toString()))
+        reloadAll()
+    }
+
+    private fun extractTaskStartMinutes(task: ArcTask): Int? {
+        if (task.alarmHour != null && task.alarmMinute != null) {
+            return (task.alarmHour * 60 + task.alarmMinute).coerceIn(0, 1439)
+        }
+        val m = Regex("^(\\d{1,2}):(\\d{2})").find(task.timeLabel.trim()) ?: return null
+        val h = m.groupValues[1].toIntOrNull() ?: return null
+        val mn = m.groupValues[2].toIntOrNull() ?: return null
+        return if (h in 0..23 && mn in 0..59) h * 60 + mn else null
+    }
+
+    private fun dayBitForEpochDay(epochDay: Long): Int =
+        LocalDate.ofEpochDay(epochDay).dayOfWeek.value - 1 // 0=Mon .. 6=Sun
+
+    private fun buildDayBusyTimeline(epochDay: Long, blocks: List<RoutineBlock>, fixedTasks: List<ArcTask>): IntArray {
+        val busy = IntArray(1440)
+        val bitToday = dayBitForEpochDay(epochDay)
+        val bitPrev = dayBitForEpochDay(epochDay - 1L)
+        for (rb in blocks) {
+            if (!rb.enabled) continue
+            val mask = (rb.daysMask and 127).let { if (it == 0) 127 else it }
+            val st = ((rb.startMinutes % 1440) + 1440) % 1440
+            val en = ((rb.endMinutes % 1440) + 1440) % 1440
+            if (st == en) continue
+            if (st < en) {
+                if ((mask and (1 shl bitToday)) != 0) {
+                    for (m in st until en) busy[m] = 1
+                }
+            } else {
+                if ((mask and (1 shl bitToday)) != 0) {
+                    for (m in st until 1440) busy[m] = 1
+                }
+                if ((mask and (1 shl bitPrev)) != 0) {
+                    for (m in 0 until en) busy[m] = 1
+                }
+            }
+        }
+        for (t in fixedTasks) {
+            val st = extractTaskStartMinutes(t) ?: continue
+            val dur = (if (t.plannedMinutes > 0) t.plannedMinutes else 45).coerceIn(20, 240)
+            val end = (st + dur + 10).coerceAtMost(1440)
+            for (m in st until end) busy[m] = 2
+        }
+        return busy
+    }
+
+    private fun isTaskCollidingWithRoutine(task: ArcTask, epochDay: Long, blocks: List<RoutineBlock>): Boolean {
+        val st = extractTaskStartMinutes(task) ?: return false
+        val busy = buildDayBusyTimeline(epochDay, blocks, emptyList())
+        val dur = (if (task.plannedMinutes > 0) task.plannedMinutes else 45).coerceIn(20, 180)
+        for (m in st until (st + dur).coerceAtMost(1440)) {
+            if (busy[m] == 1) return true
+        }
+        return false
+    }
+
+    fun computeFreeStudyWindowsSync(
+        epochDay: Long,
+        respectClockNow: Boolean = true,
+        fixedTasks: List<ArcTask> = emptyList(),
+        blocks: List<RoutineBlock> = _routineBlocks.value
+    ): List<FreeStudyWindow> {
+        val today = LocalDate.now().toEpochDay()
+        val busy = buildDayBusyTimeline(epochDay, blocks, fixedTasks)
+        var minStart = 0
+        if (respectClockNow && epochDay == today) {
+            val now = LocalTime.now()
+            val rawNow = now.hour * 60 + now.minute + 10
+            minStart = (((rawNow + 14) / 15) * 15).coerceAtMost(1440)
+        } else if (blocks.none { it.enabled }) {
+            minStart = maxOf(minStart, 510)
+            for (m in 1350 until 1440) busy[m] = 1
+        }
+        val windows = mutableListOf<FreeStudyWindow>()
+        var i = minStart
+        while (i < 1440) {
+            while (i < 1440 && busy[i] != 0) i++
+            if (i >= 1440) break
+            val winStart = ((i + 4) / 5) * 5
+            var j = winStart
+            while (j < 1440 && busy[j] == 0) j++
+            if (j - winStart >= 25) {
+                windows.add(FreeStudyWindow(winStart, j))
+            }
+            i = j + 1
+        }
+        return windows
+    }
+
+    fun previewRoutineAutoScheduleSync(
+        includeOverdue: Boolean = true,
+        capPerDayToGoal: Boolean = true,
+        dailyGoalMinutes: Int = 180
+    ): AutoScheduleResult {
+        val today = LocalDate.now().toEpochDay()
+        val allTasks = _tasks.value
+        val blocks = _routineBlocks.value
+        val planSkipSun = _plans.value.associate { it.id to it.keepSundaysFree }
+
+        val candidates = allTasks.filter { t ->
+            if (t.isDone) return@filter false
+            if (includeOverdue && t.dueEpochDay < today) return@filter true
+            if (t.dueEpochDay == today) {
+                extractTaskStartMinutes(t) == null || isTaskCollidingWithRoutine(t, today, blocks)
+            } else false
+        }.sortedWith(compareBy({ it.dueEpochDay }, { it.planId == null }, { it.id }))
+
+        val candidateIds = candidates.map { it.id }.toHashSet()
+        val fixedToday = allTasks.filter { !it.isDone && it.dueEpochDay == today && it.id !in candidateIds && extractTaskStartMinutes(it) != null }
+        val todayWindows = computeFreeStudyWindowsSync(today, respectClockNow = true, fixedTasks = fixedToday, blocks = blocks)
+        val todayFreeMins = todayWindows.sumOf { it.durationMinutes }
+
+        val maxDailyMins = if (capPerDayToGoal) (dailyGoalMinutes + 30).coerceAtLeast(90) else 480
+        val placements = mutableListOf<AutoSchedulePlacement>()
+        val remaining = candidates.toMutableList()
+
+        data class MutableWin(var cursor: Int, val endMins: Int)
+
+        for (dayOffset in 0 until 21) {
+            if (remaining.isEmpty()) break
+            val curDay = today + dayOffset.toLong()
+            val isSunday = LocalDate.ofEpochDay(curDay).dayOfWeek == DayOfWeek.SUNDAY
+            val fixedOnDay = allTasks.filter { !it.isDone && it.dueEpochDay == curDay && it.id !in candidateIds && extractTaskStartMinutes(it) != null }
+            var usedTodayMins = fixedOnDay.sumOf { if (it.plannedMinutes > 0) it.plannedMinutes else 45 }
+            val windows = computeFreeStudyWindowsSync(curDay, respectClockNow = dayOffset == 0, fixedTasks = fixedOnDay, blocks = blocks)
+                .map { MutableWin(it.startMinutes, it.endMinutes) }
+
+            var ri = 0
+            while (ri < remaining.size) {
+                val task = remaining[ri]
+                val skipSun = task.planId?.let { planSkipSun[it] } ?: false
+                if (isSunday && skipSun) {
+                    ri++
+                    continue
+                }
+                val dur = (if (task.plannedMinutes > 0) task.plannedMinutes else 45).coerceIn(25, 180)
+                if (usedTodayMins + dur > maxDailyMins && dayOffset < 20) break
+                val win = windows.firstOrNull { (it.endMins - it.cursor) >= dur }
+                if (win == null) {
+                    ri++
+                    continue
+                }
+                val startM = win.cursor
+                win.cursor = ((startM + dur + 10 + 4) / 5) * 5
+                usedTodayMins += dur
+                placements.add(AutoSchedulePlacement(task, curDay, startM, dur))
+                remaining.removeAt(ri)
+            }
+        }
+        return AutoScheduleResult(placements, todayWindows, todayFreeMins, remaining.size)
+    }
+
+    suspend fun applyRoutineAutoSchedule(
+        includeOverdue: Boolean = true,
+        capPerDayToGoal: Boolean = true,
+        dailyGoalMinutes: Int = 180
+    ): AutoScheduleResult = withContext(Dispatchers.IO) {
+        val preview = previewRoutineAutoScheduleSync(includeOverdue, capPerDayToGoal, dailyGoalMinutes)
+        if (preview.placements.isNotEmpty()) {
+            val db = helper.writableDatabase
+            db.beginTransaction()
+            try {
+                preview.placements.forEach { p ->
+                    val hr = (p.startMinutes / 60).coerceIn(0, 23)
+                    val mn = (p.startMinutes % 60).coerceIn(0, 59)
+                    val updated = p.task.copy(
+                        dueEpochDay = p.dueEpochDay,
+                        timeLabel = p.time24,
+                        plannedMinutes = if (p.task.plannedMinutes > 0) p.task.plannedMinutes else p.durationMinutes,
+                        alarmEnabled = true,
+                        alarmHour = hr,
+                        alarmMinute = mn
+                    )
+                    db.update("tasks", updated.toValues(), "id = ?", arrayOf(p.task.id.toString()))
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            reloadAll()
+        }
+        preview
+    }
+
     /**
      * 1-Tap Spaced Repetition: Schedules +3d and +7d 15-minute recall check-ins for a study topic.
      */
@@ -446,8 +760,11 @@ class ArcRepository(context: Context) {
         date: LocalDate = LocalDate.now(),
         startMillis: Long = System.currentTimeMillis(),
         pickupCount: Int = 0,
-        longestStretchSeconds: Int = durationSeconds
-    ) = withContext(Dispatchers.IO) {
+        longestStretchSeconds: Int = durationSeconds,
+        sessionNote: String = "",
+        distractionCount: Int = 0,
+        distractionTags: String = ""
+    ): Long = withContext(Dispatchers.IO) {
         val safeSecs = durationSeconds.coerceAtLeast(1)
         val safeStretch = longestStretchSeconds.coerceIn(1, safeSecs)
         val db = helper.writableDatabase
@@ -460,8 +777,11 @@ class ArcRepository(context: Context) {
             put("duration_seconds", safeSecs)
             put("pickup_count", pickupCount.coerceAtLeast(0))
             put("longest_stretch_seconds", safeStretch)
+            put("session_note", sessionNote.take(600))
+            put("distraction_count", distractionCount.coerceAtLeast(0))
+            put("distraction_tags", distractionTags.take(200))
         }
-        db.insert("study_sessions", null, cv)
+        val sessionId = db.insert("study_sessions", null, cv)
 
         if (taskId != null) {
             val existing = getTaskByIdSync(taskId)
@@ -474,6 +794,99 @@ class ArcRepository(context: Context) {
                 db.update("tasks", updated.toValues(), "id = ?", arrayOf(taskId.toString()))
             }
         }
+        reloadAll()
+        sessionId
+    }
+
+    suspend fun saveSessionReflectionAndDoubts(
+        sessionId: Long,
+        note: String,
+        doubtQuestions: List<String>,
+        subject: String
+    ) = withContext(Dispatchers.IO) {
+        val db = helper.writableDatabase
+        val today = LocalDate.now().toEpochDay()
+        db.beginTransaction()
+        try {
+            if (sessionId > 0 && note.isNotBlank()) {
+                val cv = ContentValues().apply { put("session_note", note.trim().take(600)) }
+                db.update("study_sessions", cv, "id = ?", arrayOf(sessionId.toString()))
+            }
+            doubtQuestions.map { it.trim() }.filter { it.isNotEmpty() }.take(20).forEach { q ->
+                db.insert("study_doubts", null, ContentValues().apply {
+                    put("question", q.take(400))
+                    put("subject", subject.ifBlank { "Study" }.take(80))
+                    if (sessionId > 0) put("session_id", sessionId) else putNull("session_id")
+                    put("created_epoch_day", today)
+                    put("resolved", 0)
+                })
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        reloadAll()
+    }
+
+    suspend fun addDoubt(question: String, subject: String, sessionId: Long? = null) = withContext(Dispatchers.IO) {
+        val clean = question.trim().take(400)
+        if (clean.isEmpty()) return@withContext
+        helper.writableDatabase.insert("study_doubts", null, ContentValues().apply {
+            put("question", clean)
+            put("subject", subject.trim().ifEmpty { "Study" }.take(80))
+            if (sessionId != null) put("session_id", sessionId) else putNull("session_id")
+            put("created_epoch_day", LocalDate.now().toEpochDay())
+            put("resolved", 0)
+        })
+        reloadAll()
+    }
+
+    suspend fun toggleDoubtResolved(doubtId: Long, resolved: Boolean) = withContext(Dispatchers.IO) {
+        val cv = ContentValues().apply { put("resolved", if (resolved) 1 else 0) }
+        helper.writableDatabase.update("study_doubts", cv, "id = ?", arrayOf(doubtId.toString()))
+        reloadAll()
+    }
+
+    suspend fun deleteDoubt(doubtId: Long) = withContext(Dispatchers.IO) {
+        helper.writableDatabase.delete("study_doubts", "id = ?", arrayOf(doubtId.toString()))
+        reloadAll()
+    }
+
+    suspend fun scheduleDoubtAsTodayTask(doubt: StudyDoubt): ArcTask = withContext(Dispatchers.IO) {
+        val today = LocalDate.now().toEpochDay()
+        val fixedToday = _tasks.value.filter { !it.isDone && it.dueEpochDay == today && extractTaskStartMinutes(it) != null }
+        val slot = computeFreeStudyWindowsSync(today, respectClockNow = true, fixedTasks = fixedToday)
+            .firstOrNull { it.durationMinutes >= 25 }
+        val hr = slot?.let { (it.startMinutes / 60).coerceIn(0, 23) }
+        val mn = slot?.let { (it.startMinutes % 60).coerceIn(0, 59) }
+        val timeLbl = if (hr != null && mn != null) String.format(Locale.US, "%02d:%02d", hr, mn) else ""
+        val task = ArcTask(
+            title = "[Clear Doubt] ${doubt.question}".take(220),
+            subject = doubt.subject.ifBlank { "Study" },
+            kindLabel = "Doubt Review",
+            notes = "Created from Doubts Inbox (${doubt.createdDate})",
+            dueEpochDay = today,
+            timeLabel = timeLbl,
+            plannedMinutes = 25,
+            alarmEnabled = hr != null,
+            alarmHour = hr,
+            alarmMinute = mn
+        )
+        val id = helper.writableDatabase.insert("tasks", null, task.toValues())
+        reloadAll()
+        task.copy(id = id)
+    }
+
+    suspend fun logDistractionEvent(trigger: String, sessionTitle: String) = withContext(Dispatchers.IO) {
+        val nowMs = System.currentTimeMillis()
+        val nowHour = LocalTime.now().hour
+        helper.writableDatabase.insert("distraction_logs", null, ContentValues().apply {
+            put("timestamp_millis", nowMs)
+            put("date_epoch_day", LocalDate.now().toEpochDay())
+            put("hour", nowHour)
+            put("trigger_label", trigger.take(60).ifBlank { "Phone / Social" })
+            put("session_title", sessionTitle.take(140).ifBlank { "Focus" })
+        })
         reloadAll()
     }
 
@@ -758,6 +1171,9 @@ class ArcRepository(context: Context) {
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
+            db.delete("distraction_logs", null, null)
+            db.delete("study_doubts", null, null)
+            db.delete("routine_blocks", null, null)
             db.delete("study_sessions", null, null)
             db.delete("tasks", null, null)
             db.delete("plan_days", null, null)
@@ -822,9 +1238,76 @@ class ArcRepository(context: Context) {
                         startMillis = c.getLong(c.getColumnIndexOrThrow("start_millis")),
                         durationSeconds = c.getInt(c.getColumnIndexOrThrow("duration_seconds")),
                         pickupCount = c.getColumnIndex("pickup_count").let { idx -> if (idx >= 0 && !c.isNull(idx)) c.getInt(idx) else 0 },
-                        longestStretchSeconds = c.getColumnIndex("longest_stretch_seconds").let { idx -> if (idx >= 0 && !c.isNull(idx)) c.getInt(idx) else 0 }
+                        longestStretchSeconds = c.getColumnIndex("longest_stretch_seconds").let { idx -> if (idx >= 0 && !c.isNull(idx)) c.getInt(idx) else 0 },
+                        sessionNote = c.getColumnIndex("session_note").let { idx -> if (idx >= 0 && !c.isNull(idx)) c.getString(idx) ?: "" else "" },
+                        distractionCount = c.getColumnIndex("distraction_count").let { idx -> if (idx >= 0 && !c.isNull(idx)) c.getInt(idx) else 0 },
+                        distractionTags = c.getColumnIndex("distraction_tags").let { idx -> if (idx >= 0 && !c.isNull(idx)) c.getString(idx) ?: "" else "" }
                     )
                 )
+            }
+        }
+        return list
+    }
+
+    private fun queryRoutineBlocks(): List<RoutineBlock> {
+        val list = mutableListOf<RoutineBlock>()
+        runCatching {
+            helper.readableDatabase.rawQuery("SELECT * FROM routine_blocks ORDER BY start_minutes ASC, id ASC", null).use { c ->
+                while (c.moveToNext()) {
+                    list.add(
+                        RoutineBlock(
+                            id = c.getLong(c.getColumnIndexOrThrow("id")),
+                            title = c.getString(c.getColumnIndexOrThrow("title")) ?: "Routine Block",
+                            category = c.getString(c.getColumnIndexOrThrow("category")) ?: "work",
+                            startMinutes = c.getInt(c.getColumnIndexOrThrow("start_minutes")),
+                            endMinutes = c.getInt(c.getColumnIndexOrThrow("end_minutes")),
+                            daysMask = c.getInt(c.getColumnIndexOrThrow("days_mask")),
+                            enabled = c.getInt(c.getColumnIndexOrThrow("enabled")) == 1
+                        )
+                    )
+                }
+            }
+        }
+        return list
+    }
+
+    private fun queryDoubts(): List<StudyDoubt> {
+        val list = mutableListOf<StudyDoubt>()
+        runCatching {
+            helper.readableDatabase.rawQuery("SELECT * FROM study_doubts ORDER BY resolved ASC, id DESC", null).use { c ->
+                while (c.moveToNext()) {
+                    list.add(
+                        StudyDoubt(
+                            id = c.getLong(c.getColumnIndexOrThrow("id")),
+                            question = c.getString(c.getColumnIndexOrThrow("question")) ?: "",
+                            subject = c.getString(c.getColumnIndexOrThrow("subject")) ?: "Study",
+                            sessionId = c.getColumnIndex("session_id").let { idx -> if (idx >= 0 && !c.isNull(idx)) c.getLong(idx) else null },
+                            createdEpochDay = c.getLong(c.getColumnIndexOrThrow("created_epoch_day")),
+                            resolved = c.getInt(c.getColumnIndexOrThrow("resolved")) == 1
+                        )
+                    )
+                }
+            }
+        }
+        return list
+    }
+
+    private fun queryDistractions(): List<DistractionEvent> {
+        val list = mutableListOf<DistractionEvent>()
+        runCatching {
+            helper.readableDatabase.rawQuery("SELECT * FROM distraction_logs ORDER BY timestamp_millis DESC LIMIT 2000", null).use { c ->
+                while (c.moveToNext()) {
+                    list.add(
+                        DistractionEvent(
+                            id = c.getLong(c.getColumnIndexOrThrow("id")),
+                            timestampMillis = c.getLong(c.getColumnIndexOrThrow("timestamp_millis")),
+                            dateEpochDay = c.getLong(c.getColumnIndexOrThrow("date_epoch_day")),
+                            hour = c.getInt(c.getColumnIndexOrThrow("hour")),
+                            trigger = c.getString(c.getColumnIndexOrThrow("trigger_label")) ?: "Phone / Social",
+                            sessionTitle = c.getString(c.getColumnIndexOrThrow("session_title")) ?: "Focus"
+                        )
+                    )
+                }
             }
         }
         return list
@@ -934,6 +1417,8 @@ class ArcRepository(context: Context) {
                         },
                         isActive = pc.getInt(pc.getColumnIndexOrThrow("is_active")) == 1,
                         keepSundaysFree = pc.getInt(pc.getColumnIndexOrThrow("keep_sundays_free")) == 1,
+                        totalLectures = pc.getColumnIndex("total_lectures").let { idx -> if (idx >= 0 && !pc.isNull(idx)) pc.getInt(idx) else 0 },
+                        completedLectures = pc.getColumnIndex("completed_lectures").let { idx -> if (idx >= 0 && !pc.isNull(idx)) pc.getInt(idx) else 0 },
                         months = monthsByPlan[planId] ?: emptyList()
                     )
                 )
@@ -1029,6 +1514,8 @@ class ArcRepository(context: Context) {
                 if (pl.targetEndDate != null) put("targetDay", pl.targetEndDate.toString())
                 put("active", pl.isActive)
                 put("keepSundaysFree", pl.keepSundaysFree)
+                put("totalLectures", pl.totalLectures)
+                put("completedLectures", pl.completedLectures)
                 put("months", mArr)
             })
         }
@@ -1072,9 +1559,52 @@ class ArcRepository(context: Context) {
                 put("secs", s.durationSeconds)
                 put("pickups", s.pickupCount)
                 put("longestSecs", s.effectiveLongestStretchSeconds)
+                put("note", s.sessionNote)
+                put("distractions", s.distractionCount)
+                put("distractionTags", s.distractionTags)
             })
         }
         root.put("sessions", sessArr)
+
+        val rbArr = JSONArray()
+        _routineBlocks.value.forEach { rb ->
+            rbArr.put(JSONObject().apply {
+                put("id", rb.id)
+                put("title", rb.title)
+                put("category", rb.category)
+                put("startMins", rb.startMinutes)
+                put("endMins", rb.endMinutes)
+                put("daysMask", rb.daysMask)
+                put("enabled", rb.enabled)
+            })
+        }
+        root.put("routineBlocks", rbArr)
+
+        val dbtArr = JSONArray()
+        _doubts.value.forEach { d ->
+            dbtArr.put(JSONObject().apply {
+                put("id", d.id)
+                put("question", d.question)
+                put("subject", d.subject)
+                if (d.sessionId != null) put("sessionId", d.sessionId)
+                put("dayKey", d.createdDate.toString())
+                put("resolved", d.resolved)
+            })
+        }
+        root.put("doubts", dbtArr)
+
+        val distArr = JSONArray()
+        _distractions.value.forEach { x ->
+            distArr.put(JSONObject().apply {
+                put("id", x.id)
+                put("ts", x.timestampMillis)
+                put("dayKey", LocalDate.ofEpochDay(x.dateEpochDay).toString())
+                put("hour", x.hour)
+                put("trigger", x.trigger)
+                put("sessionTitle", x.sessionTitle)
+            })
+        }
+        root.put("distractions", distArr)
         return root.toString(2)
     }
 
@@ -1093,7 +1623,10 @@ class ArcRepository(context: Context) {
         db.beginTransaction()
         try {
             if (!merge) {
-                db.delete("study_sessions", null, null)
+                db.delete("distraction_logs", null, null)
+            db.delete("study_doubts", null, null)
+            db.delete("routine_blocks", null, null)
+            db.delete("study_sessions", null, null)
                 db.delete("tasks", null, null)
                 db.delete("plan_days", null, null)
                 db.delete("plan_weeks", null, null)
@@ -1129,6 +1662,8 @@ class ArcRepository(context: Context) {
                     if (targetDay != null) put("target_end_epoch_day", targetDay) else putNull("target_end_epoch_day")
                     put("is_active", if (pl.optBoolean("active", false) && existingPlanTitles.isEmpty()) 1 else 0)
                     put("keep_sundays_free", if (pl.optBoolean("keepSundaysFree", false)) 1 else 0)
+                    put("total_lectures", pl.optInt("totalLectures", 0).coerceIn(0, 5000))
+                    put("completed_lectures", pl.optInt("completedLectures", 0).coerceIn(0, 5000))
                 }
                 val newPlanId = db.insert("roadmap_plans", null, pcv)
                 if (newPlanId <= 0) continue
@@ -1259,10 +1794,76 @@ class ArcRepository(context: Context) {
                     put("duration_seconds", secs)
                     put("pickup_count", pickups)
                     put("longest_stretch_seconds", longest)
+                    put("session_note", s.optString("note", "").take(600))
+                    put("distraction_count", s.optInt("distractions", 0).coerceAtLeast(0))
+                    put("distraction_tags", s.optString("distractionTags", "").take(200))
                 }
                 if (db.insert("study_sessions", null, scv) > 0) {
                     existingSessionStarts.add(startMs)
                     sessionsAdded++
+                }
+            }
+
+            val rbArr = root.optJSONArray("routineBlocks") ?: JSONArray()
+            if (rbArr.length() > 0) {
+                val existRb = queryRoutineBlocks().map { "${it.title.lowercase(Locale.US)}|${it.startMinutes}|${it.endMinutes}" }.toMutableSet()
+                for (ri in 0 until minOf(rbArr.length(), 60)) {
+                    val rb = rbArr.optJSONObject(ri) ?: continue
+                    val rTitle = rb.optString("title", "").take(80).trim()
+                    if (rTitle.isEmpty()) continue
+                    val stM = ((rb.optInt("startMins", 0) % 1440) + 1440) % 1440
+                    val enM = ((rb.optInt("endMins", 60) % 1440) + 1440) % 1440
+                    val key = "${rTitle.lowercase(Locale.US)}|$stM|$enM"
+                    if (merge && key in existRb) continue
+                    db.insert("routine_blocks", null, ContentValues().apply {
+                        put("title", rTitle)
+                        put("category", rb.optString("category", "work").take(24))
+                        put("start_minutes", stM)
+                        put("end_minutes", enM)
+                        put("days_mask", (rb.optInt("daysMask", 127) and 127).let { if (it == 0) 127 else it })
+                        put("enabled", if (rb.optBoolean("enabled", true)) 1 else 0)
+                    })
+                    existRb.add(key)
+                }
+            }
+
+            val dbtArr = root.optJSONArray("doubts") ?: JSONArray()
+            if (dbtArr.length() > 0) {
+                val existDq = queryDoubts().map { it.question.lowercase(Locale.US) }.toMutableSet()
+                for (di in 0 until minOf(dbtArr.length(), 2000)) {
+                    val d = dbtArr.optJSONObject(di) ?: continue
+                    val q = d.optString("question", "").take(400).trim()
+                    if (q.isEmpty() || (merge && q.lowercase(Locale.US) in existDq)) continue
+                    val dDay = runCatching { LocalDate.parse(d.optString("dayKey")).toEpochDay() }
+                        .getOrDefault(LocalDate.now().toEpochDay())
+                    db.insert("study_doubts", null, ContentValues().apply {
+                        put("question", q)
+                        put("subject", d.optString("subject", "Study").take(80))
+                        putNull("session_id")
+                        put("created_epoch_day", dDay)
+                        put("resolved", if (d.optBoolean("resolved", false)) 1 else 0)
+                    })
+                    existDq.add(q.lowercase(Locale.US))
+                }
+            }
+
+            val distArr = root.optJSONArray("distractions") ?: JSONArray()
+            if (distArr.length() > 0) {
+                val existTs = queryDistractions().map { it.timestampMillis }.toMutableSet()
+                for (xi in 0 until minOf(distArr.length(), 5000)) {
+                    val x = distArr.optJSONObject(xi) ?: continue
+                    val ts = x.optLong("ts", 0L)
+                    if (ts <= 0L || (merge && ts in existTs)) continue
+                    val xDay = runCatching { LocalDate.parse(x.optString("dayKey")).toEpochDay() }
+                        .getOrDefault(LocalDate.now().toEpochDay())
+                    db.insert("distraction_logs", null, ContentValues().apply {
+                        put("timestamp_millis", ts)
+                        put("date_epoch_day", xDay)
+                        put("hour", x.optInt("hour", 12).coerceIn(0, 23))
+                        put("trigger_label", x.optString("trigger", "Phone / Social").take(60))
+                        put("session_title", x.optString("sessionTitle", "Focus").take(140))
+                    })
+                    existTs.add(ts)
                 }
             }
 
