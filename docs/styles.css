@@ -997,11 +997,11 @@ details[open] > summary .acc-toggle-lbl::after {
 /* Default anchor on left side so it NEVER collides with right-side .fab-mobile (+) even on 320px phones */
 .music-island-layer {
   position: fixed;
-  left: 14px;
+  left: 12px;
   right: auto;
   bottom: calc(74px + env(safe-area-inset-bottom, 0px));
   z-index: 95;
-  width: min(244px, calc(100vw - 88px));
+  width: min(244px, calc(100% - 92px));
   pointer-events: none;
   touch-action: none;
 }
