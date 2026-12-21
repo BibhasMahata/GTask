@@ -75,6 +75,13 @@ data class AppUpdateNote(
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
     AppUpdateNote(
+        id = "2.21",
+        version = "v2.21",
+        kind = UpdateNoteKind.NEW,
+        title = "Quick Actions, Streak Freeze Shields, Smart Habit Nudges, Undo Everywhere & Feature Tour",
+        description = "5 medium-impact polish upgrades: Home-screen App Shortcuts & Ctrl+K Quick Launcher, Streak Freeze Shields (earned every 7 active days to protect 1-day slips), Habit-Learned Study Nudges that stay quiet during Sleep & Creator blocks, 5.5s interactive Undo across bulk/delete actions, and a 30-second interactive Onboarding Tour."
+    ),
+    AppUpdateNote(
         id = "2.20",
         version = "v2.20",
         kind = UpdateNoteKind.NEW,

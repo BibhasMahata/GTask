@@ -1,7 +1,7 @@
 {
   "name": "GTask — Calm Study Planner & Focus Tracker",
   "short_name": "GTask",
-  "description": "Offline-first study planner, open-ended Focus tracker, adaptive Living Sky themes, and streak collector.",
+  "description": "Offline-first study planner, open-ended Focus tracker, adaptive Live Theme, streak shields, and collector crests.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -25,6 +25,36 @@
       "src": "./assets/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Start Focus",
+      "short_name": "Start Focus",
+      "description": "Open the Focus Dial immediately",
+      "url": "./?action=focus",
+      "icons": [{ "src": "./assets/icon-oled-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Add Task",
+      "short_name": "Add Task",
+      "description": "Create a new study task",
+      "url": "./?action=add",
+      "icons": [{ "src": "./assets/icon-oled-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Morning Ritual",
+      "short_name": "Morning Plan",
+      "description": "Run your 2-minute daily planning ritual",
+      "url": "./?action=ritual",
+      "icons": [{ "src": "./assets/icon-oled-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Today's Tasks",
+      "short_name": "Today",
+      "description": "Open Today's agenda",
+      "url": "./?action=today",
+      "icons": [{ "src": "./assets/icon-oled-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

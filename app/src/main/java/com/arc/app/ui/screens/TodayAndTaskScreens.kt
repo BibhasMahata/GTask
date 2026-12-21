@@ -125,7 +125,14 @@ fun TodayScreen(
     onDeleteRoutineBlock: (Long) -> Unit = {},
     onAutoFitFreeSlotsNow: () -> Unit = {},
     onBumpActivePlanLecture: () -> Unit = {},
-    onOpenDoubtsInbox: () -> Unit = {}
+    onOpenDoubtsInbox: () -> Unit = {},
+    availableShields: Int = 0,
+    usedShieldsCount: Int = 0,
+    autoOpenMorningRitual: Boolean = false,
+    onConsumedMorningRitual: () -> Unit = {},
+    onClearCompletedTasks: () -> Unit = {},
+    onOpenQuickLauncher: () -> Unit = {},
+    onOpenFeatureTour: () -> Unit = {}
 ) {
     val p = LocalArcPalette.current
     val today = LocalDate.now()
@@ -145,6 +152,13 @@ fun TodayScreen(
         if (autoOpenQuickAdd) {
             showQuickAdd = true
             onConsumedQuickAdd()
+        }
+    }
+
+    LaunchedEffect(autoOpenMorningRitual) {
+        if (autoOpenMorningRitual) {
+            showMorningRitual = true
+            onConsumedMorningRitual()
         }
     }
 
@@ -208,7 +222,21 @@ fun TodayScreen(
                             }
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = onOpenQuickLauncher),
+                            color = p.card,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, p.line)
+                        ) {
+                            Text(
+                                "⚡",
+                                fontSize = 15.sp,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
+                            )
+                        }
                         NotificationCornerBellButton(
                             unreadCount = unreadUpdatesCount,
                             isOpen = isUpdatesOpen,
@@ -247,7 +275,8 @@ fun TodayScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 LiveFlameIcon(17.dp)
-                                Text("$streakDays-day streak", color = p.acc, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                val shieldTag = if (availableShields > 0 || usedShieldsCount > 0) " · 🛡️ $availableShields" else ""
+                                Text("$streakDays-day streak$shieldTag", color = p.acc, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -642,11 +671,22 @@ fun TodayScreen(
             // High-contrast filter row
             item {
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    TaskFilter.entries.forEach { f ->
-                        HighContrastChip(text = f.label, selected = filter == f, onClick = { filter = f })
+                    Row(
+                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TaskFilter.entries.forEach { f ->
+                            HighContrastChip(text = f.label, selected = filter == f, onClick = { filter = f })
+                        }
+                    }
+                    if (filter == TaskFilter.DONE && filteredTasks.isNotEmpty()) {
+                        TextButton(onClick = onClearCompletedTasks) {
+                            Text("Clear done", color = p.warn, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -656,8 +696,30 @@ fun TodayScreen(
             if (filteredTasks.isEmpty()) {
                 item {
                     ArcCard(padding = 6.dp) {
-                        Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Text("Nothing here. Tap + to add a task.", color = p.mute, fontSize = 14.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = onOpenQuickLauncher,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, p.line),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("⚡ Quick Actions", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenFeatureTour,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, p.line),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("✨ 30-Sec Tour", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         }
                     }
                 }

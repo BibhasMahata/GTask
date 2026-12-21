@@ -928,18 +928,41 @@ details[open] > summary .acc-toggle-lbl::after {
 }
 
 .toast-msg {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
   background: #1E1B18;
   color: #FFFFFF;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  padding: 10px 16px;
+  padding: 10px 15px;
   border-radius: 13px;
   font-size: 13px;
   font-weight: 600;
   line-height: 1.4;
-  max-width: min(460px, calc(100vw - 28px));
+  max-width: min(490px, calc(100vw - 28px));
   text-align: center;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
   animation: fadeIn 0.18s ease-out;
+}
+
+.toast-undo-btn {
+  background: var(--acc);
+  color: #0B111E;
+  font-weight: 800;
+  font-size: 12px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+}
+
+.toast-undo-btn:hover {
+  opacity: 0.92;
 }
 
 /* ==================== KEYFRAME ANIMATIONS ==================== */

@@ -12,4 +12,13 @@
     <string name="widget_desc_agenda">Check off tasks directly from your home screen, toggle Today/Upcoming work, and start Focus in 1 tap.</string>
     <string name="widget_desc_heatmap">5-week GitHub-style focus consistency matrix, live streak counter, and collector crest badge.</string>
     <string name="widget_desc_plan">Tracks your active study roadmap completion %, current milestone, and next timestamped block.</string>
+
+    <string name="shortcut_focus_short">Start Focus</string>
+    <string name="shortcut_focus_long">Start Flip-to-Focus Session</string>
+    <string name="shortcut_add_short">Add Task</string>
+    <string name="shortcut_add_long">Add New Study Task</string>
+    <string name="shortcut_ritual_short">Morning Ritual</string>
+    <string name="shortcut_ritual_long">2-Min Morning Planning Ritual</string>
+    <string name="shortcut_today_short">Today\'s Tasks</string>
+    <string name="shortcut_today_long">Open Today\'s Study Schedule</string>
 </resources>

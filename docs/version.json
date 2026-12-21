@@ -1,12 +1,19 @@
 {
-  "webVersion": "2.20",
-  "androidVersion": "2.20",
-  "tag": "v2.20",
+  "webVersion": "2.21",
+  "androidVersion": "2.21",
+  "tag": "v2.21",
   "notes": [
-    "Lecture-level course progress & access-expiry forecast on Plans & Today (e.g. 'Lecture 14 of 92 · Finish 12d before access expires'), plus a 2-minute Morning Planning Ritual & Routine-Aware Free-Slot Auto-Scheduler that protects Sleep, Meals, Night Writing & YouTube editing",
-    "Post-Focus Reflection Notes ('What did you cover?') + Doubts Inbox (convert any doubt into a 25m today task in 1 tap) + 1-tap Distraction Logger inside the OLED Focus Dial with Peak-Hour & Trigger Insights in Stats"
+    "Home-screen App Shortcuts (Android & PWA) + in-app ⚡ Quick Actions Launcher (Ctrl+K), plus 5.5-second interactive Undo Everywhere (+ Ctrl+Z) across Task/Plan/Doubt/Routine deletes, Clear Done, Catch-Up shifts, Auto-Fit, Morning Ritual & QR Sync",
+    "Streak Freeze Shields (🛡️ earned every 7 active study days to protect 1-day slips, highlighted in cyan on the 35-day heatmap), Smart Habit-Learned Study Nudges that stay 100% silent during Sleep & Creator blocks, and a 30-second interactive Feature Tour"
   ],
   "announcements": [
+    {
+      "id": "2.21",
+      "version": "v2.21",
+      "kind": "NEW",
+      "title": "Quick Actions, Streak Freeze Shields, Smart Habit Nudges, Undo Everywhere & Feature Tour",
+      "description": "5 medium-impact polish upgrades: Home-screen App Shortcuts & Ctrl+K Quick Launcher, Streak Freeze Shields (earned every 7 active days to protect 1-day slips), Habit-Learned Study Nudges that stay quiet during Sleep & Creator blocks, 5.5s interactive Undo across bulk/delete actions, and a 30-second interactive Onboarding Tour."
+    },
     {
       "id": "2.20",
       "version": "v2.20",
@@ -27,13 +34,6 @@
       "kind": "FIX",
       "title": "Mobile Layout, Smart Sunday Catch-Up, Alarm & Stability Polish",
       "description": "Fixed mobile horizontal overflow on Today/Stats/Streak, clamped Floating Music Island on window resize, prevented missed one-time Android alarms from re-ringing the next day, respected Keep Sundays Free during Smart Catch-Up, and fixed past-deadline Exam Pace & locked-crest share captions."
-    },
-    {
-      "id": "2.19.1",
-      "version": "v2.19.1",
-      "kind": "FIX",
-      "title": "Web App Quick-Beam QR Code & 1-Tap Phone Camera Sync",
-      "description": "Added a live 100% offline Quick-Beam QR code generator and webcam/image QR scanner directly inside the Web App, plus 1-tap phone camera deep-link handoff (gtask://beam) into GTask Android with zero Android camera permission."
     }
   ]
 }

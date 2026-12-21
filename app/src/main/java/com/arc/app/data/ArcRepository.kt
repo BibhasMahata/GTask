@@ -20,6 +20,8 @@ import com.arc.app.domain.PlanWeek
 import com.arc.app.domain.RecurrenceRule
 import com.arc.app.domain.RoadmapPlan
 import com.arc.app.domain.RoutineBlock
+import com.arc.app.domain.SmartNudgeInfo
+import com.arc.app.domain.StreakShieldStatus
 import com.arc.app.domain.StudyDoubt
 import com.arc.app.domain.StudySession
 import com.arc.app.domain.TaskStatus
@@ -42,7 +44,7 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
-private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v3.db", null, 3) {
+private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v3.db", null, 4) {
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.setForeignKeyConstraintsEnabled(true)
@@ -221,6 +223,11 @@ private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v
                     session_title TEXT NOT NULL DEFAULT 'Focus'
                 )
             """)
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS streak_freezes (
+                    epoch_day INTEGER PRIMARY KEY
+                )
+            """)
         }
     }
 
@@ -258,6 +265,9 @@ class ArcRepository(context: Context) {
     private val _distractions = MutableStateFlow<List<DistractionEvent>>(emptyList())
     val distractions: StateFlow<List<DistractionEvent>> = _distractions.asStateFlow()
 
+    private val _freezeDays = MutableStateFlow<Set<Long>>(emptySet())
+    val freezeDays: StateFlow<Set<Long>> = _freezeDays.asStateFlow()
+
     init {
         runCatching { reloadAll() }
     }
@@ -269,6 +279,7 @@ class ArcRepository(context: Context) {
         _routineBlocks.value = queryRoutineBlocks()
         _doubts.value = queryDoubts()
         _distractions.value = queryDistractions()
+        _freezeDays.value = queryFreezeDays()
     }
 
     fun getTaskByIdSync(taskId: Long): ArcTask? = queryTasks().firstOrNull { it.id == taskId }
@@ -325,6 +336,12 @@ class ArcRepository(context: Context) {
     suspend fun deleteTask(taskId: Long) = withContext(Dispatchers.IO) {
         helper.writableDatabase.delete("tasks", "id = ?", arrayOf(taskId.toString()))
         reloadAll()
+    }
+
+    suspend fun clearCompletedTasks(): Int = withContext(Dispatchers.IO) {
+        val deleted = helper.writableDatabase.delete("tasks", "status = ?", arrayOf(TaskStatus.DONE.name))
+        reloadAll()
+        deleted
     }
 
     suspend fun moveOverdueTasksToToday() = withContext(Dispatchers.IO) {
@@ -1112,11 +1129,157 @@ class ArcRepository(context: Context) {
         planId
     }
 
-    fun computeCurrentStreak(sessionsList: List<StudySession> = _sessions.value, tasksList: List<ArcTask> = _tasks.value): Int {
-        val activeDays = buildSet {
-            sessionsList.filter { it.durationSeconds >= 60 }.forEach { add(it.dateEpochDay) }
-            tasksList.filter { it.isDone }.forEach { add(it.dueEpochDay) }
+    fun computeRealActiveDaysSync(
+        sessionsList: List<StudySession> = _sessions.value,
+        tasksList: List<ArcTask> = _tasks.value
+    ): Set<Long> = buildSet {
+        sessionsList.filter { it.durationSeconds >= 60 }.forEach { add(it.dateEpochDay) }
+        tasksList.filter { it.isDone }.forEach { add(it.dueEpochDay) }
+    }
+
+    fun computeStreakShieldStatusSync(
+        sessionsList: List<StudySession> = _sessions.value,
+        tasksList: List<ArcTask> = _tasks.value,
+        freezes: Set<Long> = _freezeDays.value
+    ): StreakShieldStatus {
+        val realDays = computeRealActiveDaysSync(sessionsList, tasksList)
+        val realCount = realDays.size
+        val earnedTotal = realCount / 7
+        val used = freezes.sortedDescending()
+        val available = (earnedTotal - used.size).coerceIn(0, 3)
+        val daysIntoNext = realCount % 7
+        val daysToNext = 7 - daysIntoNext
+        val effective = realDays + freezes
+        val today = LocalDate.now().toEpochDay()
+        val repairable = (1..7).map { today - it.toLong() }.firstOrNull { cand ->
+            cand !in effective && (cand - 1L) in effective
         }
+        return StreakShieldStatus(
+            realActiveDays = realCount,
+            availableShields = available,
+            maxHeld = 3,
+            usedFreezeEpochDays = used,
+            daysIntoNext = daysIntoNext,
+            daysToNext = daysToNext,
+            repairableEpochDay = repairable
+        )
+    }
+
+    suspend fun autoProtectStreakWithFreezeIfNeeded(autoEnabled: Boolean): Boolean = withContext(Dispatchers.IO) {
+        if (!autoEnabled) return@withContext false
+        val st = computeStreakShieldStatusSync()
+        if (st.availableShields <= 0) return@withContext false
+        val today = LocalDate.now().toEpochDay()
+        val yesterday = today - 1L
+        val twoDaysAgo = today - 2L
+        val effective = computeRealActiveDaysSync() + _freezeDays.value
+        if (yesterday !in effective && twoDaysAgo in effective) {
+            helper.writableDatabase.insertWithOnConflict(
+                "streak_freezes",
+                null,
+                ContentValues().apply { put("epoch_day", yesterday) },
+                SQLiteDatabase.CONFLICT_IGNORE
+            )
+            reloadAll()
+            return@withContext true
+        }
+        false
+    }
+
+    suspend fun useStreakShieldOnDay(epochDay: Long): Boolean = withContext(Dispatchers.IO) {
+        val st = computeStreakShieldStatusSync()
+        if (st.availableShields <= 0) return@withContext false
+        helper.writableDatabase.insertWithOnConflict(
+            "streak_freezes",
+            null,
+            ContentValues().apply { put("epoch_day", epochDay) },
+            SQLiteDatabase.CONFLICT_IGNORE
+        )
+        reloadAll()
+        true
+    }
+
+    fun computeSmartStudyNudgeSync(
+        sessionsList: List<StudySession> = _sessions.value,
+        blocks: List<RoutineBlock> = _routineBlocks.value
+    ): SmartNudgeInfo {
+        val today = LocalDate.now().toEpochDay()
+        val cut14 = today - 13L
+        val zone = ZoneId.systemDefault()
+        val dayFirstMap = HashMap<Long, Int>()
+        sessionsList.forEach { s ->
+            if (s.durationSeconds < 300 || s.startMillis <= 0L || s.dateEpochDay < cut14) return@forEach
+            val lt = Instant.ofEpochMilli(s.startMillis).atZone(zone).toLocalTime()
+            val mins = lt.hour * 60 + lt.minute
+            val prev = dayFirstMap[s.dateEpochDay]
+            if (prev == null || mins < prev) dayFirstMap[s.dateEpochDay] = mins
+        }
+        val firstMins = dayFirstMap.values.sorted()
+        val learned = firstMins.size >= 2
+        val habitMins = when {
+            learned -> firstMins[firstMins.size / 2]
+            firstMins.size == 1 -> firstMins[0]
+            else -> 930 // default 3:30 PM
+        }
+        val rawNudge = (habitMins - 5 + 1440) % 1440
+
+        val quietMask = BooleanArray(1440)
+        val bitToday = dayBitForEpochDay(today)
+        val bitPrev = dayBitForEpochDay(today - 1L)
+        var quietBlockCount = 0
+        for (rb in blocks) {
+            if (!rb.enabled || (rb.category != "sleep" && rb.category != "work")) continue
+            val mask = (rb.daysMask and 127).let { if (it == 0) 127 else it }
+            val st = ((rb.startMinutes % 1440) + 1440) % 1440
+            val en = ((rb.endMinutes % 1440) + 1440) % 1440
+            if (st == en) continue
+            if ((mask and (1 shl bitToday)) != 0) {
+                quietBlockCount++
+                if (st < en) {
+                    for (m in st until en) quietMask[m] = true
+                } else {
+                    for (m in st until 1440) quietMask[m] = true
+                }
+            }
+            if (st > en && (mask and (1 shl bitPrev)) != 0) {
+                for (m in 0 until en) quietMask[m] = true
+            }
+        }
+
+        val now = LocalTime.now()
+        val nowMins = now.hour * 60 + now.minute
+        val isQuietNow = quietMask[nowMins]
+        var safeNudge = rawNudge
+        var shifted = false
+        if (quietMask[safeNudge]) {
+            var guard = 0
+            while (quietMask[safeNudge] && guard < 1440) {
+                safeNudge = (safeNudge + 1) % 1440
+                guard++
+            }
+            if (guard < 1440) {
+                val padded = (safeNudge + 5) % 1440
+                if (!quietMask[padded]) safeNudge = padded
+                shifted = true
+            }
+        }
+        return SmartNudgeInfo(
+            learned = learned,
+            sampleDays = firstMins.size,
+            habitMinuteOfDay = habitMins,
+            safeNudgeMinuteOfDay = safeNudge,
+            shiftedOutOfQuiet = shifted,
+            isQuietNow = isQuietNow,
+            quietBlockCount = quietBlockCount
+        )
+    }
+
+    fun computeCurrentStreak(
+        sessionsList: List<StudySession> = _sessions.value,
+        tasksList: List<ArcTask> = _tasks.value,
+        freezes: Set<Long> = _freezeDays.value
+    ): Int {
+        val activeDays = computeRealActiveDaysSync(sessionsList, tasksList) + freezes
         if (activeDays.isEmpty()) return 0
         var day = LocalDate.now()
         if (!activeDays.contains(day.toEpochDay())) {
@@ -1130,11 +1293,12 @@ class ArcRepository(context: Context) {
         return streak
     }
 
-    fun computeBestStreak(sessionsList: List<StudySession> = _sessions.value, tasksList: List<ArcTask> = _tasks.value): Int {
-        val days = buildSet {
-            sessionsList.filter { it.durationSeconds >= 60 }.forEach { add(it.dateEpochDay) }
-            tasksList.filter { it.isDone }.forEach { add(it.dueEpochDay) }
-        }.sorted()
+    fun computeBestStreak(
+        sessionsList: List<StudySession> = _sessions.value,
+        tasksList: List<ArcTask> = _tasks.value,
+        freezes: Set<Long> = _freezeDays.value
+    ): Int {
+        val days = (computeRealActiveDaysSync(sessionsList, tasksList) + freezes).sorted()
         if (days.isEmpty()) return 0
         var best = 1
         var cur = 1
@@ -1171,6 +1335,7 @@ class ArcRepository(context: Context) {
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
+            db.delete("streak_freezes", null, null)
             db.delete("distraction_logs", null, null)
             db.delete("study_doubts", null, null)
             db.delete("routine_blocks", null, null)
@@ -1311,6 +1476,18 @@ class ArcRepository(context: Context) {
             }
         }
         return list
+    }
+
+    private fun queryFreezeDays(): Set<Long> {
+        val out = HashSet<Long>()
+        runCatching {
+            helper.readableDatabase.rawQuery("SELECT epoch_day FROM streak_freezes", null).use { c ->
+                while (c.moveToNext()) {
+                    out.add(c.getLong(0))
+                }
+            }
+        }
+        return out
     }
 
     private fun queryPlans(): List<RoadmapPlan> {
@@ -1605,6 +1782,12 @@ class ArcRepository(context: Context) {
             })
         }
         root.put("distractions", distArr)
+
+        val freezeArr = JSONArray()
+        _freezeDays.value.sorted().forEach { ep ->
+            freezeArr.put(LocalDate.ofEpochDay(ep).toString())
+        }
+        root.put("freezeDays", freezeArr)
         return root.toString(2)
     }
 
@@ -1623,10 +1806,11 @@ class ArcRepository(context: Context) {
         db.beginTransaction()
         try {
             if (!merge) {
+                db.delete("streak_freezes", null, null)
                 db.delete("distraction_logs", null, null)
-            db.delete("study_doubts", null, null)
-            db.delete("routine_blocks", null, null)
-            db.delete("study_sessions", null, null)
+                db.delete("study_doubts", null, null)
+                db.delete("routine_blocks", null, null)
+                db.delete("study_sessions", null, null)
                 db.delete("tasks", null, null)
                 db.delete("plan_days", null, null)
                 db.delete("plan_weeks", null, null)
@@ -1660,7 +1844,7 @@ class ArcRepository(context: Context) {
                     put("source_label", pl.optString("sourceLabel", "Synced").take(80))
                     put("start_epoch_day", startDay)
                     if (targetDay != null) put("target_end_epoch_day", targetDay) else putNull("target_end_epoch_day")
-                    put("is_active", if (pl.optBoolean("active", false) && existingPlanTitles.isEmpty()) 1 else 0)
+                    put("is_active", if (pl.optBoolean("active", false) && (!merge || existingPlanTitles.isEmpty())) 1 else 0)
                     put("keep_sundays_free", if (pl.optBoolean("keepSundaysFree", false)) 1 else 0)
                     put("total_lectures", pl.optInt("totalLectures", 0).coerceIn(0, 5000))
                     put("completed_lectures", pl.optInt("completedLectures", 0).coerceIn(0, 5000))
@@ -1721,6 +1905,18 @@ class ArcRepository(context: Context) {
                             put("month_id", mId)
                             put("question", c.optString("question", "").take(320))
                             put("done", if (c.optBoolean("done", false)) 1 else 0)
+                        })
+                    }
+
+                    val resArr = m.optJSONArray("resources") ?: JSONArray()
+                    for (ri in 0 until minOf(resArr.length(), 40)) {
+                        val r = resArr.optJSONObject(ri) ?: continue
+                        val rUrl = r.optString("url", "").take(400).trim()
+                        if (rUrl.isEmpty()) continue
+                        db.insert("plan_resources", null, ContentValues().apply {
+                            put("month_id", mId)
+                            put("title", r.optString("title", rUrl).take(160))
+                            put("url", rUrl)
                         })
                     }
                 }
@@ -1865,6 +2061,18 @@ class ArcRepository(context: Context) {
                     })
                     existTs.add(ts)
                 }
+            }
+
+            val freezeArr = root.optJSONArray("freezeDays") ?: JSONArray()
+            for (fi in 0 until minOf(freezeArr.length(), 400)) {
+                val rawDay = freezeArr.optString(fi, "").trim()
+                val ep = runCatching { LocalDate.parse(rawDay).toEpochDay() }.getOrNull() ?: continue
+                db.insertWithOnConflict(
+                    "streak_freezes",
+                    null,
+                    ContentValues().apply { put("epoch_day", ep) },
+                    SQLiteDatabase.CONFLICT_IGNORE
+                )
             }
 
             db.setTransactionSuccessful()

@@ -103,7 +103,11 @@ data class UserSettings(
     val liveWeatherCode: Int = -1,
     val liveTempC: Float = Float.NaN,
     val liveWeatherUpdatedMillis: Long = 0L,
-    val lastMorningRitualEpochDay: Long = 0L
+    val lastMorningRitualEpochDay: Long = 0L,
+    val autoStreakFreezeEnabled: Boolean = true,
+    val smartHabitNudgeEnabled: Boolean = true,
+    val lastSmartNudgeEpochDay: Long = 0L,
+    val onboardingCompleted: Boolean = false
 ) {
     override fun toString(): String =
         "UserSettings(theme=$theme, dailyGoal=$dailyStudyGoalMinutes, hasKey=$hasEncryptedApiKey)"
@@ -386,6 +390,29 @@ data class DistractionEvent(
     val trigger: String = "Phone / Social",
     val sessionTitle: String = "Focus"
 )
+
+data class StreakShieldStatus(
+    val realActiveDays: Int,
+    val availableShields: Int,
+    val maxHeld: Int = 3,
+    val usedFreezeEpochDays: List<Long> = emptyList(),
+    val daysIntoNext: Int = 0,
+    val daysToNext: Int = 7,
+    val repairableEpochDay: Long? = null
+)
+
+data class SmartNudgeInfo(
+    val learned: Boolean,
+    val sampleDays: Int,
+    val habitMinuteOfDay: Int,
+    val safeNudgeMinuteOfDay: Int,
+    val shiftedOutOfQuiet: Boolean,
+    val isQuietNow: Boolean,
+    val quietBlockCount: Int
+) {
+    val habit12h: String get() = RoutineBlock.fmtMins12h(habitMinuteOfDay)
+    val safeNudge12h: String get() = RoutineBlock.fmtMins12h(safeNudgeMinuteOfDay)
+}
 
 data class MonthlyTotal(
     val yearMonth: YearMonth,

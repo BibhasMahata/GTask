@@ -1,11 +1,11 @@
-/* GTask Web App (PWA) v2.20 — Offline-first, zero external runtime dependencies, CSP hardened */
+/* GTask Web App (PWA) v2.21 — Offline-first, zero external runtime dependencies, CSP hardened */
 (() => {
   'use strict';
 
-  const WEB_APP_VERSION = '2.20';
-  const ANDROID_APK_VERSION = '2.20';
-  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.20';
-  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.20/GTask-v2.20-release.apk';
+  const WEB_APP_VERSION = '2.21';
+  const ANDROID_APK_VERSION = '2.21';
+  const APK_RELEASE_URL = 'https://github.com/BibhasMahata/GTask/releases/tag/v2.21';
+  const APK_DIRECT_URL = 'https://github.com/BibhasMahata/GTask/releases/download/v2.21/GTask-v2.21-release.apk';
   const LATEST_RELEASE_API = 'https://api.github.com/repos/BibhasMahata/GTask/releases/latest';
   const WEB_VERSION_MANIFEST = './version.json';
   const REPO_URL = 'https://github.com/BibhasMahata/GTask';
@@ -14,6 +14,13 @@
   const IDB_NAME = 'gtask_crypto_vault';
 
   const APP_UPDATES = [
+    {
+      id: '2.21',
+      ver: 'v2.21',
+      kind: 'new',
+      title: 'Quick Actions, Streak Freeze Shields, Smart Habit Nudges, Undo Everywhere & Feature Tour',
+      desc: '5 medium-impact polish upgrades: Home-screen App Shortcuts & Ctrl+K Quick Launcher, Streak Freeze Shields (earned every 7 active days to protect 1-day slips), Habit-Learned Study Nudges that stay quiet during Sleep & Creator blocks, 5.5s interactive Undo across bulk/delete actions (+ Ctrl+Z), and a 30-second interactive Onboarding Tour.'
+    },
     {
       id: '2.20',
       ver: 'v2.20',
@@ -309,7 +316,11 @@
       lastAnnouncedWebVersion: typeof rawS.lastAnnouncedWebVersion === 'string'
         ? rawS.lastAnnouncedWebVersion.slice(0, 24)
         : '',
-      lastMorningRitualDay: sanitizeDayKey(rawS.lastMorningRitualDay, '')
+      lastMorningRitualDay: sanitizeDayKey(rawS.lastMorningRitualDay, ''),
+      autoStreakFreeze: typeof rawS.autoStreakFreeze === 'boolean' ? rawS.autoStreakFreeze : true,
+      smartHabitNudge: typeof rawS.smartHabitNudge === 'boolean' ? rawS.smartHabitNudge : true,
+      lastSmartNudgeDay: sanitizeDayKey(rawS.lastSmartNudgeDay, ''),
+      onboardingDone: typeof rawS.onboardingDone === 'boolean' ? rawS.onboardingDone : true
     };
 
     const cleanTasks = (Array.isArray(parsed.tasks) ? parsed.tasks : []).slice(0, 5000).map((t, idx) => {
@@ -437,6 +448,12 @@
       };
     }).filter(Boolean);
 
+    const cleanFreezeDays = Array.from(new Set(
+      (Array.isArray(parsed.freezeDays) ? parsed.freezeDays : [])
+        .map(d => sanitizeDayKey(d, ''))
+        .filter(Boolean)
+    )).sort().slice(-365);
+
     return {
       settings: cleanSettings,
       plans: cleanPlans,
@@ -444,7 +461,8 @@
       sessions: cleanSessions,
       routineBlocks: cleanRoutineBlocks,
       doubts: cleanDoubts,
-      distractions: cleanDistractions
+      distractions: cleanDistractions,
+      freezeDays: cleanFreezeDays
     };
   }
 
@@ -673,14 +691,19 @@
         seenUpdateIds: ['2.8', '2.7'],
         lastNotifiedUpdateTag: '',
         lastAnnouncedWebVersion: '',
-        lastMorningRitualDay: ''
+        lastMorningRitualDay: '',
+        autoStreakFreeze: true,
+        smartHabitNudge: true,
+        lastSmartNudgeDay: '',
+        onboardingDone: false
       },
       plans: [],
       tasks: [],
       sessions: [],
       routineBlocks: [],
       doubts: [],
-      distractions: []
+      distractions: [],
+      freezeDays: []
     };
   }
 
@@ -700,6 +723,13 @@
       parsed.routineBlocks = Array.isArray(parsed.routineBlocks) ? parsed.routineBlocks : [];
       parsed.doubts = Array.isArray(parsed.doubts) ? parsed.doubts : [];
       parsed.distractions = Array.isArray(parsed.distractions) ? parsed.distractions : [];
+      parsed.freezeDays = Array.isArray(parsed.freezeDays) ? parsed.freezeDays.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)) : [];
+      // Don't pop first-run onboarding over existing upgrading users who already have data
+      if ((parsed.tasks.length || parsed.plans.length || parsed.sessions.length) && typeof parsed.settings.onboardingDone !== 'boolean') {
+        parsed.settings.onboardingDone = true;
+      } else if (parsed.tasks.length || parsed.plans.length || parsed.sessions.length) {
+        parsed.settings.onboardingDone = true;
+      }
       return parsed;
     } catch {
       return createSeedState();
@@ -802,7 +832,8 @@
     selectedMilestoneIdx: 0,
     cardSlot: 0,
     shareVibe: 0,
-    modal: null,          // null | 'quickAdd' | 'logTime' | 'sharePass' | 'liveCity' | 'qrBeam' | 'incomingBeam' | 'confirmClear' | 'morningRitual' | 'routineEditor' | 'postFocus'
+    tourStep: 0,
+    modal: null,          // null | 'quickAdd' | 'logTime' | 'sharePass' | 'liveCity' | 'qrBeam' | 'incomingBeam' | 'confirmClear' | 'morningRitual' | 'routineEditor' | 'postFocus' | 'onboardingTour' | 'quickActions'
     ritualLeftoverMode: 'autofit', // 'autofit' | 'spread' | 'keep'
     doubtFilter: 'open',  // 'open' | 'resolved'
     postFocus: null,      // { sessionId, title, subject, secs, distractions }
@@ -1279,11 +1310,68 @@
   }
 
   /* ==================== ANALYTICS & STREAK COMPUTATIONS ==================== */
-  function getActiveDaySet() {
+  function getRealActiveDaySet() {
     const set = new Set();
     DB.sessions.forEach(s => { if ((s.secs || 0) >= 60) set.add(s.dayKey); });
     DB.tasks.forEach(t => { if (t.done && t.dueDay) set.add(t.dueDay); });
     return set;
+  }
+
+  function getActiveDaySet() {
+    const set = getRealActiveDaySet();
+    (DB.freezeDays || []).forEach(d => { if (/^\d{4}-\d{2}-\d{2}$/.test(d)) set.add(d); });
+    return set;
+  }
+
+  function computeStreakShieldStatus() {
+    const realSet = getRealActiveDaySet();
+    const freezeSet = new Set((DB.freezeDays || []).filter(d => !realSet.has(d)));
+    const realCount = realSet.size;
+    const earnedTotal = Math.floor(realCount / 7);
+    const usedCount = freezeSet.size;
+    const available = Math.max(0, Math.min(3, earnedTotal - usedCount));
+    const daysIntoNext = realCount % 7;
+    const daysToNext = 7 - daysIntoNext;
+
+    // Find most recent unprotected 1-day missed gap in the last 7 days where prior day was active
+    const today = toDayKey();
+    const effective = getActiveDaySet();
+    let repairableDay = '';
+    for (let back = 1; back <= 7; back++) {
+      const cand = addDays(today, -back);
+      if (!effective.has(cand) && effective.has(addDays(cand, -1))) {
+        repairableDay = cand;
+        break;
+      }
+    }
+
+    return {
+      realCount,
+      earnedTotal,
+      usedCount,
+      available,
+      maxHeld: 3,
+      daysIntoNext,
+      daysToNext,
+      freezeDays: Array.from(freezeSet).sort().reverse(),
+      repairableDay
+    };
+  }
+
+  function autoProtectStreakWithFreezeIfNeeded() {
+    if (DB.settings.autoStreakFreeze === false) return false;
+    const st = computeStreakShieldStatus();
+    if (st.available <= 0) return false;
+    const today = toDayKey();
+    const yesterday = addDays(today, -1);
+    const twoDaysAgo = addDays(today, -2);
+    const effective = getActiveDaySet();
+    if (!effective.has(yesterday) && effective.has(twoDaysAgo)) {
+      DB.freezeDays = Array.from(new Set([...(DB.freezeDays || []), yesterday]));
+      saveState();
+      return true;
+    }
+    return false;
   }
 
   function computeCurrentStreak() {
@@ -1701,6 +1789,82 @@
     };
   }
 
+  function computeSmartStudyNudge(now = new Date()) {
+    const today = toDayKey(now);
+    const yesterday = addDays(today, -1);
+    const cut14 = addDays(today, -13);
+    const dayFirstMap = new Map();
+    (DB.sessions || []).forEach(s => {
+      if ((s.secs || 0) < 300 || !s.startMs || !s.dayKey || s.dayKey < cut14) return;
+      const dt = new Date(s.startMs);
+      const mins = dt.getHours() * 60 + dt.getMinutes();
+      if (!dayFirstMap.has(s.dayKey) || mins < dayFirstMap.get(s.dayKey)) {
+        dayFirstMap.set(s.dayKey, mins);
+      }
+    });
+    const firstMins = Array.from(dayFirstMap.values()).sort((a, b) => a - b);
+    const learned = firstMins.length >= 2;
+    const habitMins = learned
+      ? firstMins[Math.floor(firstMins.length / 2)]
+      : (firstMins.length === 1 ? firstMins[0] : 930); // default 3:30 PM
+    const rawNudgeMins = (habitMins - 5 + 1440) % 1440;
+
+    // Build quiet-hours mask from enabled Sleep & Creator/Work RoutineBlocks
+    const quietMask = new Uint8Array(1440);
+    const todayBit = dayOfWeekBit(today);
+    const yestBit = dayOfWeekBit(yesterday);
+    let quietBlockCount = 0;
+    (DB.routineBlocks || []).forEach(b => {
+      if (!b || !b.enabled || (b.category !== 'sleep' && b.category !== 'work')) return;
+      const mask = (Number(b.daysMask) || 127) & 127;
+      const st = ((Math.round(Number(b.startMins) || 0) % 1440) + 1440) % 1440;
+      const en = ((Math.round(Number(b.endMins) || 0) % 1440) + 1440) % 1440;
+      if (st === en) return;
+      if ((mask & (1 << todayBit)) !== 0) {
+        quietBlockCount++;
+        if (st < en) {
+          for (let m = st; m < en; m++) quietMask[m] = 1;
+        } else {
+          for (let m = st; m < 1440; m++) quietMask[m] = 1;
+        }
+      }
+      if (st > en && (mask & (1 << yestBit)) !== 0) {
+        for (let m = 0; m < en; m++) quietMask[m] = 1;
+      }
+    });
+
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const isQuietNow = quietMask[nowMins] === 1;
+    let safeNudgeMins = rawNudgeMins;
+    let shiftedOutOfQuiet = false;
+    if (quietMask[safeNudgeMins] === 1) {
+      let guard = 0;
+      while (quietMask[safeNudgeMins] === 1 && guard < 1440) {
+        safeNudgeMins = (safeNudgeMins + 1) % 1440;
+        guard++;
+      }
+      if (guard < 1440) {
+        const padded = (safeNudgeMins + 5) % 1440;
+        if (quietMask[padded] === 0) safeNudgeMins = padded;
+        shiftedOutOfQuiet = true;
+      }
+    }
+
+    return {
+      learned,
+      sampleDays: firstMins.length,
+      habitMins,
+      habit12: fmtClock12(habitMins),
+      rawNudgeMins,
+      safeNudgeMins,
+      safeNudge24: fmtClock24(safeNudgeMins),
+      safeNudge12: fmtClock12(safeNudgeMins),
+      shiftedOutOfQuiet,
+      isQuietNow,
+      quietBlockCount
+    };
+  }
+
   /* ==================== WEB AUDIO SYNTHESIZER (ALARMS & TACTILE HAPTICS) ==================== */
   let audioCtx = null;
   let alarmLoopTimer = null;
@@ -1823,24 +1987,99 @@
     toast(kind === 'down' ? 'Vibrated once · Focus started' : 'Vibrated twice · Focus paused');
   }
 
-  /* ==================== CONFETTI & TOAST ==================== */
+  /* ==================== UNDO ENGINE, CONFETTI & TOAST ==================== */
   let toastTimer = null;
-  function toast(msg) {
+  let pendingUndoFn = null;
+
+  function captureUndoSnapshot() {
+    try {
+      return JSON.stringify({
+        plans: DB.plans,
+        tasks: DB.tasks,
+        sessions: DB.sessions,
+        routineBlocks: DB.routineBlocks,
+        doubts: DB.doubts,
+        distractions: DB.distractions,
+        freezeDays: DB.freezeDays,
+        lastMorningRitualDay: DB.settings.lastMorningRitualDay
+      });
+    } catch {
+      return '';
+    }
+  }
+
+  function restoreUndoSnapshot(snapStr) {
+    if (!snapStr) return false;
+    try {
+      const snap = JSON.parse(snapStr);
+      DB.plans = snap.plans || [];
+      DB.tasks = snap.tasks || [];
+      DB.sessions = snap.sessions || [];
+      DB.routineBlocks = snap.routineBlocks || [];
+      DB.doubts = snap.doubts || [];
+      DB.distractions = snap.distractions || [];
+      DB.freezeDays = snap.freezeDays || [];
+      if (typeof snap.lastMorningRitualDay === 'string') {
+        DB.settings.lastMorningRitualDay = snap.lastMorningRitualDay;
+      }
+      saveState();
+      render();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function toastWithUndo(msg, snapStr) {
+    if (!snapStr) { toast(msg); return; }
+    toast(msg, {
+      onUndo: () => {
+        if (restoreUndoSnapshot(snapStr)) {
+          toast('↺ Action undone');
+        }
+      }
+    });
+  }
+
+  function executeLastUndo() {
+    if (typeof pendingUndoFn === 'function') {
+      const fn = pendingUndoFn;
+      pendingUndoFn = null;
+      fn();
+      return true;
+    }
+    return false;
+  }
+
+  function toast(msg, opts = {}) {
     const host = $('toast-host');
     if (!host) return;
     if (toastTimer) {
       clearTimeout(toastTimer);
       toastTimer = null;
     }
+    pendingUndoFn = typeof opts.onUndo === 'function' ? opts.onUndo : null;
     host.innerHTML = '';
     const el = document.createElement('div');
     el.className = 'toast-msg';
-    el.textContent = msg;
+    const span = document.createElement('span');
+    span.textContent = msg;
+    el.appendChild(span);
+    if (pendingUndoFn) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-undo-btn';
+      btn.dataset.action = 'trigger-toast-undo';
+      btn.textContent = 'Undo';
+      el.appendChild(btn);
+    }
     host.appendChild(el);
+    const stayMs = pendingUndoFn ? 5500 : 2500;
     toastTimer = setTimeout(() => {
       el.remove();
       toastTimer = null;
-    }, 2400);
+      pendingUndoFn = null;
+    }, stayMs);
   }
 
   function paperPop(clientX, clientY) {
@@ -2916,7 +3155,10 @@
             </div>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button data-action="open-quick-actions" class="btn-ghost" title="Quick Actions (Ctrl+K)" style="padding:7px 11px;font-size:12.5px">
+            ⚡ Quick
+          </button>
           <a href="${APK_RELEASE_URL}" target="_blank" rel="noopener noreferrer" class="btn-soft" style="padding:8px 12px;font-size:12.5px">
             ${IC.dl}<span>Android APK</span>
           </a>
@@ -2929,11 +3171,16 @@
         <!-- Left summary column -->
         <div style="display:flex;flex-direction:column;gap:13px">
           <div class="arc-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <span style="font-size:15.5px;font-weight:700">${doneToday} of ${todayTasks.length} done today</span>
-              <button data-action="open-sub" data-sub="streak" class="pill" style="background:var(--accSoft);color:var(--acc);padding:5px 11px;font-size:12.5px">
-                ${liveFlame(16)}<span>${streakDays}-day streak</span>
-              </button>
+              ${(() => {
+                const sh = computeStreakShieldStatus();
+                return `
+                  <button data-action="open-sub" data-sub="streak" class="pill" style="background:var(--accSoft);color:var(--acc);padding:5px 11px;font-size:12.5px">
+                    ${liveFlame(16)}<span>${streakDays}-day streak${(sh.available > 0 || sh.usedCount > 0) ? ` · 🛡️ ${sh.available}` : ''}</span>
+                  </button>
+                `;
+              })()}
             </div>
             <div style="margin-top:12px">${wavyBar(todayTasks.length ? (doneToday / todayTasks.length) * 100 : 0, 'var(--ok)')}</div>
             ${activePlan ? (() => {
@@ -3069,15 +3316,22 @@
                 <button data-action="set-filter" data-filter="${f}" class="chip ${UI.filter === f ? 'on' : ''}">${f}</button>
               `).join('')}
             </div>
-            <button data-action="open-quick-add" class="btn-soft" style="padding:8px 13px;font-size:13px;flex-shrink:0">+ Add</button>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+              ${UI.filter === 'Done' && filtered.length ? `<button data-action="clear-done-tasks" class="btn-ghost" style="padding:8px 11px;font-size:12.5px;color:var(--warn)">Clear done</button>` : ''}
+              <button data-action="open-quick-add" class="btn-soft" style="padding:8px 13px;font-size:13px">+ Add</button>
+            </div>
           </div>
 
           <div class="arc-card" style="padding:6px 14px">
             ${(() => {
               if (!filtered.length) {
                 return `
-                  <div style="padding:32px 12px;text-align:center;color:var(--mute);font-size:14px">
-                    Nothing in <b>${esc(UI.filter)}</b> right now. Click <b>+ Add</b> to create a task.
+                  <div style="padding:28px 12px;text-align:center;color:var(--mute);font-size:14px">
+                    <div>Nothing in <b>${esc(UI.filter)}</b> right now. Click <b>+ Add</b> to create a task.</div>
+                    <div style="margin-top:12px;display:flex;justify-content:center;gap:8px;flex-wrap:wrap">
+                      <button data-action="open-quick-actions" class="btn-soft" style="font-size:12.5px;padding:7px 12px">⚡ Quick Actions</button>
+                      <button data-action="open-onboarding-tour" class="btn-ghost" style="font-size:12.5px;padding:7px 12px">✨ 30-Sec Feature Tour</button>
+                    </div>
                   </div>
                 `;
               }
@@ -4063,9 +4317,12 @@
                 <span style="font-size:12px;color:var(--mute)">Tap any square</span>
               </div>
               <div class="heatmap-grid" style="margin:10px 0">
-                ${cells35.map(c => `
-                  <button data-action="open-day" data-day="${c.dKey}" title="${c.dKey}: ${c.mins} min" class="heat-cell" style="background:${hc[c.lvl]}"></button>
-                `).join('')}
+                ${cells35.map(c => {
+                  const shielded = (DB.freezeDays || []).includes(c.dKey);
+                  return `
+                    <button data-action="open-day" data-day="${c.dKey}" title="${c.dKey}: ${c.mins} min${shielded ? ' · 🛡️ Streak Shield protected' : ''}" class="heat-cell" style="background:${hc[c.lvl]};${shielded ? 'box-shadow:inset 0 0 0 2px #38BDF8;' : ''}"></button>
+                  `;
+                }).join('')}
               </div>
               <div style="display:flex;align-items:center;justify-content:flex-end;gap:5px;font-size:11px;color:var(--mute)">
                 <span>Less</span>
@@ -4387,6 +4644,42 @@
         </div>
 
         <div style="display:flex;flex-direction:column;gap:14px">
+          ${(() => {
+            const sh = computeStreakShieldStatus();
+            const autoOn = DB.settings.autoStreakFreeze !== false;
+            return `
+              <div class="arc-card" style="border-color:#38BDF855">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <div style="font-size:15.5px;font-weight:800">🛡️ Streak Freeze Shields</div>
+                  <span class="pill" style="background:rgba(56,189,248,.16);color:#38BDF8;font-weight:800">
+                    ${sh.available} / ${sh.maxHeld} Ready
+                  </span>
+                </div>
+                <div style="font-size:12.5px;color:var(--mute);margin-top:4px;line-height:1.45">
+                  Earn 1 shield every 7 real study days (<b>${sh.daysIntoNext}/7</b> toward next). Protects a 1-day missed slip without adding fake study hours.
+                </div>
+                <div style="margin-top:10px">${wavyBar((sh.daysIntoNext / 7) * 100, '#38BDF8')}</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:11px;padding-top:10px;border-top:1px solid var(--line)">
+                  <div>
+                    <div style="font-size:13px;font-weight:700">Auto-protect 1-day slip</div>
+                    <div style="font-size:11.5px;color:var(--mute)">Spends 1 shield automatically if yesterday was missed</div>
+                  </div>
+                  <button data-action="toggle-auto-freeze" class="switch ${autoOn ? 'on' : ''}" aria-label="Toggle auto streak shield"></button>
+                </div>
+                ${sh.repairableDay && sh.available > 0 ? `
+                  <button data-action="repair-streak-day" data-day="${esc(sh.repairableDay)}" class="btn-pri" style="width:100%;margin-top:10px">
+                    🛡️ Repair Missed Day (${esc(formatHumanDate(sh.repairableDay))})
+                  </button>
+                ` : ''}
+                ${sh.freezeDays.length ? `
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+                    ${sh.freezeDays.slice(0, 5).map(d => `<span class="pill" style="background:rgba(56,189,248,.14);color:#38BDF8;font-size:11px">🛡️ ${esc(formatHumanDate(d))}</span>`).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          })()}
+
           ${nextM ? `
             <div class="arc-card">
               <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-bottom:8px">
@@ -4587,10 +4880,40 @@
               <button data-action="test-alarm" class="btn-soft" style="flex:1">Test full-screen alarm</button>
               <button data-action="request-notif-perm" class="btn-ghost" style="flex:1">Allow browser notifications</button>
             </div>
+            ${(() => {
+              const nudge = computeSmartStudyNudge();
+              const on = s.smartHabitNudge !== false;
+              return `
+                <div style="padding-top:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+                    <div>
+                      <div style="font-size:13.5px;font-weight:700">🧠 Smart Habit Nudge &amp; Quiet Hours</div>
+                      <div style="font-size:11.5px;color:var(--mute)">Nudges 5m before your usual focus slot · Silent during Sleep &amp; Work blocks</div>
+                    </div>
+                    <button data-action="toggle-smart-nudge" class="switch ${on ? 'on' : ''}" aria-label="Toggle smart habit nudge"></button>
+                  </div>
+                  <div style="font-size:12px;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--line);color:var(--mute);line-height:1.4">
+                    ${nudge.learned ? `Learned median start <b>${esc(nudge.habit12)}</b> (${nudge.sampleDays}d)` : 'Default slot (auto-learns after 2+ study days)'} → Next nudge: <b style="color:var(--acc)">${esc(nudge.safeNudge12)}</b>${nudge.shiftedOutOfQuiet ? ' <span style="color:var(--ok)">(shifted past Quiet Window)</span>' : ''}${nudge.quietBlockCount ? ` · Quiet in ${nudge.quietBlockCount} block${nudge.quietBlockCount === 1 ? '' : 's'}${nudge.isQuietNow ? ' (Quiet right now)' : ''}` : ''}
+                  </div>
+                </div>
+              `;
+            })()}
           </div>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:14px">
+          <!-- Feature #6 & #10: Quick Actions Launcher & 30-Sec Feature Tour -->
+          <div class="arc-card" style="display:flex;flex-direction:column;gap:10px">
+            <div class="section-label" style="margin-top:0">Quick Launcher &amp; Feature Tour</div>
+            <div style="font-size:12.5px;color:var(--mute)">
+              Press <b>Ctrl+K</b> anytime to jump straight into Focus, Morning Ritual, QR Sync, or Routine Slots — and press <b>Ctrl+Z</b> or tap <b>Undo</b> on any toast to revert accidental edits.
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button data-action="open-quick-actions" class="btn-pri" style="flex:1">⚡ Quick Actions (Ctrl+K)</button>
+              <button data-action="open-onboarding-tour" class="btn-soft" style="flex:1">✨ 30-Sec Feature Tour</button>
+            </div>
+          </div>
+
           <!-- Feature #2 & #3: Routine-Aware Life Blocks & Auto-Scheduling -->
           <div class="arc-card" style="display:flex;flex-direction:column;gap:10px">
             <div class="section-label" style="margin-top:0">Routine Life Blocks &amp; Auto-Scheduler</div>
@@ -5062,6 +5385,110 @@
           </div>
         </div>
       `;
+    } else if (UI.modal === 'quickActions') {
+      const sh = computeStreakShieldStatus();
+      const openDoubts = (DB.doubts || []).filter(d => !d.resolved).length;
+      const items = [
+        { id: 'focus', icon: '🎯', title: 'Start Focus Session', sub: 'Open Focus Dial, Ambient/YouTube Music Island & Distraction Log' },
+        { id: 'add', icon: '➕', title: 'Add New Task', sub: 'Schedule a timestamped task or alarm for today' },
+        { id: 'ritual', icon: '☀️', title: '2-Min Morning Planning Ritual', sub: 'Handle carryovers & fit study blocks around your daily routine' },
+        { id: 'routine', icon: '🕒', title: 'Routine Life Blocks & Auto-Fit', sub: 'Edit Sleep, Meals, Writing & Editing windows + 1-tap slot fit' },
+        { id: 'doubts', icon: '❓', title: `Doubts Inbox${openDoubts ? ` (${openDoubts} open)` : ''}`, sub: 'Review parked study questions or turn one into a 25m task' },
+        { id: 'qr', icon: '📷', title: 'Quick-Beam Offline QR Sync', sub: 'Beam tasks, plans & streaks between Phone and Laptop offline' },
+        { id: 'shields', icon: '🛡️', title: `Streak Freeze Shields (${sh.available}/${sh.maxHeld})`, sub: 'Check shield progress, auto-protect slips, or export collector pass' },
+        { id: 'tour', icon: '✨', title: '30-Sec Interactive Feature Tour', sub: 'Walk through Focus, Course Forecasting, Routine Auto-Fit & Sync' }
+      ];
+      layer.innerHTML = `
+        <div class="modal-sheet" style="max-width:480px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+            <div>
+              <div style="font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--acc)">QUICK LAUNCHER · CTRL+K</div>
+              <div style="font-size:18.5px;font-weight:800">⚡ Jump anywhere in 1 tap</div>
+            </div>
+            <button data-action="close-modal" class="btn-ghost" style="padding:5px 11px;font-size:12px">Close</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:7px">
+            ${items.map(it => `
+              <button data-action="qa-run" data-qa="${it.id}" style="width:100%;text-align:left;padding:10px 12px;border-radius:13px;background:var(--bg);border:1px solid var(--line);display:flex;align-items:center;gap:11px">
+                <span style="font-size:19px;width:34px;height:34px;border-radius:10px;background:var(--accSoft);display:flex;align-items:center;justify-content:center;flex-shrink:0">${it.icon}</span>
+                <span style="min-width:0;flex:1">
+                  <span style="display:block;font-size:13.5px;font-weight:800;color:var(--ink)">${esc(it.title)}</span>
+                  <span style="display:block;font-size:11.5px;color:var(--mute);margin-top:1px">${esc(it.sub)}</span>
+                </span>
+                <span style="color:var(--mute);font-weight:800">›</span>
+              </button>
+            `).join('')}
+          </div>
+          <div style="margin-top:10px;font-size:11.5px;color:var(--mute);text-align:center">
+            Tip: Installed PWA &amp; Android home-screen icons also support long-press shortcuts · Press <b>Ctrl+Z</b> to undo bulk edits
+          </div>
+        </div>
+      `;
+    } else if (UI.modal === 'onboardingTour') {
+      const step = Math.max(0, Math.min(2, UI.tourStep || 0));
+      const slides = [
+        {
+          tag: 'STEP 1 OF 3 · DEEP FOCUS & FLOW',
+          icon: '🎯',
+          title: 'Flip to Focus, Music Island & Doubts Inbox',
+          desc: 'Start any study block in the distraction-free Focus Dial. Flip face-down on Android (or hit Spacebar on Web) to start the clock automatically.',
+          bullets: [
+            '🎵 Built-in draggable Dynamic Music Island (Ambient soundscapes + YouTube)',
+            '⚡ 1-tap "Got distracted" logger tracks your Focus Purity & worst hours',
+            '📝 Post-Focus reflection parks tough questions straight into your Doubts Inbox'
+          ]
+        },
+        {
+          tag: 'STEP 2 OF 3 · SMART COURSE & HUMAN SCHEDULING',
+          icon: '☀️',
+          title: 'Course Expiry Forecast & Routine Auto-Fit',
+          desc: 'Import any Markdown/.docx syllabus or course plan and pin its expiry deadline — GTask forecasts your exact finish date and daily lecture pace.',
+          bullets: [
+            '🕒 Save fixed Life Blocks (Sleep, Meals, Night Writing, YouTube Editing) once',
+            '☀️ 2-Minute Morning Ritual places study blocks strictly into your real free windows',
+            '🧠 Smart Habit Nudge reminds you 5m before your usual focus time & stays silent in Quiet Hours'
+          ]
+        },
+        {
+          tag: 'STEP 3 OF 3 · OFFLINE PRIVACY, SHIELDS & WIDGETS',
+          icon: '🛡️',
+          title: '100% Local-First, QR Sync & Streak Shields',
+          desc: 'Zero accounts, zero cloud servers, zero tracking. Everything lives privately on your device with instant Undo on every bulk or delete action.',
+          bullets: [
+            '📷 Quick-Beam QR Sync transfers plans, tasks & streaks between Phone ↔ Laptop offline',
+            '🛡️ Earn 1 Streak Freeze Shield every 7 active days to protect 1-day real-life slips',
+            '⚡ Press Ctrl+K (or long-press the app icon) anytime for instant Quick Actions'
+          ]
+        }
+      ];
+      const cur = slides[step];
+      layer.innerHTML = `
+        <div class="modal-sheet" style="max-width:490px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+            <span class="pill" style="background:var(--accSoft);color:var(--acc);font-size:11px;font-weight:800">${esc(cur.tag)}</span>
+            <button data-action="finish-onboarding-tour" class="btn-ghost" style="padding:5px 11px;font-size:12px">Skip tour</button>
+          </div>
+          <div style="padding:16px;border-radius:16px;background:var(--bg);border:1px solid var(--line)">
+            <div style="width:48px;height:48px;border-radius:15px;background:var(--accSoft);display:flex;align-items:center;justify-content:center;font-size:24px;margin-bottom:10px">${cur.icon}</div>
+            <div style="font-size:19px;font-weight:900;line-height:1.25">${esc(cur.title)}</div>
+            <div style="font-size:13px;color:var(--mute);margin-top:6px;line-height:1.45">${esc(cur.desc)}</div>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+              ${cur.bullets.map(b => `<div style="font-size:12.5px;font-weight:600;line-height:1.4">${esc(b)}</div>`).join('')}
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px">
+            <div style="display:flex;gap:6px;align-items:center">
+              ${[0, 1, 2].map(i => `<button data-action="tour-step" data-step="${i}" aria-label="Slide ${i + 1}" style="height:8px;width:${i === step ? '24px' : '8px'};border-radius:999px;background:${i === step ? 'var(--acc)' : 'var(--line)'};transition:all .2s"></button>`).join('')}
+            </div>
+            <div style="display:flex;gap:8px">
+              ${step > 0 ? `<button data-action="tour-step" data-step="${step - 1}" class="btn-ghost" style="padding:8px 14px">Back</button>` : ''}
+              ${step < 2
+                ? `<button data-action="tour-step" data-step="${step + 1}" class="btn-pri" style="padding:8px 16px">Next →</button>`
+                : `<button data-action="finish-onboarding-tour" class="btn-pri" style="padding:8px 16px">Start Using GTask ✨</button>`}
+            </div>
+          </div>
+        </div>
+      `;
     }
   }
 
@@ -5220,6 +5647,113 @@
     const act = el.dataset.action;
 
     switch (act) {
+      case 'trigger-toast-undo':
+        executeLastUndo();
+        break;
+
+      case 'open-quick-actions':
+        UI.modal = 'quickActions';
+        render();
+        break;
+
+      case 'qa-run': {
+        const qa = el.dataset.qa;
+        UI.modal = null;
+        if (qa === 'focus') {
+          UI.sub = null;
+          UI.tab = 'focus';
+        } else if (qa === 'add') {
+          UI.sub = null;
+          UI.tab = 'today';
+          UI.modal = 'quickAdd';
+          render();
+          setTimeout(() => $('qa-title')?.focus(), 40);
+          break;
+        } else if (qa === 'ritual') {
+          UI.sub = null;
+          UI.tab = 'today';
+          UI.modal = 'morningRitual';
+        } else if (qa === 'routine') {
+          UI.modal = 'routineEditor';
+        } else if (qa === 'doubts') {
+          UI.sub = null;
+          UI.tab = 'focus';
+          UI.doubtFilter = 'open';
+          render();
+          setTimeout(() => $('doubts-inbox-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40);
+          break;
+        } else if (qa === 'qr') {
+          UI.qrTab = 'show';
+          UI.modal = 'qrBeam';
+        } else if (qa === 'shields') {
+          UI.sub = 'streak';
+        } else if (qa === 'tour') {
+          UI.tourStep = 0;
+          UI.modal = 'onboardingTour';
+        }
+        render();
+        break;
+      }
+
+      case 'open-onboarding-tour':
+        UI.tourStep = 0;
+        UI.modal = 'onboardingTour';
+        render();
+        break;
+
+      case 'tour-step':
+        UI.tourStep = Math.max(0, Math.min(2, Number(el.dataset.step) || 0));
+        render();
+        break;
+
+      case 'finish-onboarding-tour':
+        DB.settings.onboardingDone = true;
+        saveState();
+        UI.modal = null;
+        render();
+        break;
+
+      case 'toggle-auto-freeze':
+        DB.settings.autoStreakFreeze = !(DB.settings.autoStreakFreeze !== false);
+        saveState();
+        render();
+        toast(DB.settings.autoStreakFreeze ? 'Auto Streak Shield enabled' : 'Auto Streak Shield paused');
+        break;
+
+      case 'repair-streak-day': {
+        const day = String(el.dataset.day || '');
+        const sh = computeStreakShieldStatus();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || sh.available <= 0) {
+          toast('No Streak Shield available right now');
+          break;
+        }
+        const snap = captureUndoSnapshot();
+        DB.freezeDays = Array.from(new Set([...(DB.freezeDays || []), day]));
+        saveState();
+        paperPop(e.clientX, e.clientY);
+        render();
+        toastWithUndo(`🛡️ Streak Shield protected ${formatHumanDate(day)}!`, snap);
+        break;
+      }
+
+      case 'toggle-smart-nudge':
+        DB.settings.smartHabitNudge = !(DB.settings.smartHabitNudge !== false);
+        saveState();
+        render();
+        toast(DB.settings.smartHabitNudge ? 'Smart Habit Nudge & Quiet Hours enabled' : 'Smart Habit Nudge turned off');
+        break;
+
+      case 'clear-done-tasks': {
+        const doneCount = DB.tasks.filter(t => t.done).length;
+        if (!doneCount) { toast('No completed tasks to clear'); break; }
+        const snap = captureUndoSnapshot();
+        DB.tasks = DB.tasks.filter(t => !t.done);
+        saveState();
+        render();
+        toastWithUndo(`Cleared ${doneCount} completed task${doneCount === 1 ? '' : 's'}`, snap);
+        break;
+      }
+
       case 'toggle-notif':
         UI.notif.open = !UI.notif.open;
         render();
@@ -5271,6 +5805,7 @@
         break;
 
       case 'commit-morning-ritual': {
+        const snap = captureUndoSnapshot();
         const today = toDayKey();
         if (UI.ritualLeftoverMode === 'spread') {
           const missed = DB.tasks.filter(t => !t.done && t.dueDay < today).sort((a, b) => a.dueDay.localeCompare(b.dueDay));
@@ -5302,7 +5837,7 @@
         paperPop(e.clientX, e.clientY);
         render();
         const todayCnt = res.placements.filter(p => p.dueDay === today).length;
-        toast(`Locked in today's plan (${todayCnt} study block${todayCnt === 1 ? '' : 's'} fitted to free slots)!`);
+        toastWithUndo(`Locked in today's plan (${todayCnt} study block${todayCnt === 1 ? '' : 's'} fitted to free slots)!`, snap);
         break;
       }
 
@@ -5352,19 +5887,25 @@
         break;
       }
 
-      case 'delete-routine-block':
+      case 'delete-routine-block': {
+        const snap = captureUndoSnapshot();
         DB.routineBlocks = (DB.routineBlocks || []).filter(b => b.id !== Number(el.dataset.id));
         saveState();
         render();
+        toastWithUndo('Routine block removed', snap);
         break;
+      }
 
       case 'auto-fit-routine-now': {
+        const snap = captureUndoSnapshot();
         const res = previewOrApplyRoutineAutoSchedule({ apply: true, includeOverdue: true, capPerDayToGoal: true });
         if (UI.modal === 'routineEditor') UI.modal = null;
         render();
-        toast(res.placements.length
-          ? `Auto-scheduled ${res.placements.length} task${res.placements.length === 1 ? '' : 's'} into free study slots!`
-          : 'All pending tasks are already fitted cleanly!');
+        if (res.placements.length) {
+          toastWithUndo(`Auto-scheduled ${res.placements.length} task${res.placements.length === 1 ? '' : 's'} into free study slots!`, snap);
+        } else {
+          toast('All pending tasks are already fitted cleanly!');
+        }
         break;
       }
 
@@ -5443,11 +5984,14 @@
         break;
       }
 
-      case 'delete-doubt':
+      case 'delete-doubt': {
+        const snap = captureUndoSnapshot();
         DB.doubts = (DB.doubts || []).filter(x => x.id !== Number(el.dataset.id));
         saveState();
         render();
+        toastWithUndo('Doubt deleted', snap);
         break;
+      }
 
       case 'save-post-focus': {
         const pf = UI.postFocus;
@@ -5604,20 +6148,23 @@
         render();
         break;
 
-      case 'delete-task':
+      case 'delete-task': {
+        const snap = captureUndoSnapshot();
         DB.tasks = DB.tasks.filter(x => x.id !== Number(el.dataset.id));
         saveState();
         UI.sub = null;
         render();
-        toast('Task deleted');
+        toastWithUndo('Task deleted', snap);
         break;
+      }
 
       case 'move-overdue': {
+        const snap = captureUndoSnapshot();
         const today = toDayKey();
         DB.tasks.forEach(t => { if (t.dueDay < today && !t.done) t.dueDay = today; });
         saveState();
         render();
-        toast('Overdue tasks moved to today');
+        toastWithUndo('Overdue tasks moved to today', snap);
         break;
       }
 
@@ -5627,6 +6174,7 @@
         const pid = el.dataset.id ? Number(el.dataset.id) : null;
         const cands = DB.tasks.filter(t => !t.done && (pid === null || t.planId === pid));
         if (!cands.length) { toast('No pending blocks to shift'); break; }
+        const snap = captureUndoSnapshot();
         const planSkipSun = new Map(DB.plans.map(p => [p.id, p.keepSundaysFree !== false]));
         const skipSundayIfNeeded = (dayStr, taskPlanId) => {
           const skip = taskPlanId ? (planSkipSun.get(taskPlanId) ?? false) : false;
@@ -5662,7 +6210,7 @@
         }
         saveState();
         render();
-        toast(`Shifted ${cands.length} pending study blocks forward cleanly`);
+        toastWithUndo(`Shifted ${cands.length} pending study blocks forward cleanly`, snap);
         break;
       }
 
@@ -5674,6 +6222,7 @@
           .filter(t => !t.done && t.dueDay < today && (pid === null || t.planId === pid))
           .sort((a, b) => a.dueDay.localeCompare(b.dueDay));
         if (!missed.length) { toast('No overdue tasks to spread'); break; }
+        const snap = captureUndoSnapshot();
         const planSkipSun = new Map(DB.plans.map(p => [p.id, p.keepSundaysFree !== false]));
         const buildSlots = skipSun => {
           const slots = [];
@@ -5693,7 +6242,7 @@
         });
         saveState();
         render();
-        toast(`Balanced ${missed.length} overdue blocks across the next 3 study days`);
+        toastWithUndo(`Balanced ${missed.length} overdue blocks across the next 3 study days`, snap);
         break;
       }
 
@@ -5821,11 +6370,12 @@
 
       case 'accept-incoming-beam': {
         if (!UI.incomingBeamCode) { UI.modal = null; render(); break; }
+        const snap = captureUndoSnapshot();
         importQuickBeamOrJsonWeb(UI.incomingBeamCode).then(msg => {
           UI.incomingBeamCode = '';
           UI.modal = null;
           render();
-          toast(msg);
+          toastWithUndo(msg, snap);
         }).catch(err => toast(err.message || 'Invalid sync bundle'));
         break;
       }
@@ -5833,10 +6383,11 @@
       case 'import-quick-beam': {
         const raw = ($('qr-beam-input')?.value || '').trim();
         if (!raw) { toast('Paste a GTASK1 code, #beam link, or .gtask JSON first'); break; }
+        const snap = captureUndoSnapshot();
         importQuickBeamOrJsonWeb(raw).then(msg => {
           UI.modal = null;
           render();
-          toast(msg);
+          toastWithUndo(msg, snap);
         }).catch(err => toast(err.message || 'Invalid sync code'));
         break;
       }
@@ -6054,13 +6605,14 @@
         break;
 
       case 'delete-plan': {
+        const snap = captureUndoSnapshot();
         const pid = Number(el.dataset.id);
         DB.plans = DB.plans.filter(p => p.id !== pid);
         DB.tasks = DB.tasks.filter(t => t.planId !== pid);
         saveState();
         UI.sub = null;
         render();
-        toast('Plan deleted');
+        toastWithUndo('Plan deleted', snap);
         break;
       }
 
@@ -6544,7 +7096,16 @@
 
       case 'execute-clear-all':
         await CryptoVault.clearSecret();
-        DB = { settings: createSeedState().settings, plans: [], tasks: [], sessions: [] };
+        DB = {
+          settings: { ...createSeedState().settings, onboardingDone: true },
+          plans: [],
+          tasks: [],
+          sessions: [],
+          routineBlocks: [],
+          doubts: [],
+          distractions: [],
+          freezeDays: []
+        };
         saveState();
         UI.modal = null;
         UI.sub = null;
@@ -6605,10 +7166,22 @@
     }
   });
 
-  // Keyboard shortcut for Focus Dial (Spacebar toggles flip down / pick up, Escape closes modal/popover)
+  // Keyboard shortcuts (Ctrl+K Quick Actions, Ctrl+Z Undo, Spacebar Focus flip, Escape closes modal/popover)
   document.addEventListener('keydown', e => {
     const activeTag = (document.activeElement && document.activeElement.tagName) || '';
     const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      UI.modal = UI.modal === 'quickActions' ? null : 'quickActions';
+      render();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !isTyping) {
+      if (executeLastUndo()) {
+        e.preventDefault();
+        return;
+      }
+    }
     if (e.key === 'Enter' && document.activeElement && document.activeElement.id === 'doubt-new-q') {
       e.preventDefault();
       document.querySelector('[data-action="add-doubt-inline"]')?.click();
@@ -6616,6 +7189,10 @@
       UI.notif.open = false;
       render();
     } else if (e.key === 'Escape' && UI.modal) {
+      if (UI.modal === 'onboardingTour') {
+        DB.settings.onboardingDone = true;
+        saveState();
+      }
       UI.modal = null;
       render();
     } else if (e.code === 'Space' && !isTyping && !UI.modal && UI.focus.phase !== 'setup') {
@@ -6690,6 +7267,26 @@
         }
       }
     });
+
+    // Feature #8: Smart Habit-Learned Study Nudge (quiet during Sleep & Work/Creator blocks)
+    if (DB.settings.smartHabitNudge !== false && DB.settings.lastSmartNudgeDay !== today && UI.focus.phase === 'setup') {
+      const nudge = computeSmartStudyNudge(now);
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      const pendingToday = DB.tasks.filter(t => !t.done && t.dueDay <= today);
+      if (!nudge.isQuietNow && pendingToday.length > 0 && nowMins === nudge.safeNudgeMins) {
+        DB.settings.lastSmartNudgeDay = today;
+        saveState();
+        const topTask = pendingToday[0];
+        toast(`🎯 Smart Study Nudge: Ready for "${topTask.title}"?`);
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification('GTask Smart Study Nudge', {
+              body: `5m before your usual focus slot — up next: ${topTask.title} (${pendingToday.length} pending today)`
+            });
+          } catch {}
+        }
+      }
+    }
   }, 15000);
 
   // PWA Install Prompt & Service Worker Registration
@@ -7568,11 +8165,50 @@
     xmasRaf = requestAnimationFrame(step);
   }
 
+  function handleLaunchShortcutAction() {
+    try {
+      const url = new URL(window.location.href);
+      const act = (url.searchParams.get('action') || '').trim().toLowerCase();
+      if (!act) return false;
+      url.searchParams.delete('action');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      UI.sub = null;
+      if (act === 'focus') {
+        UI.tab = 'focus';
+        return true;
+      }
+      if (act === 'add') {
+        UI.tab = 'today';
+        UI.modal = 'quickAdd';
+        return true;
+      }
+      if (act === 'ritual') {
+        UI.tab = 'today';
+        UI.modal = 'morningRitual';
+        return true;
+      }
+      if (act === 'today') {
+        UI.tab = 'today';
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
   // Boot
   UI.focus.silence = DB.settings.focusSilence;
   UI.focus.vibrate = DB.settings.focusVibrate;
-  render();
+  const autoShieldedOnBoot = autoProtectStreakWithFreezeIfNeeded();
+  const openedByShortcut = handleLaunchShortcutAction();
   checkIncomingBeamHash();
+  if (!openedByShortcut && !UI.modal && !DB.settings.onboardingDone && !DB.tasks.length && !DB.plans.length && !DB.sessions.length) {
+    UI.tourStep = 0;
+    UI.modal = 'onboardingTour';
+  }
+  render();
+  if (autoShieldedOnBoot) {
+    toast('🛡️ Auto Streak Shield protected yesterday’s missed day!');
+  }
   window.addEventListener('hashchange', () => checkIncomingBeamHash());
   window.addEventListener('popstate', () => checkIncomingBeamHash());
   syncChristmasCanvas();

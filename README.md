@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://bibhasmahata.github.io/GTask/"><strong>Launch Web App ↗</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.20) ↓</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/BibhasMahata/GTask/releases/latest"><strong>Download Android APK (v2.21) ↓</strong></a> &nbsp;·&nbsp;
   <a href="./CHANGELOG.md"><strong>Read Full Changelog</strong></a>
 </p>
 
@@ -26,7 +26,7 @@
 
 ## Why GTask?
 
-Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.20`)** is built for deep, quiet work:
+Most study timers trap you behind subscriptions, noisy gamification, or cloud accounts that track your habits. **GTask (`v2.21`)** is built for deep, quiet work:
 
 - **Flip to Focus (No Countdown Stress):** Lay your phone face-down and GTask starts counting up automatically — 1 vibration buzz to start, 2 buzzes when you pick it up to pause, with optional Do Not Disturb. On PC/Web, tap Spacebar with synthesized tactile buzz feedback.
 - **Dynamic Island Focus Music Player:**
@@ -41,7 +41,11 @@ Most study timers trap you behind subscriptions, noisy gamification, or cloud ac
   - **2-Minute Morning Planning Ritual & Routine-Aware Auto-Scheduler:** Save fixed daily life blocks once (*Sleep*, *Meals*, *Night Writing*, *YouTube Recording/Editing*) and let GTask auto-fit study & carryover tasks strictly into open study windows — never scheduling over sleep or real life.
   - **Post-Focus Reflection Notes & Doubts Inbox:** Capture what you covered right after finishing a Focus session, park tricky questions in your **Doubts Inbox**, and turn any doubt into a 25-minute Today task in 1 tap.
   - **1-Tap Distraction Log & Peak-Hour Trigger Insights:** Log distractions (*Phone / Social*, *Noise*, *Fatigue*, *Mind wandered*) in 1 tap inside the OLED Focus Dial without breaking your timer, and uncover your worst vulnerability windows & focus purity % in **Stats**.
-  - **1-Tap Smart Catch-Up & Spaced Repetition (`+3d & +7d`):** Shift missed study days forward (`+1d`), spread overdue blocks evenly over 3 days, or queue 15-minute spaced recall blocks in 1 tap.
+  - **1-Tap Smart Catch-Up, Spaced Repetition (`+3d & +7d`) & 5.5s Undo Everywhere:** Shift missed study days forward (`+1d`), spread overdue blocks evenly over 3 days, queue 15-minute spaced recall blocks, or instantly revert any delete/bulk reschedule via the 5.5-second **`Undo`** toast/snackbar (or **`Ctrl+Z`** on Web).
+- **Streak Freeze Shields (`🛡️`), Smart Habit Nudges & Quick Actions (`Ctrl+K`):**
+  - **Streak Freeze Shields:** Earn `1` shield automatically every `7` real active study days (hold up to `3`) to bridge 1-day real-life slips without adding fake hours to study stats, with cyan shield outlines on the 35-day heatmap.
+  - **Smart Habit-Learned Study Nudges & Quiet Hours:** Learns your median focus start time over the last 14 days to nudge you 5 minutes early, while staying **100% silent** during enabled *Sleep* & *Work/Creator* routine blocks.
+  - **Home-Screen App Shortcuts & `Ctrl+K` Quick Launcher:** Long-press any GTask Android launcher icon (across all 6 streak icons) or installed PWA icon for 1-tap *Start Focus*, *Add Task*, *Morning Ritual*, and *Today's Tasks* shortcuts — plus an in-app **`⚡ Quick`** command sheet and a **30-Second Interactive Feature Tour**.
 - **Phone ↔ Laptop Offline Sync & Weekly Study Wrapped:**
   - Transfer full roadmaps, timestamped tasks, and streaks between Android and Web via universal **`.gtask` bundles** or **2-way Quick-Beam QR codes** (100% offline pure-JS & Kotlin QR matrix generators + 1-tap phone camera `gtask://beam` handoff + Web webcam/image QR scanner, zero servers), and export high-DPI **Weekly "Study Wrapped" PNG cards** from Stats.
 - **Local Syllabus & Roadmap Importer:** Drop in a `.docx`, `.pdf`, `.md`, or `.txt` study roadmap and parse it 100% on-device into structured Months, Weeks, Days, Goals, and Self-Checks.
@@ -69,7 +73,7 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 | Focus Music Island | Hardware-synced Play/Pause/Skip, Spotify / YT Music quick-launch & **30–40% volume cap** | Draggable & minimizable island + YouTube & 3 offline soundscapes |
 | Themes & Dynamic Icons | 19 themes (incl. weather/season **Live Theme**) + 6 launcher icons | 19 themes (incl. weather/season **Live Theme**) + live favicon/icon switching |
 | Phone ↔ Laptop Sync & Sharing | `.gtask` bundle + offline Quick-Beam QR (`gtask://beam` 1-tap import) + Weekly Wrapped PNG | `.gtask` bundle + live offline Quick-Beam QR & Webcam/Image Scanner + Weekly Wrapped PNG |
-| Quick Settings & Haptics | System **Flip to Focus** Quick Settings Tile + Gentle Interval Buzz (`25m–60m`) | Gentle Interval Buzz (`25m–60m`) + Spacebar PC buzz |
+| Quick Settings, Shortcuts & Undo | System **Flip to Focus** Tile, **4 Home-Screen App Shortcuts**, **`⚡` Quick Launcher**, **5.5s Undo Snackbar** & Gentle Interval Buzz | **4 PWA App Shortcuts**, **`Ctrl+K` Quick Launcher**, **`Ctrl+Z` / 5.5s Undo Toast** & Spacebar PC buzz |
 | Home-Screen Widgets | **5 interactive theme-synced widgets** (*Focus Goal Dial*, *7-Day Rhythm Bar Graph*, *Up Next Agenda*, *35-Day Streak Heatmap*, *Active Study Roadmap*) | Installable Desktop & Mobile PWA |
 | In-App Updates & What's New | **🔔 Notification Corner** + **Settings → App Updates** (in-place, keeps all data) | **🔔 Notification Corner** + **Settings → Check & Update Web App** (keeps all data) |
 
@@ -100,4 +104,4 @@ Every major milestone unlocks new collector passes, app icons, and exclusive the
 
 ## Version History
 
-See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.20`.
+See **[CHANGELOG.md](./CHANGELOG.md)** for the full release-by-release log of everything added, fixed, and removed across both Android and Web from `v2.0` to `v2.21`.

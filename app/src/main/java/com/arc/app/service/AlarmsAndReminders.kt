@@ -477,10 +477,10 @@ private fun AlarmRingScreen(
 
 class ReminderScheduler(private val context: Context) {
     fun syncSchedule() {
-        val req = PeriodicWorkRequestBuilder<ReminderWorker>(6, TimeUnit.HOURS).build()
+        val req = PeriodicWorkRequestBuilder<ReminderWorker>(1, TimeUnit.HOURS).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "gtask_daily_reminders",
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             req
         )
     }
@@ -501,25 +501,44 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             }
         }
         val settings = app.preferences.settings.value
-        val hour = LocalTime.now().hour
-        val today = LocalDate.now().toEpochDay()
-        val pendingToday = app.repository.tasks.value.count { it.dueEpochDay == today && !it.isDone }
+        val nudge = app.repository.computeSmartStudyNudgeSync()
+        // Feature #8: Never disturb during enabled Sleep or Creator/Work Quiet Windows
+        if (nudge.isQuietNow) return Result.success()
 
+        val now = LocalTime.now()
+        val hour = now.hour
+        val nowMins = hour * 60 + now.minute
+        val today = LocalDate.now().toEpochDay()
+        val pendingTodayTasks = app.repository.tasks.value.filter { it.dueEpochDay <= today && !it.isDone }
+        val pendingToday = pendingTodayTasks.size
+
+        val shouldSmartNudge = settings.smartHabitNudgeEnabled &&
+            settings.lastSmartNudgeEpochDay != today &&
+            pendingToday > 0 &&
+            kotlin.math.abs(nowMins - nudge.safeNudgeMinuteOfDay) <= 45
         val shouldMorning = settings.morningReminderEnabled && hour in settings.morningHour..(settings.morningHour + 1)
         val shouldEvening = settings.eveningNudgeEnabled && hour in settings.eveningHour..(settings.eveningHour + 1) && pendingToday > 0
 
-        if (!shouldMorning && !shouldEvening) return Result.success()
+        if (!shouldSmartNudge && !shouldMorning && !shouldEvening) return Result.success()
+
+        if (shouldSmartNudge) {
+            app.preferences.update { it.copy(lastSmartNudgeEpochDay = today) }
+        }
 
         val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val chId = "gtask_digest_channel"
         if (nm.getNotificationChannel(chId) == null) {
             nm.createNotificationChannel(NotificationChannel(chId, "Daily Summaries", NotificationManager.IMPORTANCE_DEFAULT))
         }
-        val title = if (shouldMorning) "Morning summary" else "Evening check-in"
-        val body = if (settings.privateLockScreenNotifications) {
-            "Open GTask to check your schedule."
-        } else {
-            "You have $pendingToday task${if (pendingToday == 1) "" else "s"} left today."
+        val title = when {
+            shouldSmartNudge -> "Smart Study Nudge"
+            shouldMorning -> "Morning summary"
+            else -> "Evening check-in"
+        }
+        val body = when {
+            settings.privateLockScreenNotifications -> "Open GTask to check your study schedule."
+            shouldSmartNudge -> "Up next: ${pendingTodayTasks.first().title} ($pendingToday task${if (pendingToday == 1) "" else "s"} ready)"
+            else -> "You have $pendingToday task${if (pendingToday == 1) "" else "s"} left today."
         }
         val pi = PendingIntent.getActivity(
             applicationContext, 4301,

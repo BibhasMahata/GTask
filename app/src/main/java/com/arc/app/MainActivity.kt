@@ -18,30 +18,48 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -97,8 +115,11 @@ import com.arc.app.widget.ArcWidgetUpdater
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private sealed interface AppRoute {
     data class Tab(val tab: MainTab) : AppRoute
@@ -190,9 +211,11 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_PLAN_ID = "extra_open_plan_id"
         const val EXTRA_ARM_FOCUS = "extra_arm_focus"
         const val EXTRA_OPEN_QUICK_ADD = "extra_open_quick_add"
+        const val EXTRA_OPEN_MORNING_RITUAL = "extra_open_morning_ritual"
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GTaskRootApp(
     app: ArcApplication,
@@ -211,6 +234,7 @@ private fun GTaskRootApp(
     val routineBlocks by app.repository.routineBlocks.collectAsState()
     val doubts by app.repository.doubts.collectAsState()
     val distractions by app.repository.distractions.collectAsState()
+    val freezeDays by app.repository.freezeDays.collectAsState()
     val focusState by app.focusManager.state.collectAsState()
     val pendingReflection by app.focusManager.pendingReflection.collectAsState()
     val pendingIntent by deepLinkFlow.collectAsState()
@@ -219,12 +243,39 @@ private fun GTaskRootApp(
     var route by remember { mutableStateOf<AppRoute>(AppRoute.Tab(MainTab.TODAY)) }
     var showUpdatesSheet by remember { mutableStateOf(false) }
     var autoOpenQuickAdd by remember { mutableStateOf(false) }
+    var autoOpenMorningRitual by remember { mutableStateOf(false) }
+    var showQuickLauncherSheet by remember { mutableStateOf(false) }
+    var showOnboardingTour by remember { mutableStateOf(false) }
+    var onboardingStep by remember { mutableIntStateOf(0) }
     var liveUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var remoteUpdateNotes by remember { mutableStateOf<List<AppUpdateNote>>(emptyList()) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
+        // Feature #7: Auto-protect yesterday's 1-day slip if Auto Streak Shield is active
+        val protectedYesterday = app.repository.autoProtectStreakWithFreezeIfNeeded(
+            app.preferences.settings.value.autoStreakFreezeEnabled
+        )
+        if (protectedYesterday) {
+            ArcWidgetUpdater.refreshAll(app)
+            snackbarHostState.showSnackbar("🛡️ Auto Streak Shield protected yesterday's missed day!")
+        }
+
+        // Feature #10: Auto-open 3-Screen Feature Tour strictly on a fresh empty install
+        val curSettings = app.preferences.settings.value
+        if (!curSettings.onboardingCompleted) {
+            val isFreshEmpty = app.repository.tasks.value.isEmpty() &&
+                app.repository.plans.value.isEmpty() &&
+                app.repository.sessions.value.isEmpty()
+            if (isFreshEmpty) {
+                onboardingStep = 0
+                showOnboardingTour = true
+            } else {
+                app.preferences.update { it.copy(onboardingCompleted = true) }
+            }
+        }
+
         val upd = AppUpdater.checkForUpdate(app).getOrNull()
         if (upd != null) {
             liveUpdateInfo = upd
@@ -282,6 +333,43 @@ private fun GTaskRootApp(
         }
     }
 
+    fun captureUndoSnapshot(): String = runCatching {
+        app.repository.exportUniversalSyncJson(
+            themeTitle = settings.theme.title,
+            dailyGoalMinutes = settings.dailyStudyGoalMinutes
+        )
+    }.getOrDefault("")
+
+    fun toastWithUndo(msg: String, snapshotJson: String, prevRitualEpochDay: Long? = null) {
+        if (snapshotJson.isBlank()) {
+            toast(msg)
+            return
+        }
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = withTimeoutOrNull(5500L) {
+                snackbarHostState.showSnackbar(
+                    message = msg,
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Indefinite
+                )
+            }
+            if (result == null) {
+                snackbarHostState.currentSnackbarData?.dismiss()
+            } else if (result == SnackbarResult.ActionPerformed) {
+                runCatching {
+                    app.repository.importUniversalSyncJson(snapshotJson, merge = false)
+                    if (prevRitualEpochDay != null) {
+                        app.preferences.update { it.copy(lastMorningRitualEpochDay = prevRitualEpochDay) }
+                    }
+                    app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
+                    ArcWidgetUpdater.refreshAll(app)
+                    snackbarHostState.showSnackbar("↺ Action undone")
+                }
+            }
+        }
+    }
+
     // Validated deep link handler
     LaunchedEffect(pendingIntent, tasks.size, plans.size) {
         val i = pendingIntent ?: return@LaunchedEffect
@@ -291,11 +379,12 @@ private fun GTaskRootApp(
             val rawBeam = dataUri.getQueryParameter("code") ?: dataUri.toString()
             currentTab = MainTab.TODAY
             route = AppRoute.Tab(MainTab.TODAY)
+            val snap = captureUndoSnapshot()
             runCatching {
                 val (pl, tk, ss) = app.repository.importQuickBeamOrJson(rawBeam)
                 app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
                 ArcWidgetUpdater.refreshAll(app)
-                toast("Quick-Beam synced +$pl plans, +$tk tasks, +$ss sessions!")
+                toastWithUndo("Quick-Beam synced +$pl plans, +$tk tasks, +$ss sessions!", snap)
             }.onFailure { err ->
                 toast(err.message ?: "Invalid Quick-Beam QR bundle")
             }
@@ -310,6 +399,7 @@ private fun GTaskRootApp(
         val openStreak = i.getBooleanExtra(MainActivity.EXTRA_OPEN_STREAK, false)
         val armFocus = i.getBooleanExtra(MainActivity.EXTRA_ARM_FOCUS, false)
         val openQuickAdd = i.getBooleanExtra(MainActivity.EXTRA_OPEN_QUICK_ADD, false)
+        val openMorningRitual = i.getBooleanExtra(MainActivity.EXTRA_OPEN_MORNING_RITUAL, false)
 
         if (openUpdates) {
             showUpdatesSheet = true
@@ -345,6 +435,11 @@ private fun GTaskRootApp(
                 route = AppRoute.Tab(MainTab.TODAY)
                 autoOpenQuickAdd = true
             }
+            openMorningRitual -> {
+                currentTab = MainTab.TODAY
+                route = AppRoute.Tab(MainTab.TODAY)
+                autoOpenMorningRitual = true
+            }
             openStreak -> {
                 route = AppRoute.Streak
             }
@@ -373,8 +468,9 @@ private fun GTaskRootApp(
     }
 
     val activePlan = remember(plans) { plans.firstOrNull { it.isActive } ?: plans.firstOrNull() }
-    val streakDays = remember(sessions, tasks) { app.repository.computeCurrentStreak(sessions, tasks) }
-    val bestStreak = remember(sessions, tasks) { app.repository.computeBestStreak(sessions, tasks) }
+    val streakDays = remember(sessions, tasks, freezeDays) { app.repository.computeCurrentStreak(sessions, tasks, freezeDays) }
+    val bestStreak = remember(sessions, tasks, freezeDays) { app.repository.computeBestStreak(sessions, tasks, freezeDays) }
+    val shieldStatus = remember(sessions, tasks, freezeDays) { app.repository.computeStreakShieldStatusSync(sessions, tasks, freezeDays) }
     val monthlyTotals = remember(sessions) { app.repository.computeMonthlyTotals(sessions) }
     val topSubjectSummary = remember(sessions) {
         val top = sessions.groupBy { it.subject.ifBlank { "Focus" } }
@@ -493,26 +589,29 @@ private fun GTaskRootApp(
                                 },
                                 onMoveOverdueToToday = {
                                     scope.launch {
+                                        val snap = captureUndoSnapshot()
                                         app.repository.moveOverdueTasksToToday()
                                         app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
                                         ArcWidgetUpdater.refreshAll(app)
-                                        toast("Overdue tasks moved to today")
+                                        toastWithUndo("Overdue tasks moved to today", snap)
                                     }
                                 },
                                 onShiftScheduleOneDay = {
                                     scope.launch {
+                                        val snap = captureUndoSnapshot()
                                         val shifted = app.repository.shiftScheduleForwardByDays(days = 1, planId = activePlan?.id)
                                         app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
                                         ArcWidgetUpdater.refreshAll(app)
-                                        toast("Shifted $shifted pending study blocks forward cleanly")
+                                        toastWithUndo("Shifted $shifted pending study blocks forward cleanly", snap)
                                     }
                                 },
                                 onSpreadOverdueThreeDays = {
                                     scope.launch {
+                                        val snap = captureUndoSnapshot()
                                         val count = app.repository.spreadOverdueOverNextDays(spanDays = 3)
                                         app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
                                         ArcWidgetUpdater.refreshAll(app)
-                                        toast("Balanced $count overdue blocks across the next 3 days")
+                                        toastWithUndo("Balanced $count overdue blocks across the next 3 days", snap)
                                     }
                                 },
                                 onScheduleSpacedRepetition = { task ->
@@ -553,6 +652,8 @@ private fun GTaskRootApp(
                                 },
                                 onCommitMorningRitual = { leftoverMode ->
                                     scope.launch {
+                                        val prevRitual = settings.lastMorningRitualEpochDay
+                                        val snap = captureUndoSnapshot()
                                         val todayEp = LocalDate.now().toEpochDay()
                                         if (leftoverMode == "spread") {
                                             app.repository.spreadOverdueOverNextDays(spanDays = 3)
@@ -567,7 +668,11 @@ private fun GTaskRootApp(
                                         ArcWidgetUpdater.refreshAll(app)
                                         confetti.pop()
                                         val todayCnt = res.placements.count { it.dueEpochDay == todayEp }
-                                        toast("Locked in today's plan ($todayCnt block${if (todayCnt == 1) "" else "s"} fitted to free slots)!")
+                                        toastWithUndo(
+                                            "Locked in today's plan ($todayCnt block${if (todayCnt == 1) "" else "s"} fitted to free slots)!",
+                                            snap,
+                                            prevRitualEpochDay = prevRitual
+                                        )
                                     }
                                 },
                                 onLoadRoutinePreset = {
@@ -586,10 +691,15 @@ private fun GTaskRootApp(
                                     scope.launch { app.repository.toggleRoutineBlock(id, en) }
                                 },
                                 onDeleteRoutineBlock = { id ->
-                                    scope.launch { app.repository.deleteRoutineBlock(id) }
+                                    scope.launch {
+                                        val snap = captureUndoSnapshot()
+                                        app.repository.deleteRoutineBlock(id)
+                                        toastWithUndo("Routine block removed", snap)
+                                    }
                                 },
                                 onAutoFitFreeSlotsNow = {
                                     scope.launch {
+                                        val snap = captureUndoSnapshot()
                                         val res = app.repository.applyRoutineAutoSchedule(
                                             includeOverdue = true,
                                             capPerDayToGoal = true,
@@ -597,11 +707,14 @@ private fun GTaskRootApp(
                                         )
                                         app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
                                         ArcWidgetUpdater.refreshAll(app)
-                                        toast(
-                                            if (res.placements.isNotEmpty())
-                                                "Auto-scheduled ${res.placements.size} task${if (res.placements.size == 1) "" else "s"} into free slots!"
-                                            else "All pending tasks are already fitted cleanly!"
-                                        )
+                                        if (res.placements.isNotEmpty()) {
+                                            toastWithUndo(
+                                                "Auto-scheduled ${res.placements.size} task${if (res.placements.size == 1) "" else "s"} into free slots!",
+                                                snap
+                                            )
+                                        } else {
+                                            toast("All pending tasks are already fitted cleanly!")
+                                        }
                                     }
                                 },
                                 onBumpActivePlanLecture = {
@@ -618,6 +731,25 @@ private fun GTaskRootApp(
                                 onOpenDoubtsInbox = {
                                     currentTab = MainTab.FOCUS
                                     route = AppRoute.Tab(MainTab.FOCUS)
+                                },
+                                availableShields = shieldStatus.availableShields,
+                                usedShieldsCount = shieldStatus.usedFreezeEpochDays.size,
+                                autoOpenMorningRitual = autoOpenMorningRitual,
+                                onConsumedMorningRitual = { autoOpenMorningRitual = false },
+                                onClearCompletedTasks = {
+                                    scope.launch {
+                                        val snap = captureUndoSnapshot()
+                                        val cnt = app.repository.clearCompletedTasks()
+                                        if (cnt > 0) {
+                                            ArcWidgetUpdater.refreshAll(app)
+                                            toastWithUndo("Cleared $cnt completed task${if (cnt == 1) "" else "s"}", snap)
+                                        }
+                                    }
+                                },
+                                onOpenQuickLauncher = { showQuickLauncherSheet = true },
+                                onOpenFeatureTour = {
+                                    onboardingStep = 0
+                                    showOnboardingTour = true
                                 }
                             )
 
@@ -695,7 +827,11 @@ private fun GTaskRootApp(
                                         }
                                     },
                                     onDeleteDoubt = { id ->
-                                        scope.launch { app.repository.deleteDoubt(id) }
+                                        scope.launch {
+                                            val snap = captureUndoSnapshot()
+                                            app.repository.deleteDoubt(id)
+                                            toastWithUndo("Doubt deleted", snap)
+                                        }
                                     },
                                     onUpdateDraft = { title, subj, taskId, silence, vib, capVol, capPct ->
                                         app.focusManager.updateDraft(title, subj, taskId, silence, vib, capVol, capPct)
@@ -747,6 +883,7 @@ private fun GTaskRootApp(
                                 bestStreak = bestStreak,
                                 dailyGoalMinutes = settings.dailyStudyGoalMinutes,
                                 distractions = distractions,
+                                freezeDays = freezeDays,
                                 onOpenDay = { d -> route = AppRoute.DayBreakdown(d) },
                                 onOpenStreak = { route = AppRoute.Streak },
                                 onLogStudyTime = { title, subj, mins ->
@@ -797,10 +934,11 @@ private fun GTaskRootApp(
                             },
                             onDelete = { id ->
                                 scope.launch {
+                                    val snap = captureUndoSnapshot()
                                     app.alarmScheduler.cancelTaskAlarm(id)
                                     app.repository.deleteTask(id)
                                     ArcWidgetUpdater.refreshAll(app)
-                                    toast("Task deleted")
+                                    toastWithUndo("Task deleted", snap)
                                 }
                             }
                         )
@@ -845,27 +983,30 @@ private fun GTaskRootApp(
                             },
                             onShiftPlanOneDay = {
                                 scope.launch {
+                                    val snap = captureUndoSnapshot()
                                     val cnt = app.repository.shiftScheduleForwardByDays(days = 1, planId = activeRoute.planId)
                                     app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
                                     ArcWidgetUpdater.refreshAll(app)
-                                    toast("Shifted $cnt roadmap blocks forward +1 day")
+                                    toastWithUndo("Shifted $cnt roadmap blocks forward +1 day", snap)
                                 }
                             },
                             onSpreadPlanOverdue = {
                                 scope.launch {
+                                    val snap = captureUndoSnapshot()
                                     val cnt = app.repository.spreadOverdueOverNextDays(spanDays = 3, planId = activeRoute.planId)
                                     app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
                                     ArcWidgetUpdater.refreshAll(app)
-                                    toast("Spread $cnt overdue blocks across the next 3 days")
+                                    toastWithUndo("Spread $cnt overdue blocks across the next 3 days", snap)
                                 }
                             },
                             onDelete = { id ->
                                 scope.launch {
+                                    val snap = captureUndoSnapshot()
                                     tasks.filter { it.planId == id }.forEach { app.alarmScheduler.cancelTaskAlarm(it.id) }
                                     app.repository.deletePlan(id)
                                     app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
                                     ArcWidgetUpdater.refreshAll(app)
-                                    toast("Plan deleted")
+                                    toastWithUndo("Plan deleted", snap)
                                 }
                             },
                             onToggleGoal = { goalId, done ->
@@ -913,6 +1054,26 @@ private fun GTaskRootApp(
                             currentAppIcon = settings.appIcon,
                             tasks = tasks,
                             sessions = sessions,
+                            shieldStatus = shieldStatus,
+                            autoStreakFreezeEnabled = settings.autoStreakFreezeEnabled,
+                            onToggleAutoStreakFreeze = { enabled ->
+                                app.preferences.update { it.copy(autoStreakFreezeEnabled = enabled) }
+                                toast(if (enabled) "Auto Streak Shield enabled" else "Auto Streak Shield paused")
+                            },
+                            onRepairMissedDay = { epDay ->
+                                scope.launch {
+                                    val snap = captureUndoSnapshot()
+                                    val ok = app.repository.useStreakShieldOnDay(epDay)
+                                    if (ok) {
+                                        confetti.pop()
+                                        ArcWidgetUpdater.refreshAll(app)
+                                        val lbl = LocalDate.ofEpochDay(epDay).format(DateTimeFormatter.ofPattern("MMM d", Locale.US))
+                                        toastWithUndo("🛡️ Streak Shield protected $lbl!", snap)
+                                    } else {
+                                        toast("No Streak Shield available right now")
+                                    }
+                                }
+                            },
                             onSelectAppIcon = { option ->
                                 val unlocked = maxOf(bestStreak, streakDays) >= option.requiredStreakDays
                                 if (!unlocked) {
@@ -976,9 +1137,15 @@ private fun GTaskRootApp(
                                     tasks.forEach { app.alarmScheduler.cancelTaskAlarm(it.id) }
                                     app.preferences.clearEncryptedApiKey()
                                     app.repository.clearAllLocalData()
+                                    app.preferences.update { it.copy(onboardingCompleted = true) }
                                     ArcWidgetUpdater.refreshAll(app)
                                     toast("All local data cleared permanently")
                                 }
+                            },
+                            onOpenQuickLauncher = { showQuickLauncherSheet = true },
+                            onOpenFeatureTour = {
+                                onboardingStep = 0
+                                showOnboardingTour = true
                             },
                             onBack = { route = AppRoute.Tab(currentTab) },
                             onToast = ::toast
@@ -1048,6 +1215,229 @@ private fun GTaskRootApp(
                             }.onFailure { err ->
                                 toast(err.message ?: "Update download failed")
                             }
+                        }
+                    }
+                }
+            )
+        }
+
+        // Feature #6: 1-Tap Quick Actions Command Sheet
+        if (showQuickLauncherSheet) {
+            val openDoubtsCnt = doubts.count { !it.resolved }
+            ModalBottomSheet(
+                onDismissRequest = { showQuickLauncherSheet = false },
+                containerColor = p.card
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp)
+                        .padding(bottom = 26.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("QUICK LAUNCHER", color = p.acc, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
+                    Text("⚡ Jump anywhere in 1 tap", color = p.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(2.dp))
+                    val actions: List<Triple<String, String, () -> Unit>> = listOf(
+                        Triple("🎯 Start Focus Session", "Open Flip-to-Focus Dial, Music Island & Distraction Log") {
+                            currentTab = MainTab.FOCUS
+                            route = AppRoute.Tab(MainTab.FOCUS)
+                        },
+                        Triple("➕ Add New Task", "Schedule a timestamped study block or alarm") {
+                            currentTab = MainTab.TODAY
+                            route = AppRoute.Tab(MainTab.TODAY)
+                            autoOpenQuickAdd = true
+                        },
+                        Triple("☀️ 2-Min Morning Ritual", "Handle carryovers & fit blocks around your routine") {
+                            currentTab = MainTab.TODAY
+                            route = AppRoute.Tab(MainTab.TODAY)
+                            autoOpenMorningRitual = true
+                        },
+                        Triple("❓ Doubts Inbox${if (openDoubtsCnt > 0) " ($openDoubtsCnt open)" else ""}", "Review parked study questions on Focus tab") {
+                            currentTab = MainTab.FOCUS
+                            route = AppRoute.Tab(MainTab.FOCUS)
+                        },
+                        Triple("🛡️ Streak Freeze Shields (${shieldStatus.availableShields}/${shieldStatus.maxHeld})", "Check shield progress, auto-protect slips & crests") {
+                            route = AppRoute.Streak
+                        },
+                        Triple("📷 Offline Sync & Settings", "Quick-Beam QR code, themes, widgets & Smart Nudge") {
+                            route = AppRoute.Settings
+                        },
+                        Triple("✨ 30-Sec Feature Tour", "Interactive walkthrough of Focus, Roadmaps & Shields") {
+                            onboardingStep = 0
+                            showOnboardingTour = true
+                        }
+                    )
+                    actions.forEach { (title, sub, run) ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(13.dp))
+                                .clickable {
+                                    showQuickLauncherSheet = false
+                                    run()
+                                },
+                            color = p.bg,
+                            shape = RoundedCornerShape(13.dp),
+                            border = BorderStroke(1.dp, p.line)
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(title, color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                    Text(sub, color = p.mute, fontSize = 11.5.sp)
+                                }
+                                Text("›", color = p.mute, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Text(
+                        "Tip: Long-press the GTask home-screen icon anytime for Android App Shortcuts.",
+                        color = p.mute,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+            }
+        }
+
+        // Feature #10: First-Run / On-Demand 3-Screen Interactive Onboarding Tour
+        if (showOnboardingTour) {
+            val step = onboardingStep.coerceIn(0, 2)
+            data class TourSlide(val tag: String, val icon: String, val title: String, val desc: String, val bullets: List<String>)
+            val slides = listOf(
+                TourSlide(
+                    tag = "STEP 1 OF 3 · DEEP FOCUS & FLOW",
+                    icon = "🎯",
+                    title = "Flip to Focus, Music Island & Doubts Inbox",
+                    desc = "Start any study block in the OLED Focus Dial. Flip your phone face-down to start the timer, silence distractions & cap volume automatically.",
+                    bullets = listOf(
+                        "🎵 Live Dynamic Music Island shows song title & album art",
+                        "⚡ 1-tap 'Got distracted' logger tracks Focus Purity & worst hours",
+                        "📝 Post-Focus reflection parks tough questions in your Doubts Inbox"
+                    )
+                ),
+                TourSlide(
+                    tag = "STEP 2 OF 3 · SMART COURSE & HUMAN SCHEDULING",
+                    icon = "☀️",
+                    title = "Course Expiry Forecast & Routine Auto-Fit",
+                    desc = "Import any Markdown/.docx/PDF syllabus and pin your course expiry date — GTask forecasts your exact finish date and daily lecture pace.",
+                    bullets = listOf(
+                        "🕒 Save fixed Life Blocks (Sleep, Meals, Night Writing, YouTube) once",
+                        "☀️ 2-Minute Morning Ritual places study blocks into real free slots",
+                        "🧠 Smart Habit Nudge reminds you 5m early & stays silent in Quiet Hours"
+                    )
+                ),
+                TourSlide(
+                    tag = "STEP 3 OF 3 · OFFLINE PRIVACY, SHIELDS & WIDGETS",
+                    icon = "🛡️",
+                    title = "100% Local-First, QR Sync, 5 HD Widgets & Shields",
+                    desc = "Zero accounts, zero cloud servers, zero tracking. Everything stays private on your phone with 5.5s Undo on bulk or delete actions.",
+                    bullets = listOf(
+                        "📷 Quick-Beam QR Sync moves plans, tasks & streaks Phone ↔ Laptop offline",
+                        "🛡️ Earn 1 Streak Freeze Shield every 7 active days to protect 1-day slips",
+                        "📱 Pin 5 crisp theme-synced Home Widgets + long-press icon for Quick Shortcuts"
+                    )
+                )
+            )
+            val cur = slides[step]
+            val finishTour = {
+                app.preferences.update { it.copy(onboardingCompleted = true) }
+                showOnboardingTour = false
+            }
+            AlertDialog(
+                onDismissRequest = finishTour,
+                containerColor = p.card,
+                title = {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(color = p.accSoft, shape = RoundedCornerShape(999.dp)) {
+                            Text(
+                                cur.tag,
+                                color = p.acc,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                        TextButton(onClick = finishTour) {
+                            Text("Skip", color = p.mute, fontSize = 12.sp)
+                        }
+                    }
+                },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            color = p.bg,
+                            shape = RoundedCornerShape(15.dp),
+                            border = BorderStroke(1.dp, p.line),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(13.dp))
+                                        .background(p.accSoft),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(cur.icon, fontSize = 22.sp)
+                                }
+                                Text(cur.title, color = p.ink, fontSize = 17.5.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 22.sp)
+                                Text(cur.desc, color = p.mute, fontSize = 12.5.sp, lineHeight = 18.sp)
+                                HorizontalDivider(color = p.line)
+                                cur.bullets.forEach { b ->
+                                    Text(b, color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp)
+                                }
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            repeat(3) { i ->
+                                Box(
+                                    Modifier
+                                        .padding(horizontal = 3.dp)
+                                        .height(7.dp)
+                                        .width(if (i == step) 22.dp else 7.dp)
+                                        .clip(CircleShape)
+                                        .background(if (i == step) p.acc else p.line)
+                                        .clickable { onboardingStep = i }
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (step < 2) onboardingStep = step + 1 else finishTour()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                    ) {
+                        Text(if (step < 2) "Next →" else "Start Using GTask ✨", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    if (step > 0) {
+                        OutlinedButton(
+                            onClick = { onboardingStep = step - 1 },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, p.line)
+                        ) {
+                            Text("Back", color = p.ink)
                         }
                     }
                 }

@@ -65,7 +65,11 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             liveWeatherCode = prefs.getInt("live_weather_code", -1),
             liveTempC = prefs.getString("live_temp_c", null)?.toFloatOrNull() ?: Float.NaN,
             liveWeatherUpdatedMillis = prefs.getLong("live_weather_updated_ms", 0L),
-            lastMorningRitualEpochDay = prefs.getLong("last_morning_ritual_epoch_day", 0L)
+            lastMorningRitualEpochDay = prefs.getLong("last_morning_ritual_epoch_day", 0L),
+            autoStreakFreezeEnabled = prefs.getBoolean("auto_streak_freeze", true),
+            smartHabitNudgeEnabled = prefs.getBoolean("smart_habit_nudge", true),
+            lastSmartNudgeEpochDay = prefs.getLong("last_smart_nudge_epoch_day", 0L),
+            onboardingCompleted = prefs.getBoolean("onboarding_completed", prefs.contains("theme_pref"))
         )
     }
 
@@ -103,6 +107,10 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             .putString("live_temp_c", if (next.liveTempC.isNaN()) "" else next.liveTempC.toString())
             .putLong("live_weather_updated_ms", next.liveWeatherUpdatedMillis)
             .putLong("last_morning_ritual_epoch_day", next.lastMorningRitualEpochDay)
+            .putBoolean("auto_streak_freeze", next.autoStreakFreezeEnabled)
+            .putBoolean("smart_habit_nudge", next.smartHabitNudgeEnabled)
+            .putLong("last_smart_nudge_epoch_day", next.lastSmartNudgeEpochDay)
+            .putBoolean("onboarding_completed", next.onboardingCompleted)
             .apply()
         _settings.value = next.copy(hasEncryptedApiKey = keyStore.hasApiKey())
     }

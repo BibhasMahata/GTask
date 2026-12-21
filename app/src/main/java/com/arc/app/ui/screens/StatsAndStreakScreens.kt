@@ -56,6 +56,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -100,6 +101,7 @@ import com.arc.app.domain.RoadmapPlan
 import com.arc.app.domain.RoutineBlock
 import com.arc.app.domain.StreakMilestone
 import com.arc.app.domain.StreakMilestones
+import com.arc.app.domain.StreakShieldStatus
 import com.arc.app.domain.StudySession
 import com.arc.app.security.StreakCardExporter
 import com.arc.app.security.WeeklyWrappedExporter
@@ -130,6 +132,7 @@ fun StatsScreen(
     bestStreak: Int,
     dailyGoalMinutes: Int,
     distractions: List<DistractionEvent> = emptyList(),
+    freezeDays: Set<Long> = emptySet(),
     onOpenDay: (LocalDate) -> Unit,
     onOpenStreak: () -> Unit,
     onLogStudyTime: (title: String, subject: String, minutes: Int) -> Unit,
@@ -316,6 +319,7 @@ fun StatsScreen(
             SwipeableActivityAndMonthlyCard(
                 sessions = sessions,
                 monthlyTotals = monthlyTotals,
+                freezeDays = freezeDays,
                 onOpenDay = onOpenDay
             )
         }
@@ -606,6 +610,7 @@ fun StatsScreen(
 private fun SwipeableActivityAndMonthlyCard(
     sessions: List<StudySession>,
     monthlyTotals: List<MonthlyTotal>,
+    freezeDays: Set<Long> = emptySet(),
     onOpenDay: (LocalDate) -> Unit
 ) {
     val p = LocalArcPalette.current
@@ -650,7 +655,9 @@ private fun SwipeableActivityAndMonthlyCard(
                                         val idx = row * 7 + col // 0..34
                                         val daysAgo = 34 - idx
                                         val d = today.minusDays(daysAgo.toLong())
-                                        val mins = (daySecsMap[d.toEpochDay()] ?: 0) / 60
+                                        val ep = d.toEpochDay()
+                                        val mins = (daySecsMap[ep] ?: 0) / 60
+                                        val shielded = ep in freezeDays
                                         val fill = when {
                                             mins <= 0 -> c0
                                             mins < 45 -> c1
@@ -663,6 +670,10 @@ private fun SwipeableActivityAndMonthlyCard(
                                                 .height(32.dp)
                                                 .clip(RoundedCornerShape(7.dp))
                                                 .background(fill)
+                                                .then(
+                                                    if (shielded) Modifier.border(2.dp, Color(0xFF38BDF8), RoundedCornerShape(7.dp))
+                                                    else Modifier
+                                                )
                                                 .clickable { onOpenDay(d) }
                                         )
                                     }
@@ -1119,6 +1130,10 @@ fun StreakAndBadgesScreen(
     currentAppIcon: AppIconOption,
     tasks: List<ArcTask>,
     sessions: List<StudySession>,
+    shieldStatus: StreakShieldStatus? = null,
+    autoStreakFreezeEnabled: Boolean = true,
+    onToggleAutoStreakFreeze: (Boolean) -> Unit = {},
+    onRepairMissedDay: (Long) -> Unit = {},
     onSelectAppIcon: (AppIconOption) -> Unit,
     onBack: () -> Unit,
     onToast: (String) -> Unit
@@ -1371,6 +1386,88 @@ fun StreakAndBadgesScreen(
                     Icon(Icons.Outlined.Download, null, tint = p.ink, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Save", color = p.ink)
+                }
+            }
+
+            // Feature #7: Streak Freeze Shields Card
+            if (shieldStatus != null) {
+                val shieldCyan = Color(0xFF38BDF8)
+                val dayFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.US) }
+                ArcCard {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("🛡️ Streak Freeze Shields", color = p.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                        Surface(color = shieldCyan.copy(alpha = 0.16f), shape = RoundedCornerShape(999.dp)) {
+                            Text(
+                                "${shieldStatus.availableShields} / ${shieldStatus.maxHeld} Ready",
+                                color = shieldCyan,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Earn 1 shield every 7 real study days (${shieldStatus.daysIntoNext}/7 toward next). Bridges a 1-day missed slip without adding fake study hours.",
+                        color = p.mute,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    WavyProgressBar(progress = (shieldStatus.daysIntoNext / 7f).coerceIn(0f, 1f), color = shieldCyan)
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = p.line)
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text("Auto-protect 1-day slip", color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Spends 1 shield automatically if yesterday was missed", color = p.mute, fontSize = 11.5.sp)
+                        }
+                        Switch(checked = autoStreakFreezeEnabled, onCheckedChange = onToggleAutoStreakFreeze)
+                    }
+                    val repDay = shieldStatus.repairableEpochDay
+                    if (repDay != null && shieldStatus.availableShields > 0) {
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = { onRepairMissedDay(repDay) },
+                            modifier = Modifier.fillMaxWidth().height(42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                        ) {
+                            Text(
+                                "🛡️ Repair Missed Day (${LocalDate.ofEpochDay(repDay).format(dayFmt)})",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    if (shieldStatus.usedFreezeEpochDays.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            shieldStatus.usedFreezeEpochDays.take(6).forEach { ep ->
+                                Surface(color = shieldCyan.copy(alpha = 0.14f), shape = RoundedCornerShape(999.dp)) {
+                                    Text(
+                                        "🛡️ ${LocalDate.ofEpochDay(ep).format(dayFmt)}",
+                                        color = shieldCyan,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

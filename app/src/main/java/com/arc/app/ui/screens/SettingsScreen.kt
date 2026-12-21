@@ -56,6 +56,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -110,12 +111,19 @@ fun SettingsScreen(
     onSaveApiKey: (String) -> Unit,
     onClearApiKey: () -> Unit,
     onClearAllData: () -> Unit,
+    onOpenQuickLauncher: () -> Unit = {},
+    onOpenFeatureTour: () -> Unit = {},
     onBack: () -> Unit,
     onToast: (String) -> Unit
 ) {
     val p = LocalArcPalette.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val sessions by app.repository.sessions.collectAsState()
+    val routineBlocks by app.repository.routineBlocks.collectAsState()
+    val smartNudge = remember(sessions, routineBlocks) {
+        app.repository.computeSmartStudyNudgeSync(sessions, routineBlocks)
+    }
     val installedVersion = remember { AppUpdater.currentVersionName(ctx) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var downloadingUpdate by remember { mutableStateOf(false) }
@@ -408,6 +416,36 @@ fun SettingsScreen(
                 }
             }
 
+            // QUICK LAUNCHER, SHORTCUTS & 30-SEC FEATURE TOUR
+            SectionLabel("Quick Actions & Feature Tour")
+            ArcCard(padding = 14.dp) {
+                Text("1-Tap Quick Launcher & Home Shortcuts", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Long-press the GTask home-screen icon for instant shortcuts (Start Focus, Add Task, Morning Ritual, Today's Tasks), or open Quick Actions & the 30-second tour below.",
+                    color = p.mute,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onOpenQuickLauncher,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                    ) {
+                        Text("⚡ Quick Actions", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = onOpenFeatureTour,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line)
+                    ) {
+                        Text("✨ 30-Sec Tour", color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+
             // LOOK — all 19 themes (Live Theme + 14 core/seasonal incl. Spring Blossom, Monsoon Rain, Autumn Study, Winter Noel + 4 streak-unlock themes)
             SectionLabel("Look · 19 themes")
             val themes = ThemePreference.entries
@@ -612,6 +650,38 @@ fun SettingsScreen(
                     checked = settings.eveningNudgeEnabled,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(eveningNudgeEnabled = v) } }
                 )
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
+                SettingsSwitchRow(
+                    title = "🧠 Smart Habit Nudge & Quiet Hours",
+                    subtitle = "Nudges 5m before your usual focus slot · Silent during Sleep & Work blocks",
+                    checked = settings.smartHabitNudgeEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(smartHabitNudgeEnabled = v) } }
+                )
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    color = p.bg,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, p.line),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val learnedPart = if (smartNudge.learned) {
+                        "Learned median start ${smartNudge.habit12h} (${smartNudge.sampleDays}d)"
+                    } else {
+                        "Default slot (auto-learns after 2+ study days)"
+                    }
+                    val shiftedPart = if (smartNudge.shiftedOutOfQuiet) " (shifted past Quiet Window)" else ""
+                    val quietPart = if (smartNudge.quietBlockCount > 0) {
+                        " · Quiet in ${smartNudge.quietBlockCount} block${if (smartNudge.quietBlockCount == 1) "" else "s"}" +
+                            if (smartNudge.isQuietNow) " (Quiet now)" else ""
+                    } else ""
+                    Text(
+                        "$learnedPart → Next nudge: ${smartNudge.safeNudge12h}$shiftedPart$quietPart",
+                        color = p.mute,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
                 HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 6.dp))
                 SettingsSwitchRow(
                     title = "Ring full-screen for summaries",

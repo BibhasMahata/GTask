@@ -4,7 +4,17 @@ Every version of **GTask** (`com.arc.app` on Android & offline-first PWA on Web)
 
 ---
 
-## v2.20 (Latest) — Course Lecture Forecast, Morning Ritual, Routine Auto-Scheduler, Doubts Inbox & Distraction Log
+## v2.21 (Latest) — Quick Actions, Streak Freeze Shields, Smart Habit Nudges, Undo Everywhere & Feature Tour
+### Android & Web App (PWA)
+- **Added (Home-Screen App Shortcuts & `⚡ Quick` / `Ctrl+K` Command Launcher):** Added 4 static home-screen shortcuts (*Start Focus*, *Add Task*, *Morning Ritual*, *Today's Tasks*) across `.MainActivity`, all 6 streak-unlockable Android `<activity-alias>` launcher icons (`res/xml/shortcuts.xml`), and the Web PWA manifest (`?action=focus|add|ritual|today`), paired with an in-app **`⚡ Quick`** command sheet (`Ctrl+K` / `Cmd+K` on Web).
+- **Added (`🛡️ Streak Freeze Shields`):** Earn `1` Streak Freeze Shield automatically per `7` real active study days (up to `3` held at once, persisted in `streak_freezes` SQLite v4 on Android & `DB.freezeDays` on Web, and synced in `.gtask` bundles). Protects 1-day missed slips automatically on launch (toggleable) or via 1-tap **`🛡️ Repair Missed Day`** on **Streak & Crests** without adding fake study hours, and highlights protected days with a cyan border on the **35-Day Heatmap**.
+- **Added (Smart Habit-Learned Study Nudge & Quiet-Window Protection):** Analyzes the last 14 days of focus sessions (`>= 5m`) to learn your median daily study start time and schedules a calm nudge `5 minutes earlier`, while suppressing daily summary/nudge notifications during enabled *Sleep* and *Work/Creator* `RoutineBlock`s (and shifting any colliding nudge `+5m` past the quiet block).
+- **Added (5.5-Second Interactive `Undo` Everywhere + `Ctrl+Z`):** Added full pre-mutation state snapshots and an interactive 5.5-second **`Undo`** button on Web Toasts (`+ Ctrl+Z`) and Android Material3 Snackbars across Task/Plan/Doubt/Routine deletes, *Clear Done*, *Move Overdue to Today*, *Shift Schedule +1d*, *Spread Over 3d*, *Auto-Fit Free Slots*, *Morning Ritual* commit, *Streak Shield Repair*, and *Quick-Beam QR Sync* merges.
+- **Added (First-Run & On-Demand 3-Screen Interactive Feature Tour):** Clean 3-slide interactive walkthrough (*1. Flip to Focus & Music Island*, *2. Course Forecast & Routine Auto-Fit*, *3. Offline QR Sync, 5 HD Widgets & Streak Shields*) that opens automatically **strictly** on fresh empty installs (never interrupting upgrading users with existing data) and can be launched anytime via **`✨ 30-Sec Feature Tour`** in **Settings** or Today's empty state.
+
+---
+
+## v2.20 — Course Lecture Forecast, Morning Ritual, Routine Auto-Scheduler, Doubts Inbox & Distraction Log
 ### Android & Web App (PWA)
 - **Added (Lecture-Level Course Progress & Access Expiry Forecast):** Track exact watched vs. total lectures (`Lecture 15 of 92 · 16%`) with `-1 / +1 / +2 / +5` quick controls on **Plan Detail**, **Plans**, and **Today**, paired with a live pace forecast showing your projected finish date and days-ahead/behind buffer relative to your course access expiry date.
 - **Added (Routine-Aware Life Blocks & Free-Slot Auto-Scheduler):** Save fixed daily life blocks (*Sleep*, *Meals*, *Night Writing*, *YouTube Recording / Editing*, including overnight wrap-around blocks and weekday/weekend day masks, plus a 1-tap *Creator & Student Routine Preset*). Tapping **`⚡ Auto-Fit Free Slots`** places unscheduled and carryover tasks strictly into open study windows with 10-minute breathing buffers and automatic alarm scheduling.

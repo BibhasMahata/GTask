@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="start_focus"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_focus"
+        android:shortcutShortLabel="@string/shortcut_focus_short"
+        android:shortcutLongLabel="@string/shortcut_focus_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.arc.app"
+            android:targetClass="com.arc.app.MainActivity">
+            <extra android:name="extra_arm_focus" android:value="true" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="add_task"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_add_short"
+        android:shortcutLongLabel="@string/shortcut_add_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.arc.app"
+            android:targetClass="com.arc.app.MainActivity">
+            <extra android:name="extra_open_quick_add" android:value="true" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="morning_ritual"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ritual"
+        android:shortcutShortLabel="@string/shortcut_ritual_short"
+        android:shortcutLongLabel="@string/shortcut_ritual_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.arc.app"
+            android:targetClass="com.arc.app.MainActivity">
+            <extra android:name="extra_open_morning_ritual" android:value="true" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="todays_tasks"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_today"
+        android:shortcutShortLabel="@string/shortcut_today_short"
+        android:shortcutLongLabel="@string/shortcut_today_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.arc.app"
+            android:targetClass="com.arc.app.MainActivity">
+            <extra android:name="extra_open_tab" android:value="TODAY" />
+        </intent>
+    </shortcut>
+</shortcuts>
