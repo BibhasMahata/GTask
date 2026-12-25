@@ -21,10 +21,14 @@ import com.arc.app.domain.RecurrenceRule
 import com.arc.app.domain.RoadmapPlan
 import com.arc.app.domain.RoutineBlock
 import com.arc.app.domain.SmartNudgeInfo
+import com.arc.app.domain.StreakMilestones
 import com.arc.app.domain.StreakShieldStatus
+import com.arc.app.domain.StudyBuddy
 import com.arc.app.domain.StudyDoubt
 import com.arc.app.domain.StudySession
 import com.arc.app.domain.TaskStatus
+import com.arc.app.domain.UserSettings
+import com.arc.app.security.StudyBuddyCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +48,7 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
-private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v3.db", null, 4) {
+private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v3.db", null, 5) {
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.setForeignKeyConstraintsEnabled(true)
@@ -228,6 +232,21 @@ private class ArcDbHelper(context: Context) : SQLiteOpenHelper(context, "gtask_v
                     epoch_day INTEGER PRIMARY KEY
                 )
             """)
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS study_buddies (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    streak_days INTEGER NOT NULL DEFAULT 0,
+                    best_streak INTEGER NOT NULL DEFAULT 0,
+                    crest TEXT NOT NULL DEFAULT 'Spark Starter',
+                    today_minutes INTEGER NOT NULL DEFAULT 0,
+                    week_minutes INTEGER NOT NULL DEFAULT 0,
+                    d7_csv TEXT NOT NULL DEFAULT '0,0,0,0,0,0,0',
+                    purity_pct INTEGER NOT NULL DEFAULT 100,
+                    subject TEXT NOT NULL DEFAULT '',
+                    updated_millis INTEGER NOT NULL
+                )
+            """)
         }
     }
 
@@ -268,6 +287,9 @@ class ArcRepository(context: Context) {
     private val _freezeDays = MutableStateFlow<Set<Long>>(emptySet())
     val freezeDays: StateFlow<Set<Long>> = _freezeDays.asStateFlow()
 
+    private val _buddies = MutableStateFlow<List<StudyBuddy>>(emptyList())
+    val buddies: StateFlow<List<StudyBuddy>> = _buddies.asStateFlow()
+
     init {
         runCatching { reloadAll() }
     }
@@ -280,6 +302,7 @@ class ArcRepository(context: Context) {
         _doubts.value = queryDoubts()
         _distractions.value = queryDistractions()
         _freezeDays.value = queryFreezeDays()
+        _buddies.value = queryBuddies()
     }
 
     fun getTaskByIdSync(taskId: Long): ArcTask? = queryTasks().firstOrNull { it.id == taskId }
@@ -1199,6 +1222,74 @@ class ArcRepository(context: Context) {
         true
     }
 
+    /* ==================== FEATURE #11: STUDY BUDDIES (OFFLINE QR) ==================== */
+    fun buildMyStudyBuddySnapshotSync(settings: UserSettings): StudyBuddy {
+        val today = LocalDate.now()
+        val streak = computeCurrentStreak()
+        val best = maxOf(streak, computeBestStreak())
+        val crest = StreakMilestones.all.lastOrNull { best >= it.days }?.badgeName ?: "Spark Starter"
+        val d7 = (6 downTo 0).map { off ->
+            val ep = today.minusDays(off.toLong()).toEpochDay()
+            (_sessions.value.filter { it.dateEpochDay == ep }.sumOf { it.durationSeconds } / 60).coerceIn(0, 1440)
+        }
+        val cut7 = today.minusDays(6).toEpochDay()
+        val wkSess = _sessions.value.filter { it.dateEpochDay >= cut7 }
+        val purity = if (wkSess.isEmpty()) 100 else (wkSess.count { it.distractionCount == 0 && it.pickupCount == 0 } * 100 / wkSess.size)
+        val activePlan = _plans.value.firstOrNull { it.isActive } ?: _plans.value.firstOrNull()
+        val topSubj = activePlan?.title
+            ?: _sessions.value.take(30).groupBy { it.subject.ifBlank { "Focus" } }
+                .maxByOrNull { (_, l) -> l.sumOf { it.durationSeconds } }?.key
+            ?: ""
+        return StudyBuddy(
+            id = settings.buddyId.ifBlank { "bd_local" },
+            name = settings.buddyNickname.trim().ifBlank { "Study Scholar" }.take(28),
+            streakDays = streak,
+            bestStreak = best,
+            crest = crest,
+            todayMinutes = d7.last(),
+            weekMinutes = d7.sum(),
+            last7Minutes = d7,
+            purityPct = purity,
+            subject = if (settings.buddyShareSubject) StudyBuddyCodec.sliceUtf8Safe(topSubj, 28) else "",
+            updatedMillis = System.currentTimeMillis()
+        )
+    }
+
+    suspend fun upsertStudyBuddy(buddy: StudyBuddy): Boolean = withContext(Dispatchers.IO) {
+        val db = helper.writableDatabase
+        val existingByName = _buddies.value.firstOrNull {
+            it.id == buddy.id || it.name.equals(buddy.name, ignoreCase = true)
+        }
+        val targetId = existingByName?.id ?: buddy.id
+        val isUpdate = existingByName != null
+        val d7Csv = (0 until 7).joinToString(",") { i -> buddy.last7Minutes.getOrElse(i) { 0 }.coerceIn(0, 1440).toString() }
+        db.insertWithOnConflict(
+            "study_buddies",
+            null,
+            ContentValues().apply {
+                put("id", targetId)
+                put("name", buddy.name.trim().take(28).ifBlank { "Study Buddy" })
+                put("streak_days", buddy.streakDays.coerceIn(0, 9999))
+                put("best_streak", maxOf(buddy.streakDays, buddy.bestStreak).coerceIn(0, 9999))
+                put("crest", buddy.crest.trim().take(36).ifBlank { "Spark Starter" })
+                put("today_minutes", buddy.todayMinutes.coerceIn(0, 1440))
+                put("week_minutes", buddy.weekMinutes.coerceIn(0, 10080))
+                put("d7_csv", d7Csv)
+                put("purity_pct", buddy.purityPct.coerceIn(0, 100))
+                put("subject", buddy.subject.trim().take(32))
+                put("updated_millis", System.currentTimeMillis())
+            },
+            SQLiteDatabase.CONFLICT_REPLACE
+        )
+        reloadAll()
+        isUpdate
+    }
+
+    suspend fun deleteStudyBuddy(buddyId: String) = withContext(Dispatchers.IO) {
+        helper.writableDatabase.delete("study_buddies", "id = ?", arrayOf(buddyId))
+        reloadAll()
+    }
+
     fun computeSmartStudyNudgeSync(
         sessionsList: List<StudySession> = _sessions.value,
         blocks: List<RoutineBlock> = _routineBlocks.value
@@ -1335,6 +1426,7 @@ class ArcRepository(context: Context) {
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
+            db.delete("study_buddies", null, null)
             db.delete("streak_freezes", null, null)
             db.delete("distraction_logs", null, null)
             db.delete("study_doubts", null, null)
@@ -1488,6 +1580,35 @@ class ArcRepository(context: Context) {
             }
         }
         return out
+    }
+
+    private fun queryBuddies(): List<StudyBuddy> {
+        val list = mutableListOf<StudyBuddy>()
+        runCatching {
+            helper.readableDatabase.rawQuery("SELECT * FROM study_buddies ORDER BY streak_days DESC, week_minutes DESC, updated_millis DESC LIMIT 25", null).use { c ->
+                while (c.moveToNext()) {
+                    val csv = c.getString(c.getColumnIndexOrThrow("d7_csv")) ?: ""
+                    val parsed = csv.split(",").mapNotNull { it.trim().toIntOrNull()?.coerceIn(0, 1440) }
+                    val d7 = (0 until 7).map { i -> parsed.getOrElse(i) { 0 } }
+                    list.add(
+                        StudyBuddy(
+                            id = c.getString(c.getColumnIndexOrThrow("id")) ?: "bd_unknown",
+                            name = c.getString(c.getColumnIndexOrThrow("name")) ?: "Study Buddy",
+                            streakDays = c.getInt(c.getColumnIndexOrThrow("streak_days")),
+                            bestStreak = c.getInt(c.getColumnIndexOrThrow("best_streak")),
+                            crest = c.getString(c.getColumnIndexOrThrow("crest")) ?: "Spark Starter",
+                            todayMinutes = c.getInt(c.getColumnIndexOrThrow("today_minutes")),
+                            weekMinutes = c.getInt(c.getColumnIndexOrThrow("week_minutes")),
+                            last7Minutes = d7,
+                            purityPct = c.getInt(c.getColumnIndexOrThrow("purity_pct")),
+                            subject = c.getString(c.getColumnIndexOrThrow("subject")) ?: "",
+                            updatedMillis = c.getLong(c.getColumnIndexOrThrow("updated_millis"))
+                        )
+                    )
+                }
+            }
+        }
+        return list
     }
 
     private fun queryPlans(): List<RoadmapPlan> {
@@ -1788,6 +1909,25 @@ class ArcRepository(context: Context) {
             freezeArr.put(LocalDate.ofEpochDay(ep).toString())
         }
         root.put("freezeDays", freezeArr)
+
+        val buddiesArr = JSONArray()
+        _buddies.value.forEach { b ->
+            val d7Arr = JSONArray().apply { b.last7Minutes.forEach { put(it) } }
+            buddiesArr.put(JSONObject().apply {
+                put("id", b.id)
+                put("name", b.name)
+                put("streakDays", b.streakDays)
+                put("bestStreak", b.bestStreak)
+                put("crest", b.crest)
+                put("todayMins", b.todayMinutes)
+                put("weekMins", b.weekMinutes)
+                put("d7", d7Arr)
+                put("purityPct", b.purityPct)
+                put("subject", b.subject)
+                put("updatedMs", b.updatedMillis)
+            })
+        }
+        root.put("buddies", buddiesArr)
         return root.toString(2)
     }
 
@@ -1806,6 +1946,7 @@ class ArcRepository(context: Context) {
         db.beginTransaction()
         try {
             if (!merge) {
+                db.delete("study_buddies", null, null)
                 db.delete("streak_freezes", null, null)
                 db.delete("distraction_logs", null, null)
                 db.delete("study_doubts", null, null)
@@ -2072,6 +2213,34 @@ class ArcRepository(context: Context) {
                     null,
                     ContentValues().apply { put("epoch_day", ep) },
                     SQLiteDatabase.CONFLICT_IGNORE
+                )
+            }
+
+            val buddiesArr = root.optJSONArray("buddies") ?: JSONArray()
+            for (bi in 0 until minOf(buddiesArr.length(), 25)) {
+                val b = buddiesArr.optJSONObject(bi) ?: continue
+                val bName = b.optString("name", "").trim().take(28)
+                if (bName.isEmpty()) continue
+                val bId = b.optString("id", "").trim().takeIf { Regex("^[A-Za-z0-9_-]{4,28}$").matches(it) } ?: "bd_imp_$bi"
+                val d7Json = b.optJSONArray("d7")
+                val d7Csv = (0 until 7).joinToString(",") { i -> (d7Json?.optInt(i, 0) ?: 0).coerceIn(0, 1440).toString() }
+                db.insertWithOnConflict(
+                    "study_buddies",
+                    null,
+                    ContentValues().apply {
+                        put("id", bId)
+                        put("name", bName)
+                        put("streak_days", b.optInt("streakDays", 0).coerceIn(0, 9999))
+                        put("best_streak", b.optInt("bestStreak", 0).coerceIn(0, 9999))
+                        put("crest", b.optString("crest", "Spark Starter").take(36))
+                        put("today_minutes", b.optInt("todayMins", 0).coerceIn(0, 1440))
+                        put("week_minutes", b.optInt("weekMins", 0).coerceIn(0, 10080))
+                        put("d7_csv", d7Csv)
+                        put("purity_pct", b.optInt("purityPct", 100).coerceIn(0, 100))
+                        put("subject", b.optString("subject", "").take(32))
+                        put("updated_millis", b.optLong("updatedMs", System.currentTimeMillis()))
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE
                 )
             }
 

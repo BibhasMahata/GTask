@@ -1,0 +1,26 @@
+GTask is a calm, 100% offline-first study planner, face-down Flip-to-Focus tracker, and syllabus roadmap organizer built for students, self-learners, and creators — with zero accounts, zero ads, and zero cloud tracking.
+
+FLIP-TO-FOCUS & DISTRACTION DISCIPLINE
+• Face-Down OLED Focus Dial: Place your phone face-down on your desk to start open-ended deep work automatically, silence alerts via Do Not Disturb, and cap background audio volume.
+• Haptic Flip Feedback & Quick Settings Tile: 1 vibration on start, 2 vibrations on pickup/pause, plus an Android Quick Settings tile for 1-tap launch.
+• Dynamic Focus Music Island: Control live media or built-in offline soundscapes without leaving your study flow.
+• Focus Purity & Doubts Inbox: Log distractions in 1 tap to uncover worst hours/triggers, and park tricky concepts straight into your Doubts Inbox after each session.
+
+COURSE EXPIRY FORECAST & HUMAN ROUTINE SCHEDULING
+• Local Syllabus Import: Turn .md, .docx, .txt, or PDF course outlines into structured Months, Weeks, and timestamped daily tasks 100% on-device.
+• Lecture-Level Expiry Forecast: Track exact lectures watched and see your forecasted finish date vs. course access expiry or exam deadlines.
+• Routine Life Blocks & 2-Minute Morning Ritual: Save fixed daily blocks (Sleep, Meals, Night Writing, YouTube Recording/Editing) once — GTask auto-schedules study tasks strictly into your real free windows and silences Smart Habit Nudges during Quiet Hours.
+• 1-Tap Smart Catch-Up & +3d/+7d Spaced Repetition: Shift or spread missed blocks across the next 3 study days without breaking future milestones.
+
+OFFLINE SYNC, STUDY BUDDIES & SHAREABLE PROOF OF WORK
+• Phone <-> Laptop Offline Sync: Transfer tasks, roadmaps, and streaks between GTask Android and the GTask Web App (PWA) via .gtask bundles or offline Quick-Beam QR codes.
+• Offline Study Buddy via QR: Swap ONLY your streak, crest, and weekly focus hours with friends offline (zero tasks, notes, or server).
+• Progress Cards & Study Report PDF: Export 1080x1920 (9:16) "Day X of Course" Story Cards, Weekly Study Wrapped PNGs, holographic Streak Collector Passes, and formal multi-section Study Accountability Report PDFs for mentors or parents.
+
+5 THEME-SYNCED HD WIDGETS & 21 ACCESSIBLE THEMES
+• 5 Home-Screen Widgets: 2x2 Focus Goal Dial, 4x2 Study Rhythm Bar/Subject Graph, 4x3 Checkable Up Next Agenda, 4x2 35-Day Streak Heatmap, and 4x2 Active Study Roadmap.
+• 21 Themes & Accessibility: Live Theme (weather, 4 seasons & day/night sky with zero GPS permission), OLED dark palettes, Okabe-Ito color-blind-safe high-contrast themes (Okabe Daylight & Okabe Midnight), 100%/115%/130% display text scaling, Reduced Motion mode, and TalkBack semantics.
+
+PRIVACY & SECURITY HARDENED
+• 100% Local SQLite & Android Keystore AES-256-GCM encryption for optional user-supplied HTTPS AI keys.
+• Zero GPS permission, zero Camera permission, zero telemetry, zero analytics SDKs, and a 100% local diagnostic ring buffer you control.

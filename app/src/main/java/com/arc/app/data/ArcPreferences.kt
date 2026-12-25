@@ -32,6 +32,14 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             AppIconOption.valueOf(prefs.getString("app_icon_pref", AppIconOption.OLED_DEFAULT.name) ?: AppIconOption.OLED_DEFAULT.name)
         }.getOrDefault(AppIconOption.OLED_DEFAULT)
 
+        var buddyId = prefs.getString("buddy_id", "") ?: ""
+        if (!Regex("^[A-Za-z0-9_-]{4,28}$").matches(buddyId)) {
+            buddyId = "bd_" + java.util.UUID.randomUUID().toString().replace("-", "").take(8)
+            prefs.edit().putString("buddy_id", buddyId).apply()
+        }
+        val rawScale = prefs.getInt("font_scale_percent", 100)
+        val safeScale = if (rawScale in listOf(100, 115, 130)) rawScale else 100
+
         return UserSettings(
             theme = theme,
             appIcon = appIcon,
@@ -69,7 +77,12 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             autoStreakFreezeEnabled = prefs.getBoolean("auto_streak_freeze", true),
             smartHabitNudgeEnabled = prefs.getBoolean("smart_habit_nudge", true),
             lastSmartNudgeEpochDay = prefs.getLong("last_smart_nudge_epoch_day", 0L),
-            onboardingCompleted = prefs.getBoolean("onboarding_completed", prefs.contains("theme_pref"))
+            onboardingCompleted = prefs.getBoolean("onboarding_completed", prefs.contains("theme_pref")),
+            fontScalePercent = safeScale,
+            reduceMotion = prefs.getBoolean("reduce_motion", false),
+            buddyId = buddyId,
+            buddyNickname = prefs.getString("buddy_nickname", "") ?: "",
+            buddyShareSubject = prefs.getBoolean("buddy_share_subject", true)
         )
     }
 
@@ -111,6 +124,11 @@ class ArcPreferences(context: Context, private val keyStore: SecureKeyStore) {
             .putBoolean("smart_habit_nudge", next.smartHabitNudgeEnabled)
             .putLong("last_smart_nudge_epoch_day", next.lastSmartNudgeEpochDay)
             .putBoolean("onboarding_completed", next.onboardingCompleted)
+            .putInt("font_scale_percent", if (next.fontScalePercent in listOf(100, 115, 130)) next.fontScalePercent else 100)
+            .putBoolean("reduce_motion", next.reduceMotion)
+            .putString("buddy_id", next.buddyId.ifBlank { _settings.value.buddyId })
+            .putString("buddy_nickname", next.buddyNickname.trim().take(28))
+            .putBoolean("buddy_share_subject", next.buddyShareSubject)
             .apply()
         _settings.value = next.copy(hasEncryptedApiKey = keyStore.hasApiKey())
     }

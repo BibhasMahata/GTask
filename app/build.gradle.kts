@@ -43,8 +43,8 @@ android {
         applicationId = "com.arc.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 33
-        versionName = "2.21"
+        versionCode = 34
+        versionName = "2.22"
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -140,4 +140,7 @@ dependencies {
         exclude(group = "org.bouncycastle", module = "bcpkix-jdk15on")
         exclude(group = "org.bouncycastle", module = "bcprov-jdk15on")
     }
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

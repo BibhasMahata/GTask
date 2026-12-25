@@ -11,6 +11,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.arc.app.domain.ThemePreference
 import com.arc.app.domain.UserSettings
 import com.arc.app.service.LiveSeason
@@ -30,7 +32,8 @@ data class ArcPalette(
     val okSoft: Color,
     val warn: Color,
     val warnSoft: Color,
-    val isDark: Boolean
+    val isDark: Boolean,
+    val isColorBlindSafe: Boolean = false
 ) {
     /** Transparent in Winter Noel so the pine forest backdrop shines cleanly behind cards. */
     val screenBg: Color
@@ -141,6 +144,18 @@ fun resolvePalette(pref: ThemePreference, hour: Int, systemDark: Boolean): ArcPa
         bg = Color(0xFF1A110D), card = Color(0xFF281A14), ink = Color(0xFFFFF5EC), mute = Color(0xFFC2A08B),
         line = Color(0xFF3E281E), acc = Color(0xFFEA580C), accSoft = Color(0xFF422012),
         ok = Color(0xFF84CC16), okSoft = Color(0xFF233314), warn = Color(0xFFF59E0B), warnSoft = Color(0xFF3D2812), isDark = true
+    )
+    ThemePreference.OKABE_DAYLIGHT -> ArcPalette(
+        bg = Color(0xFFFAF9F5), card = Color(0xFFFFFFFF), ink = Color(0xFF111827), mute = Color(0xFF4B5563),
+        line = Color(0xFFD1D5DB), acc = Color(0xFF0072B2), accSoft = Color(0xFFDBEAFE),
+        ok = Color(0xFF009E73), okSoft = Color(0xFFD1FAE5), warn = Color(0xFFD55E00), warnSoft = Color(0xFFFFEDD5),
+        isDark = false, isColorBlindSafe = true
+    )
+    ThemePreference.OKABE_MIDNIGHT -> ArcPalette(
+        bg = Color(0xFF0B101B), card = Color(0xFF141C2B), ink = Color(0xFFF9FAFB), mute = Color(0xFF9CA3AF),
+        line = Color(0xFF293548), acc = Color(0xFF56B4E9), accSoft = Color(0xFF15324B),
+        ok = Color(0xFF009E73), okSoft = Color(0xFF10352C), warn = Color(0xFFE69F00), warnSoft = Color(0xFF3B2A10),
+        isDark = true, isColorBlindSafe = true
     )
     ThemePreference.CRIMSON_EMBER -> ArcPalette(
         bg = Color(0xFF14090C), card = Color(0xFF211015), ink = Color(0xFFFFEEF1), mute = Color(0xFFC2959F),
@@ -274,7 +289,7 @@ fun GTaskTheme(
     } else {
         resolvePalette(preference, currentHour, sysDark)
     }
-    val anim = tween<Color>(380)
+    val anim = tween<Color>(if (settings?.reduceMotion == true) 0 else 380)
     val animated = ArcPalette(
         bg = animateColorAsState(target.bg, anim, label = "bg").value,
         card = animateColorAsState(target.card, anim, label = "card").value,
@@ -287,7 +302,8 @@ fun GTaskTheme(
         okSoft = animateColorAsState(target.okSoft, anim, label = "okSoft").value,
         warn = animateColorAsState(target.warn, anim, label = "warn").value,
         warnSoft = animateColorAsState(target.warnSoft, anim, label = "warnSoft").value,
-        isDark = target.isDark
+        isDark = target.isDark,
+        isColorBlindSafe = target.isColorBlindSafe
     )
     val scheme = if (animated.isDark) {
         darkColorScheme(
@@ -310,7 +326,16 @@ fun GTaskTheme(
             outline = animated.line
         )
     }
-    CompositionLocalProvider(LocalArcPalette provides animated) {
+    val baseDensity = LocalDensity.current
+    val scaleMult = ((settings?.fontScalePercent ?: 100).coerceIn(100, 130)) / 100f
+    val scaledDensity = Density(
+        density = baseDensity.density,
+        fontScale = baseDensity.fontScale * scaleMult
+    )
+    CompositionLocalProvider(
+        LocalArcPalette provides animated,
+        LocalDensity provides scaledDensity
+    ) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

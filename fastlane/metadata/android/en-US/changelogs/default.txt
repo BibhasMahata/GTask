@@ -1,0 +1,5 @@
+v2.22:
+• Clean UI Revamp & "? Guide": Decluttered Today view, plain-English labels, tabbed Focus & 5-category Settings, plus a built-in "? Guide" on every screen.
+• Friend Streak QR: Compare streaks & hours offline (zero tasks shared).
+• 9:16 Story Cards & 30-Day PDF Report: Export vertical story cards & printable PDFs.
+• Diagnostics & Accessibility: Zero-telemetry local error log, Okabe-Ito color-blind themes (21 total), 100%/115%/130% text scaling & Reduced Motion.

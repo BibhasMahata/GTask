@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none';" />
+  <title>GTask Privacy Policy — 100% Offline-First &amp; Zero Trackers</title>
+  <style>
+    :root { --bg: #0f1420; --card: #171e2e; --ink: #f8fafc; --mute: #94a3b8; --acc: #38bdf8; --ok: #34d399; --line: #263248; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.65; padding: 36px 18px 64px; }
+    main { max-width: 780px; margin: 0 auto; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 28px 26px; }
+    h1 { margin-top: 0; font-size: 26px; }
+    h2 { font-size: 18px; margin-top: 24px; color: var(--acc); }
+    p, li { color: #dbe4f0; font-size: 14.5px; }
+    .pill { display: inline-block; padding: 4px 11px; border-radius: 999px; background: rgba(52, 211, 153, 0.16); color: var(--ok); font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; }
+    a { color: var(--acc); text-decoration: none; font-weight: 600; }
+    a:hover { text-decoration: underline; }
+    code { background: rgba(255,255,255,0.07); padding: 2px 6px; border-radius: 6px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="pill">ZERO DATA COLLECTION · OFFLINE-FIRST</span>
+    <h1>GTask Privacy Policy</h1>
+    <p><strong>Last updated:</strong> December 23, 2026 &nbsp;·&nbsp; <strong>Package ID:</strong> <code>com.arc.app</code> &nbsp;·&nbsp; <strong>Web PWA:</strong> <a href="./">bibhasmahata.github.io/GTask</a></p>
+
+    <h2>1. Summary: We Collect Nothing</h2>
+    <p>GTask is an open-source, 100% local-first study planner, face-down Focus tracker, and streak collector. We do <strong>not</strong> operate any backend analytics, advertising SDKs, cloud databases, or user accounts. Your tasks, course roadmaps, focus sessions, doubts, routine blocks, and streak shields never leave your device unless you explicitly export or share them.</p>
+
+    <h2>2. On-Device Storage &amp; Hardware Encryption</h2>
+    <ul>
+      <li><strong>Android App:</strong> Data is stored strictly inside your device's private sandboxed SQLite database (<code>allowBackup="false"</code>). If you optionally save an AI API key for syllabus formatting, it is encrypted locally using <strong>Android Keystore AES-256-GCM</strong>.</li>
+      <li><strong>Web App (PWA):</strong> Data is stored strictly inside your browser's local storage. Any optional AI API key is encrypted via a non-extractable <strong>Web Crypto AES-256-GCM</strong> key in IndexedDB.</li>
+    </ul>
+
+    <h2>3. Device Permissions (Android)</h2>
+    <ul>
+      <li><strong>Sensors &amp; Vibration:</strong> Used purely on-device to detect face-down Flip-to-Focus orientation and deliver tactile flip feedback.</li>
+      <li><strong>Alarms &amp; Notifications (<code>SCHEDULE_EXACT_ALARM</code>, <code>POST_NOTIFICATIONS</code>, <code>ACCESS_NOTIFICATION_POLICY</code>):</strong> Used strictly to ring your scheduled study task alarms and optionally enable Do Not Disturb during face-down focus sessions.</li>
+      <li><strong>No GPS, No Camera, No Contacts, No Notification Listener:</strong> GTask requests zero location permissions, zero Android camera permissions, and zero notification-reading permissions.</li>
+    </ul>
+
+    <h2>4. Optional Network Features (Initiated Only by You)</h2>
+    <ul>
+      <li><strong>Release Update Checks:</strong> GTask checks public GitHub Releases (<code>api.github.com/repos/BibhasMahata/GTask</code>) to notify you of new app versions. In-app APK updates on Android verify the official SHA-256 signing certificate before launching the system installer.</li>
+      <li><strong>Live Theme City Weather (Optional):</strong> Only if you choose <em>Live Theme</em> and type a city name, GTask queries Open-Meteo over HTTPS every 45 minutes for weather codes (rain/snow/temperature) using the city name — never GPS coordinates from your phone.</li>
+      <li><strong>Offline QR Sync &amp; Study Buddies:</strong> Quick-Beam (<code>GTASK1:</code>) and Study Buddy passes (<code>GBUDDY1:</code>) encode data directly inside offline QR codes with zero intermediary servers. Study Buddy QR codes contain only your chosen nickname, streak count, crest, and aggregate study hours — never your tasks or notes.</li>
+      <li><strong>Local Diagnostics &amp; Bug Reports:</strong> Crash/error logs are stored strictly on-device in a bounded local ring buffer and are never transmitted automatically. They are shared only if you explicitly click <em>Report a Bug</em>.</li>
+    </ul>
+
+    <h2>5. Deleting Your Data</h2>
+    <p>You can permanently erase 100% of your local data and encrypted keys at any time via <strong>Settings → Clear all local data</strong>, or by uninstalling the app / clearing site data.</p>
+
+    <h2>6. Contact &amp; Open-Source Repository</h2>
+    <p>Source code, reproducible build instructions, and issue tracker: <a href="https://github.com/BibhasMahata/GTask">github.com/BibhasMahata/GTask</a>.</p>
+    <p><a href="./">← Back to GTask Web App</a></p>
+  </main>
+</body>
+</html>

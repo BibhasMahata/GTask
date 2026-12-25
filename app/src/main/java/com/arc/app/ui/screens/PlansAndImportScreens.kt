@@ -73,6 +73,7 @@ import com.arc.app.domain.ParsedWeekDraft
 import com.arc.app.domain.RoadmapPlan
 import com.arc.app.security.SafeUriLauncher
 import com.arc.app.ui.components.ArcCard
+import com.arc.app.ui.components.GuidePillButton
 import com.arc.app.ui.components.NotificationCornerBellButton
 import com.arc.app.ui.components.SectionLabel
 import com.arc.app.ui.components.WavyProgressBar
@@ -91,6 +92,7 @@ fun PlansScreen(
     unreadUpdatesCount: Int = 0,
     isUpdatesOpen: Boolean = false,
     onOpenUpdates: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val p = LocalArcPalette.current
@@ -103,10 +105,11 @@ fun PlansScreen(
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Plans", color = p.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text("Study roadmaps, split into daily tasks", color = p.mute, fontSize = 13.sp)
+                    Text("Courses & Plans", color = p.ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text("Turn any syllabus or topic list into daily tasks", color = p.mute, fontSize = 13.sp)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    GuidePillButton(onClick = onOpenGuide)
                     NotificationCornerBellButton(
                         unreadCount = unreadUpdatesCount,
                         isOpen = isUpdatesOpen,
@@ -248,6 +251,7 @@ fun PlanDetailScreen(
     onSaveLectures: (completed: Int, total: Int) -> Unit = { _, _ -> },
     onShiftPlanOneDay: () -> Unit = {},
     onSpreadPlanOverdue: () -> Unit = {},
+    onOpenStoryCard: (RoadmapPlan) -> Unit = {},
     onDelete: (Long) -> Unit,
     onToggleGoal: (Long, Boolean) -> Unit,
     onToggleCheck: (Long, Boolean) -> Unit,
@@ -286,255 +290,272 @@ fun PlanDetailScreen(
             val remBlocks = planTasks.count { !it.isDone }
             val overdueCount = planTasks.count { !it.isDone && it.dueEpochDay < todayEpoch }
 
-            ArcCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("$livePct% done (${planTasks.count { it.isDone }}/${planTasks.size.coerceAtLeast(plan.totalDays)} blocks)", color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (plan.isActive) "In use" else "Archived", color = if (plan.isActive) p.ok else p.mute, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Spacer(Modifier.height(10.dp))
-                WavyProgressBar(progress = livePct / 100f, color = p.acc)
-                Spacer(Modifier.height(8.dp))
-                Text("Started ${plan.startDate.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))} · ${plan.sourceLabel}", color = p.mute, fontSize = 12.sp)
-            }
-
-            // Feature #1: Lecture-Level Course Progress & Access Expiry Forecast
+            // Unified Course Progress & Pace Card (merges 3 stacked cards into 1 calm dashboard + collapsible options)
             var doneLecInput by remember(plan.id, plan.completedLectures) { mutableStateOf(plan.completedLectures.toString()) }
             var totalLecInput by remember(plan.id, plan.totalLectures) { mutableStateOf(if (plan.totalLectures > 0) plan.totalLectures.toString() else "") }
+            var showAdjustDrawer by remember(plan.id) { mutableStateOf(false) }
             val lecForecast = plan.computeLectureForecast(todayEpoch)
 
             ArcCard(padding = 14.dp) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "$livePct% done (${planTasks.count { it.isDone }}/${planTasks.size.coerceAtLeast(plan.totalDays)} days)",
+                        color = p.ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (plan.isActive) "Active Course" else "Saved",
+                        color = if (plan.isActive) p.ok else p.mute,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                WavyProgressBar(progress = livePct / 100f, color = if (livePct >= 100) p.ok else p.acc)
+                Spacer(Modifier.height(8.dp))
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("🎓 Course Lectures & Expiry Forecast", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                        Text("Tick lectures watched & see exact finish date vs expiry", color = p.mute, fontSize = 12.sp)
-                    }
-                    if (lecForecast != null) {
-                        Surface(color = p.accSoft, shape = RoundedCornerShape(999.dp)) {
-                            Text(
-                                "${lecForecast.done}/${lecForecast.total} (${lecForecast.pct}%)",
-                                color = p.acc,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
+                    val targetEpSummary = plan.targetEndEpochDay
+                    val paceText = if (targetEpSummary != null) {
+                        val diff = (targetEpSummary - todayEpoch).toInt()
+                        val targetFmt = LocalDate.ofEpochDay(targetEpSummary).format(DateTimeFormatter.ofPattern("MMM d"))
+                        when {
+                            remBlocks == 0 -> "✓ Finished ahead of $targetFmt"
+                            diff < 0 -> "⚠ Target $targetFmt passed ($remBlocks left)"
+                            diff == 0 -> "⚡ Target is Today ($remBlocks left)"
+                            else -> "Finish by $targetFmt · ~${String.format(java.util.Locale.US, "%.1f", remBlocks.toFloat() / diff.toFloat())}/day"
                         }
+                    } else {
+                        "Started ${plan.startDate.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))}"
+                    }
+                    Text(paceText, color = p.mute, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { onOpenStoryCard(plan) },
+                        color = p.accSoft,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            "📸 Share Story",
+                            color = p.acc,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
                     }
                 }
 
                 if (lecForecast != null) {
                     Spacer(Modifier.height(10.dp))
-                    WavyProgressBar(
-                        progress = lecForecast.pct / 100f,
-                        color = if (lecForecast.pct >= 100) p.ok else p.acc
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    val fBg = when (lecForecast.statusKind) {
-                        "behind" -> p.warnSoft
-                        "ahead", "done" -> p.okSoft
-                        else -> p.accSoft
-                    }
-                    val fCol = when (lecForecast.statusKind) {
-                        "behind" -> p.warn
-                        "ahead", "done" -> p.ok
-                        else -> p.acc
-                    }
                     Surface(
-                        color = fBg,
+                        color = p.bg,
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, p.line),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(11.dp)) {
-                            Text(lecForecast.headline, color = fCol, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(2.dp))
-                            Text(lecForecast.subline, color = p.mute, fontSize = 11.5.sp)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "🎓 Video Lectures: ${lecForecast.done} of ${lecForecast.total} (${lecForecast.pct}%)",
+                                    color = p.ink,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Surface(
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = plan.completedLectures > 0) { onBumpLectures(-1) },
+                                        color = p.card,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, p.line)
+                                    ) {
+                                        Text("−1", color = p.ink, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                    }
+                                    Surface(
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = plan.completedLectures < plan.totalLectures) { onBumpLectures(1) },
+                                        color = p.acc,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text("+1 Watched", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(7.dp))
+                            WavyProgressBar(progress = lecForecast.pct / 100f, color = if (lecForecast.pct >= 100) p.ok else p.acc)
+                            Spacer(Modifier.height(5.dp))
+                            val fCol = when (lecForecast.statusKind) {
+                                "behind" -> p.warn
+                                "ahead", "done" -> p.ok
+                                else -> p.acc
+                            }
+                            Text(lecForecast.headline, color = fCol, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            onClick = { onBumpLectures(-1) },
-                            enabled = plan.completedLectures > 0,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                            modifier = Modifier.height(36.dp)
-                        ) { Text("−1", color = p.ink, fontSize = 12.sp) }
-                        Button(
-                            onClick = { onBumpLectures(1) },
-                            enabled = plan.completedLectures < plan.totalLectures,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White),
-                            modifier = Modifier.weight(1f).height(36.dp)
-                        ) { Text("+1 Lecture Done", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        OutlinedButton(
-                            onClick = { onBumpLectures(2) },
-                            enabled = plan.completedLectures < plan.totalLectures,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                            modifier = Modifier.height(36.dp)
-                        ) { Text("+2", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                        OutlinedButton(
-                            onClick = { onBumpLectures(5) },
-                            enabled = plan.completedLectures < plan.totalLectures,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                            modifier = Modifier.height(36.dp)
-                        ) { Text("+5", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                    }
                 }
 
-                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 10.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showAdjustDrawer = !showAdjustDrawer },
+                    color = p.bg,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, p.line)
                 ) {
-                    OutlinedTextField(
-                        value = doneLecInput,
-                        onValueChange = { doneLecInput = it.filter { ch -> ch.isDigit() }.take(4) },
-                        label = { Text("Watched", fontSize = 11.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(11.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = totalLecInput,
-                        onValueChange = { totalLecInput = it.filter { ch -> ch.isDigit() }.take(4) },
-                        label = { Text("Total (e.g. 92)", fontSize = 11.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(11.dp),
-                        modifier = Modifier.weight(1.2f)
-                    )
-                    Button(
-                        onClick = {
-                            val tot = totalLecInput.toIntOrNull() ?: 0
-                            val dn = doneLecInput.toIntOrNull() ?: 0
-                            onSaveLectures(dn, tot)
-                        },
-                        shape = RoundedCornerShape(11.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = p.accSoft, contentColor = p.acc),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.height(48.dp)
-                    ) {
-                        Text("Save", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
-                    }
-                }
-            }
-
-            // Course Expiry / Exam Pace Tracker + Smart Catch-Up Rescheduler
-            ArcCard(padding = 14.dp) {
-                Text("Course Expiry / Exam Pace & Catch-Up", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                val targetEp = plan.targetEndEpochDay
-                if (targetEp != null) {
-                    val rawDiff = (targetEp - todayEpoch).toInt()
-                    val dateFmtStr = LocalDate.ofEpochDay(targetEp).format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
-                    val warnTone = remBlocks > 0 && (rawDiff <= 0 || (remBlocks.toFloat() / rawDiff.toFloat()) > 2.2f)
-                    val headlineText = when {
-                        remBlocks == 0 -> "Target: $dateFmtStr"
-                        rawDiff < 0 -> "Target: $dateFmtStr (Expired ${-rawDiff}d ago)"
-                        rawDiff == 0 -> "Target: $dateFmtStr (Due today)"
-                        else -> "Target: $dateFmtStr (${rawDiff}d left)"
-                    }
-                    val pillText = when {
-                        remBlocks == 0 -> "✓ Complete"
-                        rawDiff < 0 -> "⚠ $remBlocks overdue"
-                        rawDiff == 0 -> "⚡ $remBlocks due today"
-                        else -> String.format(java.util.Locale.US, "%.1f / day", remBlocks.toFloat() / rawDiff.toFloat())
-                    }
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                headlineText,
-                                color = if (rawDiff < 0 && remBlocks > 0) p.warn else p.ink,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text("$remBlocks block${if (remBlocks == 1) "" else "s"} remaining", color = p.mute, fontSize = 12.sp)
-                        }
-                        Surface(
-                            color = if (warnTone) p.warnSoft else p.okSoft,
-                            shape = RoundedCornerShape(999.dp)
-                        ) {
-                            Text(
-                                pillText,
-                                color = if (warnTone) p.warn else p.ok,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onClick = { onSetTargetDeadline(targetEp - 7L) }) { Text("-7d", color = p.acc, fontSize = 12.sp) }
-                        TextButton(onClick = { onSetTargetDeadline(targetEp + 7L) }) { Text("+7d", color = p.acc, fontSize = 12.sp) }
-                        TextButton(onClick = { onSetTargetDeadline(targetEp + 30L) }) { Text("+30d", color = p.acc, fontSize = 12.sp) }
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { onSetTargetDeadline(null) }) { Text("Clear", color = p.mute, fontSize = 12.sp) }
-                    }
-                } else {
-                    Text("Pin an exam or course expiry date to calculate exact daily block pace:", color = p.mute, fontSize = 12.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val autoEnd = (planTasks.maxOfOrNull { it.dueEpochDay } ?: (plan.startEpochDay + plan.totalDays.coerceAtLeast(14)))
-                        listOf("Plan End" to autoEnd, "+30d" to (todayEpoch + 30L), "+60d" to (todayEpoch + 60L), "+90d" to (todayEpoch + 90L)).forEach { (lbl, ep) ->
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onSetTargetDeadline(ep) },
-                                color = p.accSoft,
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text(
-                                    lbl,
-                                    color = p.acc,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(vertical = 7.dp),
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                )
-                            }
-                        }
+                        Text(
+                            "⚙️ Adjust Target Date, Video Lectures, or Catch Up",
+                            color = p.ink,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            if (showAdjustDrawer) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = null,
+                            tint = p.acc
+                        )
                     }
                 }
 
-                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onShiftPlanOneDay,
-                        modifier = Modifier.weight(1f).height(38.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
-                    ) {
-                        Text("⏭ Shift Plan +1d", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                    if (overdueCount > 0) {
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(BorderStroke(1.dp, p.warn.copy(alpha = 0.5f)), RoundedCornerShape(10.dp))
-                                .clickable(onClick = onSpreadPlanOverdue),
-                            color = p.warnSoft,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("⚖ Spread $overdueCount Over 3d", color = p.warn, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                AnimatedVisibility(showAdjustDrawer) {
+                    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // 1. Video Lecture Tracker
+                        Column {
+                            Text("1. Track Video Lectures (Optional)", color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("Enter watched & total lectures to see if you'll finish before course access expires.", color = p.mute, fontSize = 11.5.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = doneLecInput,
+                                    onValueChange = { doneLecInput = it.filter { ch -> ch.isDigit() }.take(4) },
+                                    label = { Text("Watched", fontSize = 11.sp) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    shape = RoundedCornerShape(11.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = totalLecInput,
+                                    onValueChange = { totalLecInput = it.filter { ch -> ch.isDigit() }.take(4) },
+                                    label = { Text("Total (e.g. 92)", fontSize = 11.sp) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    shape = RoundedCornerShape(11.dp),
+                                    modifier = Modifier.weight(1.2f)
+                                )
+                                Button(
+                                    onClick = {
+                                        val tot = totalLecInput.toIntOrNull() ?: 0
+                                        val dn = doneLecInput.toIntOrNull() ?: 0
+                                        onSaveLectures(dn, tot)
+                                    },
+                                    shape = RoundedCornerShape(11.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = p.accSoft, contentColor = p.acc),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Save", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = p.line)
+
+                        // 2. Target Finish Date
+                        Column {
+                            Text("2. Course Expiry or Target Date", color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            val targetEp = plan.targetEndEpochDay
+                            if (targetEp != null) {
+                                val dateFmtStr = LocalDate.ofEpochDay(targetEp).format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
+                                Text("Current target: $dateFmtStr ($remBlocks tasks remaining)", color = p.mute, fontSize = 11.5.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TextButton(onClick = { onSetTargetDeadline(targetEp - 7L) }) { Text("-7 days", color = p.acc, fontSize = 12.sp) }
+                                    TextButton(onClick = { onSetTargetDeadline(targetEp + 7L) }) { Text("+7 days", color = p.acc, fontSize = 12.sp) }
+                                    TextButton(onClick = { onSetTargetDeadline(targetEp + 30L) }) { Text("+30 days", color = p.acc, fontSize = 12.sp) }
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton(onClick = { onSetTargetDeadline(null) }) { Text("Clear", color = p.mute, fontSize = 12.sp) }
+                                }
+                            } else {
+                                Text("Pick when your course or exam ends:", color = p.mute, fontSize = 11.5.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val autoEnd = (planTasks.maxOfOrNull { it.dueEpochDay } ?: (plan.startEpochDay + plan.totalDays.coerceAtLeast(14)))
+                                    listOf("Plan End" to autoEnd, "+30d" to (todayEpoch + 30L), "+60d" to (todayEpoch + 60L), "+90d" to (todayEpoch + 90L)).forEach { (lbl, ep) ->
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { onSetTargetDeadline(ep) },
+                                            color = p.accSoft,
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) {
+                                            Text(
+                                                lbl,
+                                                color = p.acc,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(vertical = 7.dp),
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = p.line)
+
+                        // 3. Gentle Catch-Up
+                        Column {
+                            Text("3. Fell Behind? Catch Up Gently", color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("Move unfinished tasks forward without deleting anything (supports Undo).", color = p.mute, fontSize = 11.5.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = onShiftPlanOneDay,
+                                    modifier = Modifier.weight(1f).height(38.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                                ) {
+                                    Text("Push Tasks +1 Day", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                if (overdueCount > 0) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .border(BorderStroke(1.dp, p.warn.copy(alpha = 0.5f)), RoundedCornerShape(10.dp))
+                                            .clickable(onClick = onSpreadPlanOverdue),
+                                        color = p.warnSoft,
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text("Spread $overdueCount Over 3d", color = p.warn, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

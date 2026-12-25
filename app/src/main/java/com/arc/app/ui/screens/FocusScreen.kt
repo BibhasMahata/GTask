@@ -1,6 +1,7 @@
 package com.arc.app.ui.screens
 
 import android.view.KeyEvent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -85,6 +86,7 @@ import com.arc.app.service.FocusUiState
 import com.arc.app.service.NowPlayingState
 import kotlinx.coroutines.delay
 import com.arc.app.ui.components.ArcCard
+import com.arc.app.ui.components.GuidePillButton
 import com.arc.app.ui.components.NotificationCornerBellButton
 import com.arc.app.ui.components.HighContrastChip
 import com.arc.app.ui.components.SectionLabel
@@ -130,6 +132,7 @@ fun FocusScreen(
     unreadUpdatesCount: Int = 0,
     isUpdatesOpen: Boolean = false,
     onOpenUpdates: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val p = LocalArcPalette.current
@@ -150,6 +153,7 @@ fun FocusScreen(
             unreadUpdatesCount = unreadUpdatesCount,
             isUpdatesOpen = isUpdatesOpen,
             onOpenUpdates = onOpenUpdates,
+            onOpenGuide = onOpenGuide,
             onOpenSettings = onOpenSettings
         )
     } else {
@@ -252,25 +256,37 @@ private fun FocusSetupView(
     unreadUpdatesCount: Int = 0,
     isUpdatesOpen: Boolean = false,
     onOpenUpdates: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val p = LocalArcPalette.current
     val totalSecs = todaySessions.sumOf { it.durationSeconds }
     val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
+    var showTimerOptions by remember { mutableStateOf(false) }
+    var activePanel by remember { mutableStateOf("doubts") } // "music" | "doubts" | "sessions"
+    var showResolvedDoubts by remember { mutableStateOf(false) }
+    var newDoubtQ by remember { mutableStateOf("") }
+    var newDoubtSubj by remember { mutableStateOf(state.subject.takeIf { it != "Focus" && it.isNotBlank() } ?: "Study") }
+    val openDoubts = remember(doubts) { doubts.filter { !it.resolved } }
+    val resolvedDoubts = remember(doubts) { doubts.filter { it.resolved } }
+    val visibleDoubts = if (showResolvedDoubts) resolvedDoubts else openDoubts
+    val dayFmt = DateTimeFormatter.ofPattern("MMM d")
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(p.screenBg)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 12.dp)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Focus", color = p.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text("Flip your phone and work as long as you want", color = p.mute, fontSize = 13.sp)
+                Text("Focus Timer", color = p.ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Place phone face-down to start — counts up without countdown stress", color = p.mute, fontSize = 12.5.sp)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                GuidePillButton(onClick = onOpenGuide)
                 NotificationCornerBellButton(
                     unreadCount = unreadUpdatesCount,
                     isOpen = isUpdatesOpen,
@@ -280,264 +296,339 @@ private fun FocusSetupView(
             }
         }
 
-        SectionLabel("What are you going to do?")
-        OutlinedTextField(
-            value = state.title,
-            onValueChange = { onUpdateDraft(it, "Focus", null, state.silenceNotifications, state.vibrateOnFlip, state.capMusicVolume, state.volumeCapPercent) },
-            placeholder = { Text("e.g. Finish chapter 3 notes") },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        if (todayOpenTasks.isNotEmpty()) {
+        // Primary Card: Start a Study Session
+        ArcCard(padding = 14.dp) {
+            Text("🎯 Start a Study Session", color = p.ink, fontSize = 16.5.sp, fontWeight = FontWeight.Bold)
+            Text("Type what you're studying or tap one of today's tasks below.", color = p.mute, fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                todayOpenTasks.forEach { t ->
-                    HighContrastChip(
-                        text = t.title,
-                        selected = state.taskId == t.id,
-                        onClick = { onUpdateDraft(t.title, t.subject, t.id, state.silenceNotifications, state.vibrateOnFlip, state.capMusicVolume, state.volumeCapPercent) }
+            OutlinedTextField(
+                value = state.title,
+                onValueChange = { onUpdateDraft(it, "Focus", null, state.silenceNotifications, state.vibrateOnFlip, state.capMusicVolume, state.volumeCapPercent) },
+                placeholder = { Text("What are you studying? (e.g. Chapter 3 Notes)") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (todayOpenTasks.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text("OR PICK FROM TODAY'S TASKS", color = p.mute, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    todayOpenTasks.forEach { t ->
+                        HighContrastChip(
+                            text = t.title,
+                            selected = state.taskId == t.id,
+                            onClick = { onUpdateDraft(t.title, t.subject, t.id, state.silenceNotifications, state.vibrateOnFlip, state.capMusicVolume, state.volumeCapPercent) }
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = onArmSession,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(15.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = p.acc)
+            ) {
+                Text("▶ Start Focus Timer (Flip Phone)", color = Color.White, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(Modifier.height(10.dp))
+            val prefSummary = buildString {
+                append(if (state.silenceNotifications) "Silent" else "Alerts on")
+                append(if (state.vibrateOnFlip) " · Flip buzz" else "")
+                if (state.intervalBuzzMinutes > 0) append(" · ${state.intervalBuzzMinutes}m nudge")
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { showTimerOptions = !showTimerOptions },
+                color = p.bg,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, p.line)
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("⚙️ Timer Options", color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "$prefSummary ${if (showTimerOptions) "▴" else "▾"}",
+                        color = p.acc,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
-        }
 
-        Spacer(Modifier.height(16.dp))
-        ArcCard(padding = 12.dp) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Silence notifications", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-                    Text("Calls still ring while face-down", color = p.mute, fontSize = 12.sp)
-                }
-                Switch(
-                    checked = state.silenceNotifications,
-                    onCheckedChange = { onUpdateDraft(state.title, state.subject, state.taskId, it, state.vibrateOnFlip, state.capMusicVolume, state.volumeCapPercent) }
-                )
-            }
-            HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 4.dp))
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Vibrate on flip", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-                    Text("1 buzz face-down · 2 buzzes face-up", color = p.mute, fontSize = 12.sp)
-                }
-                Switch(
-                    checked = state.vibrateOnFlip,
-                    onCheckedChange = { onUpdateDraft(state.title, state.subject, state.taskId, state.silenceNotifications, it, state.capMusicVolume, state.volumeCapPercent) }
-                )
-            }
-            HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 4.dp))
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Focus music volume cap", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-                    Text("Caps Spotify / YT Music at ${state.volumeCapPercent}% & restores after", color = p.mute, fontSize = 12.sp)
-                }
-                Switch(
-                    checked = state.capMusicVolume,
-                    onCheckedChange = { onUpdateDraft(state.title, state.subject, state.taskId, state.silenceNotifications, state.vibrateOnFlip, it, state.volumeCapPercent) }
-                )
-            }
-            if (state.capMusicVolume) {
-                Spacer(Modifier.height(6.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(30, 35, 40).forEach { pct ->
-                        HighContrastChip(
-                            text = "Max $pct%",
-                            selected = state.volumeCapPercent == pct,
-                            onClick = { onUpdateDraft(state.title, state.subject, state.taskId, state.silenceNotifications, state.vibrateOnFlip, true, pct) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-            HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
-            Column(Modifier.fillMaxWidth()) {
-                Text("Gentle interval buzz", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-                Text(
-                    if (state.intervalBuzzMinutes == 0) "Off · pure open-ended count-up"
-                    else "Soft double-pulse every ${state.intervalBuzzMinutes}m without pausing timer",
-                    color = if (state.intervalBuzzMinutes == 0) p.mute else p.ok,
-                    fontSize = 12.sp
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "Off", 25 to "25m", 45 to "45m", 50 to "50m", 60 to "60m").forEach { (mins, lbl) ->
-                        HighContrastChip(
-                            text = lbl,
-                            selected = state.intervalBuzzMinutes == mins,
-                            onClick = { onUpdateIntervalMinutes(mins) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { onLaunchMusicApp("com.spotify.music", "Spotify") },
-                    modifier = Modifier.weight(1f).height(40.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, p.line)
-                ) { Text("Spotify ↗", color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
-                OutlinedButton(
-                    onClick = { onLaunchMusicApp("com.google.android.apps.youtube.music", "YouTube Music") },
-                    modifier = Modifier.weight(1f).height(40.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, p.line)
-                ) { Text("YT Music ↗", color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Button(
-            onClick = onArmSession,
-            modifier = Modifier.fillMaxWidth().height(54.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = p.acc)
-        ) {
-            Text("Ready – flip phone to start", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "No time limit. Work as long as you want, then pick up your phone to see how long you worked.",
-            color = p.mute,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
-        )
-
-        SectionLabel("Today · ${formatDuration(totalSecs)} worked")
-        ArcCard(padding = 12.dp) {
-            if (todaySessions.isEmpty()) {
-                Text("No sessions logged today yet.", color = p.mute, fontSize = 13.5.sp, modifier = Modifier.padding(8.dp))
-            } else {
-                todaySessions.forEachIndexed { idx, s ->
-                    val at = Instant.ofEpochMilli(s.startMillis).atZone(ZoneId.systemDefault()).toLocalTime().format(timeFmt)
-                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(s.title, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Spacer(Modifier.width(8.dp))
-                            Text(formatDuration(s.durationSeconds), color = p.acc, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                        val purityTag = if (s.distractionCount > 0) " · ⚡ ${s.distractionCount}x" else " · ✦ Pure"
-                        Text("${s.subject} · started $at$purityTag", color = p.mute, fontSize = 12.sp)
-                        if (s.sessionNote.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Surface(color = p.bg, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
-                                Text("📝 ${s.sessionNote}", color = p.ink, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
-                            }
-                        }
-                    }
-                    if (idx < todaySessions.lastIndex) HorizontalDivider(color = p.line)
-                }
-            }
-        }
-
-        // Feature #4: Doubts Inbox
-        var showResolvedDoubts by remember { mutableStateOf(false) }
-        var newDoubtQ by remember { mutableStateOf("") }
-        var newDoubtSubj by remember { mutableStateOf(state.subject.takeIf { it != "Focus" && it.isNotBlank() } ?: "DSA") }
-        val openDoubts = remember(doubts) { doubts.filter { !it.resolved } }
-        val resolvedDoubts = remember(doubts) { doubts.filter { it.resolved } }
-        val visibleDoubts = if (showResolvedDoubts) resolvedDoubts else openDoubts
-        val dayFmt = DateTimeFormatter.ofPattern("MMM d")
-
-        SectionLabel("❓ Doubts Inbox · ${openDoubts.size} open")
-        ArcCard(padding = 13.dp) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Park tricky topics & clear later", color = p.mute, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HighContrastChip("Open (${openDoubts.size})", selected = !showResolvedDoubts, onClick = { showResolvedDoubts = false })
-                    HighContrastChip("Done (${resolvedDoubts.size})", selected = showResolvedDoubts, onClick = { showResolvedDoubts = true })
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = newDoubtQ,
-                    onValueChange = { newDoubtQ = it },
-                    placeholder = { Text("Park a doubt…", fontSize = 12.5.sp) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(11.dp),
-                    modifier = Modifier.weight(1.7f)
-                )
-                OutlinedTextField(
-                    value = newDoubtSubj,
-                    onValueChange = { newDoubtSubj = it },
-                    placeholder = { Text("Subj", fontSize = 12.sp) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(11.dp),
-                    modifier = Modifier.weight(0.8f)
-                )
-                Button(
-                    onClick = {
-                        if (newDoubtQ.isNotBlank()) {
-                            onAddDoubt(newDoubtQ.trim(), newDoubtSubj.trim().ifEmpty { "Study" })
-                            newDoubtQ = ""
-                            showResolvedDoubts = false
-                        }
-                    },
-                    shape = RoundedCornerShape(11.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = p.accSoft, contentColor = p.acc),
-                    modifier = Modifier.height(48.dp)
-                ) { Text("+ Add", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            if (visibleDoubts.isEmpty()) {
-                Text(
-                    if (showResolvedDoubts) "No resolved doubts yet." else "No open doubts! Park questions here or right after any Focus session.",
-                    color = p.mute,
-                    fontSize = 12.5.sp,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
-            } else {
-                visibleDoubts.forEachIndexed { i, d ->
-                    if (i > 0) HorizontalDivider(color = p.line)
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .clickable { onToggleDoubt(d) },
-                            color = if (d.resolved) p.ok else Color.Transparent,
-                            border = BorderStroke(1.5.dp, if (d.resolved) p.ok else p.mute),
-                            shape = CircleShape
-                        ) {
-                            if (d.resolved) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Outlined.Check, "Resolved", tint = Color.White, modifier = Modifier.size(15.dp))
-                                }
-                            }
-                        }
+            AnimatedVisibility(showTimerOptions) {
+                Column(Modifier.padding(top = 10.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(d.question, color = if (d.resolved) p.mute else p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                            Text("${d.subject} · ${d.createdDate.format(dayFmt)}", color = p.acc, fontSize = 11.5.sp)
+                            Text("Silence notifications", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("Calls still ring while face-down", color = p.mute, fontSize = 11.5.sp)
                         }
-                        if (!d.resolved) {
-                            Surface(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable { onDoubtToTask(d) },
-                                color = p.accSoft,
-                                shape = RoundedCornerShape(999.dp)
-                            ) {
-                                Text(
-                                    "📅 +Task",
-                                    color = p.acc,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        Switch(
+                            checked = state.silenceNotifications,
+                            onCheckedChange = { onUpdateDraft(state.title, state.subject, state.taskId, it, state.vibrateOnFlip, state.capMusicVolume, state.volumeCapPercent) }
+                        )
+                    }
+                    HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 4.dp))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Vibrate on flip", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("1 buzz face-down · 2 buzzes face-up", color = p.mute, fontSize = 11.5.sp)
+                        }
+                        Switch(
+                            checked = state.vibrateOnFlip,
+                            onCheckedChange = { onUpdateDraft(state.title, state.subject, state.taskId, state.silenceNotifications, it, state.capMusicVolume, state.volumeCapPercent) }
+                        )
+                    }
+                    HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 4.dp))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Cap music volume while studying", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("Keeps music soft (${state.volumeCapPercent}%) & restores after", color = p.mute, fontSize = 11.5.sp)
+                        }
+                        Switch(
+                            checked = state.capMusicVolume,
+                            onCheckedChange = { onUpdateDraft(state.title, state.subject, state.taskId, state.silenceNotifications, state.vibrateOnFlip, it, state.volumeCapPercent) }
+                        )
+                    }
+                    if (state.capMusicVolume) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(30, 35, 40).forEach { pct ->
+                                HighContrastChip(
+                                    text = "Max $pct%",
+                                    selected = state.volumeCapPercent == pct,
+                                    onClick = { onUpdateDraft(state.title, state.subject, state.taskId, state.silenceNotifications, state.vibrateOnFlip, true, pct) },
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
-                        IconButton(onClick = { onDeleteDoubt(d.id) }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Outlined.Close, "Delete doubt", tint = p.mute, modifier = Modifier.size(16.dp))
+                    }
+                    HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
+                    Text("Optional stretch reminder buzz", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        if (state.intervalBuzzMinutes == 0) "Off · pure count-up timer"
+                        else "Gentle buzz every ${state.intervalBuzzMinutes}m without pausing timer",
+                        color = if (state.intervalBuzzMinutes == 0) p.mute else p.ok,
+                        fontSize = 11.5.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "Off", 25 to "25m", 45 to "45m", 50 to "50m", 60 to "60m").forEach { (mins, lbl) ->
+                            HighContrastChip(
+                                text = lbl,
+                                selected = state.intervalBuzzMinutes == mins,
+                                onClick = { onUpdateIntervalMinutes(mins) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Clean 3-Tab Companion Switcher: Doubts | Music | Today's Sessions
+        ArcCard(padding = 13.dp) {
+            Surface(
+                color = p.bg,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, p.line),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        "doubts" to "❓ Doubts (${openDoubts.size})",
+                        "music" to "🎵 Music",
+                        "sessions" to "🕒 Today (${formatDuration(totalSecs)})"
+                    ).forEach { (key, lbl) ->
+                        val on = activePanel == key
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .clickable { activePanel = key },
+                            color = if (on) p.card else Color.Transparent,
+                            shape = RoundedCornerShape(9.dp),
+                            border = if (on) BorderStroke(1.dp, p.line) else null
+                        ) {
+                            Text(
+                                lbl,
+                                color = if (on) p.acc else p.mute,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            when (activePanel) {
+                "music" -> {
+                    Text("Background Study Music", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Open your favorite music app below — once playing, GTask shows the live song & cover right inside the Focus timer.",
+                        color = p.mute,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { onLaunchMusicApp("com.spotify.music", "Spotify") },
+                            modifier = Modifier.weight(1f).height(42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, p.line)
+                        ) { Text("Open Spotify ↗", color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
+                        OutlinedButton(
+                            onClick = { onLaunchMusicApp("com.google.android.apps.youtube.music", "YouTube Music") },
+                            modifier = Modifier.weight(1f).height(42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, p.line)
+                        ) { Text("Open YT Music ↗", color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) }
+                    }
+                }
+
+                "sessions" -> {
+                    Text("Today's Completed Sessions", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    if (todaySessions.isEmpty()) {
+                        Text("No sessions logged today yet. Start the Focus Timer above when you begin studying!", color = p.mute, fontSize = 12.5.sp, modifier = Modifier.padding(vertical = 8.dp))
+                    } else {
+                        todaySessions.forEachIndexed { idx, s ->
+                            val at = Instant.ofEpochMilli(s.startMillis).atZone(ZoneId.systemDefault()).toLocalTime().format(timeFmt)
+                            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(s.title, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(formatDuration(s.durationSeconds), color = p.acc, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                                val purityTag = if (s.distractionCount > 0) " · ⚡ ${s.distractionCount} distraction${if (s.distractionCount == 1) "" else "s"}" else " · ✓ Uninterrupted"
+                                Text("${s.subject} · started $at$purityTag", color = p.mute, fontSize = 12.sp)
+                                if (s.sessionNote.isNotBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Surface(color = p.bg, shape = RoundedCornerShape(9.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Text("📝 ${s.sessionNote}", color = p.ink, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                                    }
+                                }
+                            }
+                            if (idx < todaySessions.lastIndex) HorizontalDivider(color = p.line)
+                        }
+                    }
+                }
+
+                else -> {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("Saved Study Doubts", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                            Text("Jot down tough questions while studying so you don't break focus", color = p.mute, fontSize = 11.5.sp)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HighContrastChip("Open (${openDoubts.size})", selected = !showResolvedDoubts, onClick = { showResolvedDoubts = false })
+                            HighContrastChip("Solved (${resolvedDoubts.size})", selected = showResolvedDoubts, onClick = { showResolvedDoubts = true })
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = newDoubtQ,
+                            onValueChange = { newDoubtQ = it },
+                            placeholder = { Text("Write a question…", fontSize = 12.5.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(11.dp),
+                            modifier = Modifier.weight(1.7f)
+                        )
+                        OutlinedTextField(
+                            value = newDoubtSubj,
+                            onValueChange = { newDoubtSubj = it },
+                            placeholder = { Text("Topic", fontSize = 12.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(11.dp),
+                            modifier = Modifier.weight(0.8f)
+                        )
+                        Button(
+                            onClick = {
+                                if (newDoubtQ.isNotBlank()) {
+                                    onAddDoubt(newDoubtQ.trim(), newDoubtSubj.trim().ifEmpty { "Study" })
+                                    newDoubtQ = ""
+                                    showResolvedDoubts = false
+                                }
+                            },
+                            shape = RoundedCornerShape(11.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = p.accSoft, contentColor = p.acc),
+                            modifier = Modifier.height(48.dp)
+                        ) { Text("+ Save", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    if (visibleDoubts.isEmpty()) {
+                        Text(
+                            if (showResolvedDoubts) "No solved doubts yet." else "No open doubts right now!",
+                            color = p.mute,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    } else {
+                        visibleDoubts.forEachIndexed { i, d ->
+                            if (i > 0) HorizontalDivider(color = p.line)
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .clickable { onToggleDoubt(d) },
+                                    color = if (d.resolved) p.ok else Color.Transparent,
+                                    border = BorderStroke(1.5.dp, if (d.resolved) p.ok else p.mute),
+                                    shape = CircleShape
+                                ) {
+                                    if (d.resolved) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Outlined.Check, "Solved", tint = Color.White, modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(d.question, color = if (d.resolved) p.mute else p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                    Text("${d.subject} · ${d.createdDate.format(dayFmt)}", color = p.acc, fontSize = 11.5.sp)
+                                }
+                                if (!d.resolved) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable { onDoubtToTask(d) },
+                                        color = p.accSoft,
+                                        shape = RoundedCornerShape(999.dp)
+                                    ) {
+                                        Text(
+                                            "+ To Today",
+                                            color = p.acc,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { onDeleteDoubt(d.id) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Outlined.Close, "Delete doubt", tint = p.mute, modifier = Modifier.size(16.dp))
+                                }
+                            }
                         }
                     }
                 }

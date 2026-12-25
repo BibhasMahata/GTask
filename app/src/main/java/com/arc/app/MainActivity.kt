@@ -11,6 +11,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +23,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,7 +83,11 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.arc.app.domain.AppIconOption
 import com.arc.app.domain.MainTab
+import com.arc.app.domain.RoadmapPlan
 import com.arc.app.domain.ThemePreference
+import com.arc.app.security.LocalDiagnosticsLogger
+import com.arc.app.security.StudyBuddyCodec
+import com.arc.app.security.StudyReportPdfExporter
 import com.arc.app.service.AppUpdateInfo
 import com.arc.app.service.AppUpdater
 import com.arc.app.service.FocusPhase
@@ -97,6 +103,7 @@ import com.arc.app.ui.components.SpringPetalsOverlay
 import com.arc.app.ui.components.SummerFirefliesOverlay
 import com.arc.app.ui.components.AppUpdateNote
 import com.arc.app.ui.components.GTaskUpdateNotes
+import com.arc.app.ui.components.HighContrastChip
 import com.arc.app.ui.components.UpdatesNotificationBottomSheet
 import com.arc.app.ui.components.formatDuration
 import com.arc.app.ui.screens.DayBreakdownScreen
@@ -106,6 +113,7 @@ import com.arc.app.ui.screens.PlanDetailScreen
 import com.arc.app.ui.screens.PlansScreen
 import com.arc.app.ui.screens.SettingsScreen
 import com.arc.app.ui.screens.StatsScreen
+import com.arc.app.ui.screens.StoryCardCustomizerDialog
 import com.arc.app.ui.screens.StreakAndBadgesScreen
 import com.arc.app.ui.screens.TaskDetailScreen
 import com.arc.app.ui.screens.TodayScreen
@@ -235,6 +243,7 @@ private fun GTaskRootApp(
     val doubts by app.repository.doubts.collectAsState()
     val distractions by app.repository.distractions.collectAsState()
     val freezeDays by app.repository.freezeDays.collectAsState()
+    val buddies by app.repository.buddies.collectAsState()
     val focusState by app.focusManager.state.collectAsState()
     val pendingReflection by app.focusManager.pendingReflection.collectAsState()
     val pendingIntent by deepLinkFlow.collectAsState()
@@ -244,6 +253,12 @@ private fun GTaskRootApp(
     var showUpdatesSheet by remember { mutableStateOf(false) }
     var autoOpenQuickAdd by remember { mutableStateOf(false) }
     var autoOpenMorningRitual by remember { mutableStateOf(false) }
+    var autoOpenStudyBuddyQr by remember { mutableStateOf(false) }
+    var showStoryModal by remember { mutableStateOf(false) }
+    var storyTargetPlan by remember { mutableStateOf<RoadmapPlan?>(null) }
+    var showFeatureGuideSheet by remember { mutableStateOf(false) }
+    var featureGuideTab by remember { mutableStateOf("today") }
+    var pendingPdfFile by remember { mutableStateOf<java.io.File?>(null) }
     var showQuickLauncherSheet by remember { mutableStateOf(false) }
     var showOnboardingTour by remember { mutableStateOf(false) }
     var onboardingStep by remember { mutableIntStateOf(0) }
@@ -333,6 +348,20 @@ private fun GTaskRootApp(
         }
     }
 
+    fun popConfettiIfAllowed() {
+        if (!settings.reduceMotion) confetti.pop()
+    }
+
+    val savePdfLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val pdf = pendingPdfFile
+        if (uri != null && pdf != null) {
+            val ok = StudyReportPdfExporter.saveReportPdfToUri(app, pdf, uri)
+            toast(if (ok) "📄 Saved Study Accountability Report PDF!" else "Could not save PDF file")
+        }
+    }
+
     fun captureUndoSnapshot(): String = runCatching {
         app.repository.exportUniversalSyncJson(
             themeTitle = settings.theme.title,
@@ -387,6 +416,23 @@ private fun GTaskRootApp(
                 toastWithUndo("Quick-Beam synced +$pl plans, +$tk tasks, +$ss sessions!", snap)
             }.onFailure { err ->
                 toast(err.message ?: "Invalid Quick-Beam QR bundle")
+            }
+            return@LaunchedEffect
+        }
+        if (dataUri != null && dataUri.scheme == "gtask" && dataUri.host == "buddy") {
+            val rawBuddy = dataUri.getQueryParameter("code") ?: dataUri.toString()
+            val snap = captureUndoSnapshot()
+            runCatching {
+                val buddy = StudyBuddyCodec.decodeBuddyCode(rawBuddy)
+                if (buddy.id == settings.buddyId) {
+                    throw IllegalArgumentException("That is your own Study Buddy QR card — scan a friend's card!")
+                }
+                val isUpdate = app.repository.upsertStudyBuddy(buddy)
+                route = AppRoute.Streak
+                popConfettiIfAllowed()
+                toastWithUndo("🤝 ${if (isUpdate) "Updated" else "Added"} Study Buddy: ${buddy.name} (${buddy.streakDays}d streak)!", snap)
+            }.onFailure { err ->
+                toast(err.message ?: "Invalid Study Buddy QR card")
             }
             return@LaunchedEffect
         }
@@ -471,6 +517,59 @@ private fun GTaskRootApp(
     val streakDays = remember(sessions, tasks, freezeDays) { app.repository.computeCurrentStreak(sessions, tasks, freezeDays) }
     val bestStreak = remember(sessions, tasks, freezeDays) { app.repository.computeBestStreak(sessions, tasks, freezeDays) }
     val shieldStatus = remember(sessions, tasks, freezeDays) { app.repository.computeStreakShieldStatusSync(sessions, tasks, freezeDays) }
+    val myBuddySnapshot = remember(sessions, tasks, freezeDays, plans, settings.buddyId, settings.buddyNickname, settings.buddyShareSubject) {
+        app.repository.buildMyStudyBuddySnapshotSync(settings)
+    }
+
+    fun buildReportPdfNow(): java.io.File? = runCatching {
+        StudyReportPdfExporter.generateReportPdfFile(
+            context = app,
+            settings = settings,
+            plans = plans,
+            tasks = tasks,
+            sessions = sessions,
+            distractions = distractions,
+            buddies = buddies,
+            streakDays = streakDays,
+            bestStreak = bestStreak,
+            shieldStatus = shieldStatus,
+            periodDays = 30
+        )
+    }.onFailure { err ->
+        LocalDiagnosticsLogger.record(app, "pdf", "StudyReportPdfExporter", err.message ?: "PDF export failed", err)
+        toast("Could not generate PDF report")
+    }.getOrNull()
+
+    fun shareStudyReportPdfNow() {
+        val pdf = buildReportPdfNow() ?: return
+        if (!StudyReportPdfExporter.shareReportPdf(app, pdf)) {
+            toast("Could not open PDF share chooser")
+        }
+    }
+
+    fun saveStudyReportPdfNow() {
+        val pdf = buildReportPdfNow() ?: return
+        pendingPdfFile = pdf
+        savePdfLauncher.launch("GTask_Study_Report_${LocalDate.now()}.pdf")
+    }
+
+    fun importStudyBuddyFromInput(rawInput: String) {
+        scope.launch {
+            val snap = captureUndoSnapshot()
+            runCatching {
+                val buddy = StudyBuddyCodec.decodeBuddyCode(rawInput)
+                if (buddy.id == settings.buddyId) {
+                    throw IllegalArgumentException("That is your own Study Buddy QR card — scan a friend's card!")
+                }
+                val isUpdate = app.repository.upsertStudyBuddy(buddy)
+                route = AppRoute.Streak
+                popConfettiIfAllowed()
+                toastWithUndo("🤝 ${if (isUpdate) "Updated" else "Added"} Study Buddy: ${buddy.name} (${buddy.streakDays}d streak)!", snap)
+            }.onFailure { err ->
+                toast(err.message ?: "Invalid Study Buddy QR code")
+            }
+        }
+    }
     val monthlyTotals = remember(sessions) { app.repository.computeMonthlyTotals(sessions) }
     val topSubjectSummary = remember(sessions) {
         val top = sessions.groupBy { it.subject.ifBlank { "Focus" } }
@@ -557,7 +656,7 @@ private fun GTaskRootApp(
                                         val updated = app.repository.toggleTaskDone(task.id)
                                         if (updated != null) {
                                             if (updated.isDone) {
-                                                confetti.pop()
+                                                popConfettiIfAllowed()
                                                 app.alarmScheduler.cancelTaskAlarm(updated.id)
                                             } else if (updated.alarmEnabled) {
                                                 app.alarmScheduler.scheduleTaskAlarm(updated)
@@ -666,7 +765,7 @@ private fun GTaskRootApp(
                                         app.preferences.update { it.copy(lastMorningRitualEpochDay = todayEp) }
                                         app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
                                         ArcWidgetUpdater.refreshAll(app)
-                                        confetti.pop()
+                                        popConfettiIfAllowed()
                                         val todayCnt = res.placements.count { it.dueEpochDay == todayEp }
                                         toastWithUndo(
                                             "Locked in today's plan ($todayCnt block${if (todayCnt == 1) "" else "s"} fitted to free slots)!",
@@ -721,7 +820,7 @@ private fun GTaskRootApp(
                                     val ap = activePlan ?: return@TodayScreen
                                     scope.launch {
                                         val updated = app.repository.bumpPlanLecture(ap.id, 1)
-                                        confetti.pop()
+                                        popConfettiIfAllowed()
                                         ArcWidgetUpdater.refreshAll(app)
                                         if (updated != null) {
                                             toast("Lecture ${updated.completedLectures}/${updated.totalLectures} logged!")
@@ -750,6 +849,10 @@ private fun GTaskRootApp(
                                 onOpenFeatureTour = {
                                     onboardingStep = 0
                                     showOnboardingTour = true
+                                },
+                                onOpenGuide = {
+                                    featureGuideTab = "today"
+                                    showFeatureGuideSheet = true
                                 }
                             )
 
@@ -760,7 +863,7 @@ private fun GTaskRootApp(
                                 onBumpPlanLecture = { planId, delta ->
                                     scope.launch {
                                         val updated = app.repository.bumpPlanLecture(planId, delta)
-                                        if (delta > 0) confetti.pop()
+                                        if (delta > 0) popConfettiIfAllowed()
                                         ArcWidgetUpdater.refreshAll(app)
                                         if (updated != null) {
                                             toast("Lecture ${updated.completedLectures}/${updated.totalLectures} logged!")
@@ -771,6 +874,10 @@ private fun GTaskRootApp(
                                 unreadUpdatesCount = unreadUpdatesCount,
                                 isUpdatesOpen = showUpdatesSheet,
                                 onOpenUpdates = { showUpdatesSheet = true },
+                                onOpenGuide = {
+                                    featureGuideTab = "plans"
+                                    showFeatureGuideSheet = true
+                                },
                                 onOpenSettings = { route = AppRoute.Settings }
                             )
 
@@ -811,7 +918,7 @@ private fun GTaskRootApp(
                                     onToggleDoubt = { d ->
                                         scope.launch {
                                             app.repository.toggleDoubtResolved(d.id, !d.resolved)
-                                            if (!d.resolved) confetti.pop()
+                                            if (!d.resolved) popConfettiIfAllowed()
                                         }
                                     },
                                     onDoubtToTask = { d ->
@@ -847,7 +954,7 @@ private fun GTaskRootApp(
                                     onFinishAndSave = { markDone ->
                                         scope.launch {
                                             app.focusManager.finishAndSave(markDone)
-                                            if (markDone) confetti.pop()
+                                            if (markDone) popConfettiIfAllowed()
                                             ArcWidgetUpdater.refreshAll(app)
                                             toast(if (markDone) "Focus saved & task marked done" else "Focus session saved")
                                         }
@@ -871,6 +978,10 @@ private fun GTaskRootApp(
                                     unreadUpdatesCount = unreadUpdatesCount,
                                     isUpdatesOpen = showUpdatesSheet,
                                     onOpenUpdates = { showUpdatesSheet = true },
+                                    onOpenGuide = {
+                                        featureGuideTab = "focus"
+                                        showFeatureGuideSheet = true
+                                    },
                                     onOpenSettings = { route = AppRoute.Settings }
                                 )
                             }
@@ -893,9 +1004,19 @@ private fun GTaskRootApp(
                                         toast("Logged ${mins}m of $subj")
                                     }
                                 },
+                                onOpenStoryCard = {
+                                    storyTargetPlan = activePlan
+                                    showStoryModal = true
+                                },
+                                onShareStudyPdf = ::shareStudyReportPdfNow,
+                                onSaveStudyPdf = ::saveStudyReportPdfNow,
                                 unreadUpdatesCount = unreadUpdatesCount,
                                 isUpdatesOpen = showUpdatesSheet,
                                 onOpenUpdates = { showUpdatesSheet = true },
+                                onOpenGuide = {
+                                    featureGuideTab = "stats"
+                                    showFeatureGuideSheet = true
+                                },
                                 onOpenSettings = { route = AppRoute.Settings }
                             )
                         }
@@ -915,7 +1036,7 @@ private fun GTaskRootApp(
                             onToggleDone = { t ->
                                 scope.launch {
                                     val next = app.repository.toggleTaskDone(t.id)
-                                    if (next?.isDone == true) confetti.pop()
+                                    if (next?.isDone == true) popConfettiIfAllowed()
                                     ArcWidgetUpdater.refreshAll(app)
                                 }
                             },
@@ -964,7 +1085,7 @@ private fun GTaskRootApp(
                             onBumpLectures = { delta ->
                                 scope.launch {
                                     val updated = app.repository.bumpPlanLecture(activeRoute.planId, delta)
-                                    if (delta > 0) confetti.pop()
+                                    if (delta > 0) popConfettiIfAllowed()
                                     ArcWidgetUpdater.refreshAll(app)
                                     if (updated != null) {
                                         toast("Lecture ${updated.completedLectures}/${updated.totalLectures} logged!")
@@ -999,6 +1120,10 @@ private fun GTaskRootApp(
                                     toastWithUndo("Spread $cnt overdue blocks across the next 3 days", snap)
                                 }
                             },
+                            onOpenStoryCard = { pl ->
+                                storyTargetPlan = pl
+                                showStoryModal = true
+                            },
                             onDelete = { id ->
                                 scope.launch {
                                     val snap = captureUndoSnapshot()
@@ -1012,13 +1137,13 @@ private fun GTaskRootApp(
                             onToggleGoal = { goalId, done ->
                                 scope.launch {
                                     app.repository.toggleGoal(goalId, done)
-                                    if (done) confetti.pop()
+                                    if (done) popConfettiIfAllowed()
                                 }
                             },
                             onToggleCheck = { checkId, done ->
                                 scope.launch {
                                     app.repository.toggleCheck(checkId, done)
-                                    if (done) confetti.pop()
+                                    if (done) popConfettiIfAllowed()
                                 }
                             },
                             onToast = ::toast
@@ -1031,7 +1156,7 @@ private fun GTaskRootApp(
                                 scope.launch {
                                     app.alarmScheduler.rescheduleAll(app.repository.getAllActiveAlarmTasksSync())
                                 }
-                                confetti.pop()
+                                popConfettiIfAllowed()
                                 ArcWidgetUpdater.refreshAll(app)
                                 currentTab = MainTab.TODAY
                                 route = AppRoute.Tab(MainTab.TODAY)
@@ -1065,7 +1190,7 @@ private fun GTaskRootApp(
                                     val snap = captureUndoSnapshot()
                                     val ok = app.repository.useStreakShieldOnDay(epDay)
                                     if (ok) {
-                                        confetti.pop()
+                                        popConfettiIfAllowed()
                                         ArcWidgetUpdater.refreshAll(app)
                                         val lbl = LocalDate.ofEpochDay(epDay).format(DateTimeFormatter.ofPattern("MMM d", Locale.US))
                                         toastWithUndo("🛡️ Streak Shield protected $lbl!", snap)
@@ -1074,6 +1199,24 @@ private fun GTaskRootApp(
                                     }
                                 }
                             },
+                            myBuddySnapshot = myBuddySnapshot,
+                            buddies = buddies,
+                            buddyShareSubject = settings.buddyShareSubject,
+                            onUpdateBuddyProfile = { nick, shareSub ->
+                                app.preferences.update {
+                                    it.copy(buddyNickname = nick.trim().take(28), buddyShareSubject = shareSub)
+                                }
+                            },
+                            onImportStudyBuddyCode = ::importStudyBuddyFromInput,
+                            onRemoveStudyBuddy = { b ->
+                                scope.launch {
+                                    val snap = captureUndoSnapshot()
+                                    app.repository.deleteStudyBuddy(b.id)
+                                    toastWithUndo("Removed Study Buddy ${b.name}", snap)
+                                }
+                            },
+                            autoOpenStudyBuddyQr = autoOpenStudyBuddyQr,
+                            onConsumedStudyBuddyQr = { autoOpenStudyBuddyQr = false },
                             onSelectAppIcon = { option ->
                                 val unlocked = maxOf(bestStreak, streakDays) >= option.requiredStreakDays
                                 if (!unlocked) {
@@ -1136,6 +1279,7 @@ private fun GTaskRootApp(
                                 scope.launch {
                                     tasks.forEach { app.alarmScheduler.cancelTaskAlarm(it.id) }
                                     app.preferences.clearEncryptedApiKey()
+                                    LocalDiagnosticsLogger.clear(app)
                                     app.repository.clearAllLocalData()
                                     app.preferences.update { it.copy(onboardingCompleted = true) }
                                     ArcWidgetUpdater.refreshAll(app)
@@ -1147,6 +1291,16 @@ private fun GTaskRootApp(
                                 onboardingStep = 0
                                 showOnboardingTour = true
                             },
+                            onShareStudyPdf = ::shareStudyReportPdfNow,
+                            onSaveStudyPdf = ::saveStudyReportPdfNow,
+                            onOpenStudyBuddyQr = {
+                                autoOpenStudyBuddyQr = true
+                                route = AppRoute.Streak
+                            },
+                            onOpenGuide = {
+                                featureGuideTab = "sync"
+                                showFeatureGuideSheet = true
+                            },
                             onBack = { route = AppRoute.Tab(currentTab) },
                             onToast = ::toast
                         )
@@ -1155,17 +1309,19 @@ private fun GTaskRootApp(
             }
         }
 
-        // Paper-pop confetti celebration overlay
-        ConfettiOverlay(controller = confetti)
+        // Paper-pop confetti celebration overlay (respects Reduced Motion accessibility setting)
+        if (!settings.reduceMotion) {
+            ConfettiOverlay(controller = confetti)
 
-        // Live & Seasonal ambient overlays (driven automatically by Live Theme weather/season OR pinned seasonal themes)
-        when (LiveWeatherService.resolveAmbientEffect(settings, currentHour)) {
-            LiveAmbientEffect.WINTER_SNOW -> ChristmasSnowAndSantaOverlay(modifier = Modifier.fillMaxSize())
-            LiveAmbientEffect.MONSOON_RAIN -> MonsoonRainOverlay(modifier = Modifier.fillMaxSize())
-            LiveAmbientEffect.AUTUMN_LEAVES -> AutumnLeavesOverlay(modifier = Modifier.fillMaxSize())
-            LiveAmbientEffect.SPRING_PETALS -> SpringPetalsOverlay(modifier = Modifier.fillMaxSize())
-            LiveAmbientEffect.SUMMER_FIREFLIES -> SummerFirefliesOverlay(modifier = Modifier.fillMaxSize())
-            LiveAmbientEffect.NONE -> Unit
+            // Live & Seasonal ambient overlays (driven automatically by Live Theme weather/season OR pinned seasonal themes)
+            when (LiveWeatherService.resolveAmbientEffect(settings, currentHour)) {
+                LiveAmbientEffect.WINTER_SNOW -> ChristmasSnowAndSantaOverlay(modifier = Modifier.fillMaxSize())
+                LiveAmbientEffect.MONSOON_RAIN -> MonsoonRainOverlay(modifier = Modifier.fillMaxSize())
+                LiveAmbientEffect.AUTUMN_LEAVES -> AutumnLeavesOverlay(modifier = Modifier.fillMaxSize())
+                LiveAmbientEffect.SPRING_PETALS -> SpringPetalsOverlay(modifier = Modifier.fillMaxSize())
+                LiveAmbientEffect.SUMMER_FIREFLIES -> SummerFirefliesOverlay(modifier = Modifier.fillMaxSize())
+                LiveAmbientEffect.NONE -> Unit
+            }
         }
 
         // Updates Notification Corner Bottom Sheet
@@ -1221,6 +1377,197 @@ private fun GTaskRootApp(
             )
         }
 
+        // Plain-English "? Guide" Bottom Sheet ("What Does What in GTask")
+        if (showFeatureGuideSheet) {
+            data class GuideRow(val name: String, val desc: String, val actionLabel: String? = null, val onRun: (() -> Unit)? = null)
+            data class GuideSection(val key: String, val chip: String, val title: String, val intro: String, val rows: List<GuideRow>)
+
+            val sections = listOf(
+                GuideSection(
+                    key = "today",
+                    chip = "Today",
+                    title = "Today Tab — Your Daily Checklist",
+                    intro = "Everything you need to study today, without clutter.",
+                    rows = listOf(
+                        GuideRow("+ Add Task", "Create a one-off or repeating task with an optional time and alarm.", "Open") {
+                            currentTab = MainTab.TODAY; route = AppRoute.Tab(MainTab.TODAY); autoOpenQuickAdd = true
+                        },
+                        GuideRow("☀️ Auto-Schedule Day", "Places your unscheduled tasks into free hours around your sleep, meals & work.", "Open") {
+                            currentTab = MainTab.TODAY; route = AppRoute.Tab(MainTab.TODAY); autoOpenMorningRitual = true
+                        },
+                        GuideRow("🕒 My Daily Routine", "Set your fixed sleep, meal, writing, or YouTube hours once so GTask never books over them."),
+                        GuideRow("▶ Focus (on any task)", "Opens the study timer pre-loaded with that exact task.", "Open") {
+                            currentTab = MainTab.FOCUS; route = AppRoute.Tab(MainTab.FOCUS)
+                        },
+                        GuideRow("↻ Revise (on completed tasks)", "Schedules two quick 15-min revision tasks 3 days and 7 days later so you retain what you learned.")
+                    )
+                ),
+                GuideSection(
+                    key = "plans",
+                    chip = "Plans",
+                    title = "Courses & Plans — Turn Syllabi into Daily Tasks",
+                    intro = "Import a whole course outline instead of typing 100 tasks manually.",
+                    rows = listOf(
+                        GuideRow("+ New Plan", "Import a .pdf/.docx/.md/.txt syllabus, paste topics, or build your own outline.", "Open") {
+                            route = AppRoute.NewPlan
+                        },
+                        GuideRow("🎓 Video Lecture Tracker", "Enter watched vs. total lectures inside a course to see if you'll finish before access expires."),
+                        GuideRow("Fell Behind? Catch Up", "Push unfinished tasks forward by 1 day, or spread missed tasks evenly over 3 days.")
+                    )
+                ),
+                GuideSection(
+                    key = "focus",
+                    chip = "Focus",
+                    title = "Focus Timer — Face-Down Study Clock",
+                    intro = "Counts up while you study — no stressful countdown.",
+                    rows = listOf(
+                        GuideRow("▶ Flip Phone Face-Down", "Arm the timer and place your phone face-down on your desk to start automatically; pick it up to pause.", "Open") {
+                            currentTab = MainTab.FOCUS; route = AppRoute.Tab(MainTab.FOCUS)
+                        },
+                        GuideRow("🎵 Live Music Island", "Shows your playing Spotify / YT Music track & album art right inside the dark Focus screen."),
+                        GuideRow("❓ Saved Doubts", "Write down tricky questions while studying so you don't break focus searching Google.")
+                    )
+                ),
+                GuideSection(
+                    key = "stats",
+                    chip = "Progress",
+                    title = "Progress — Study Hours, Stories & PDF Report",
+                    intro = "Track your consistency and export clean visuals or formal reports.",
+                    rows = listOf(
+                        GuideRow("📸 9:16 Story Card", "Creates a 'Day X of Course' vertical image for WhatsApp or Instagram Stories.", "Create") {
+                            storyTargetPlan = activePlan; showStoryModal = true
+                        },
+                        GuideRow("📄 30-Day Report (PDF)", "Generates a clean A4 accountability report PDF for yourself, parents, or mentors.", "Share") {
+                            shareStudyReportPdfNow()
+                        },
+                        GuideRow("+ Log Hours", "Studied away from your phone? Add those minutes manually so your stats stay accurate.", "Open") {
+                            currentTab = MainTab.STATS; route = AppRoute.Tab(MainTab.STATS)
+                        }
+                    )
+                ),
+                GuideSection(
+                    key = "streak",
+                    chip = "Streaks",
+                    title = "Streaks, Shields & Friends",
+                    intro = "Stay consistent without losing everything over one busy day.",
+                    rows = listOf(
+                        GuideRow("🛡️ Streak Protection Shields", "Earn 1 free shield every 7 study days. Automatically saves your streak if you miss 1 day.", "Open") {
+                            route = AppRoute.Streak
+                        },
+                        GuideRow("🤝 Compare Streaks with Friends", "Scan a friend's QR to compare streaks & hours. Your personal tasks & notes are NEVER shared.", "Open") {
+                            autoOpenStudyBuddyQr = true; route = AppRoute.Streak
+                        }
+                    )
+                ),
+                GuideSection(
+                    key = "sync",
+                    chip = "Sync",
+                    title = "Sync Devices, Widgets & Privacy",
+                    intro = "Zero cloud accounts — your data stays 100% private on your devices.",
+                    rows = listOf(
+                        GuideRow("📱 ↔ 💻 Sync Phone & Laptop", "Moves YOUR tasks, courses & streaks between Android and Web via QR or .gtask file.", "Settings") {
+                            route = AppRoute.Settings
+                        },
+                        GuideRow("📱 5 Home-Screen Widgets", "Pin live Goal Dial, Agenda, 7-Day Graph, Heatmap, or Active Course widgets to your home screen.", "Settings") {
+                            route = AppRoute.Settings
+                        },
+                        GuideRow("↩️ 5-Second Undo", "Accidentally deleted or shifted tasks? Tap Undo on the bottom message within 5.5 seconds.")
+                    )
+                )
+            )
+            val curSec = sections.firstOrNull { it.key == featureGuideTab } ?: sections.first()
+
+            ModalBottomSheet(
+                onDismissRequest = { showFeatureGuideSheet = false },
+                containerColor = p.card
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp)
+                        .padding(bottom = 26.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("PLAIN-ENGLISH GUIDE", color = p.acc, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
+                    Text("❓ What Does What in GTask", color = p.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        sections.forEach { sec ->
+                            HighContrastChip(
+                                text = sec.chip,
+                                selected = curSec.key == sec.key,
+                                onClick = { featureGuideTab = sec.key }
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = p.bg,
+                        shape = RoundedCornerShape(15.dp),
+                        border = BorderStroke(1.dp, p.line),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(curSec.title, color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(curSec.intro, color = p.mute, fontSize = 12.sp)
+                            curSec.rows.forEach { r ->
+                                Surface(
+                                    color = p.card,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, p.line),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Text(r.name, color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                            Text(r.desc, color = p.mute, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                        }
+                                        if (r.actionLabel != null && r.onRun != null) {
+                                            Surface(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .clickable {
+                                                        showFeatureGuideSheet = false
+                                                        r.onRun.invoke()
+                                                    },
+                                                color = p.accSoft,
+                                                shape = RoundedCornerShape(999.dp)
+                                            ) {
+                                                Text(
+                                                    "${r.actionLabel} ›",
+                                                    color = p.acc,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = { showFeatureGuideSheet = false },
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                    ) {
+                        Text("Got it!", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         // Feature #6: 1-Tap Quick Actions Command Sheet
         if (showQuickLauncherSheet) {
             val openDoubtsCnt = doubts.count { !it.resolved }
@@ -1259,6 +1606,17 @@ private fun GTaskRootApp(
                         },
                         Triple("🛡️ Streak Freeze Shields (${shieldStatus.availableShields}/${shieldStatus.maxHeld})", "Check shield progress, auto-protect slips & crests") {
                             route = AppRoute.Streak
+                        },
+                        Triple("🤝 Study Buddy via QR (${buddies.size})", "Swap streak, crest & weekly hours offline (zero tasks shared)") {
+                            autoOpenStudyBuddyQr = true
+                            route = AppRoute.Streak
+                        },
+                        Triple("📸 Day X of Course Story (9:16)", "Export a 1080×1920 vertical progress card") {
+                            storyTargetPlan = activePlan
+                            showStoryModal = true
+                        },
+                        Triple("📄 Export Study Report (PDF)", "Share multi-section accountability report PDF") {
+                            shareStudyReportPdfNow()
                         },
                         Triple("📷 Offline Sync & Settings", "Quick-Beam QR code, themes, widgets & Smart Nudge") {
                             route = AppRoute.Settings
@@ -1441,6 +1799,50 @@ private fun GTaskRootApp(
                         }
                     }
                 }
+            )
+        }
+        if (showStoryModal) {
+            val targetPl = storyTargetPlan ?: activePlan
+            val todayEp = LocalDate.now().toEpochDay()
+            val realDaysCount = remember(sessions, tasks) { app.repository.computeRealActiveDaysSync(sessions, tasks).size }
+            val initDay = remember(targetPl, tasks, realDaysCount, streakDays) {
+                if (targetPl != null) {
+                    val donePlanTasks = tasks.count { it.planId == targetPl.id && it.isDone }
+                    when {
+                        donePlanTasks > 0 -> donePlanTasks
+                        targetPl.doneDays > 0 -> targetPl.doneDays
+                        targetPl.startEpochDay <= todayEp -> ((todayEp - targetPl.startEpochDay) + 1L).toInt().coerceAtLeast(1)
+                        else -> 1
+                    }
+                } else {
+                    maxOf(1, realDaysCount, streakDays)
+                }
+            }
+            val initCourse = remember(targetPl, sessions) {
+                targetPl?.title ?: sessions.groupBy { it.subject.ifBlank { "Focus" } }
+                    .maxByOrNull { (_, l) -> l.sumOf { it.durationSeconds } }?.key
+                ?: "Deep Focus"
+            }
+            val initHighlight = remember(targetPl, tasks, streakDays, todayEp) {
+                if (targetPl != null) {
+                    val lec = targetPl.computeLectureForecast(todayEp)
+                    if (lec != null) "Lecture ${lec.done} of ${lec.total} (${lec.pct}%) completed"
+                    else "${targetPl.doneDays}/${targetPl.totalDays} roadmap blocks (${targetPl.progressPct}%)"
+                } else {
+                    val doneToday = tasks.firstOrNull { it.dueEpochDay == todayEp && it.isDone }
+                    doneToday?.title ?: "$streakDays-day streak · Consistent daily deep work"
+                }
+            }
+            StoryCardCustomizerDialog(
+                initialDayNumber = initDay,
+                initialCourseTitle = initCourse,
+                initialMilestoneLine = initHighlight,
+                sessions = sessions,
+                streakDays = streakDays,
+                bestStreak = bestStreak,
+                dailyGoalMinutes = settings.dailyStudyGoalMinutes,
+                onDismiss = { showStoryModal = false },
+                onToast = ::toast
             )
         }
     }

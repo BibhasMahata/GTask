@@ -1,12 +1,19 @@
 {
-  "webVersion": "2.21",
-  "androidVersion": "2.21",
-  "tag": "v2.21",
+  "webVersion": "2.22",
+  "androidVersion": "2.22",
+  "tag": "v2.22",
   "notes": [
-    "Home-screen App Shortcuts (Android & PWA) + in-app ⚡ Quick Actions Launcher (Ctrl+K), plus 5.5-second interactive Undo Everywhere (+ Ctrl+Z) across Task/Plan/Doubt/Routine deletes, Clear Done, Catch-Up shifts, Auto-Fit, Morning Ritual & QR Sync",
-    "Streak Freeze Shields (🛡️ earned every 7 active study days to protect 1-day slips, highlighted in cyan on the 35-day heatmap), Smart Habit-Learned Study Nudges that stay 100% silent during Sleep & Creator blocks, and a 30-second interactive Feature Tour"
+    "Clean, Self-Explanatory UI Revamp across Web & Android: decluttered Today checklist, plain-English feature labels, unified Course Progress card, tabbed Focus & 5-category Settings hub, plus a built-in '? Guide' button on every screen explaining what every tool does",
+    "Offline Study Buddy via QR (GBUDDY1: swaps streak, crest & weekly hours only — zero tasks/notes or server), 1080×1920 (9:16) 'Day X of Course' Story Cards, multi-section vector Study Report PDF export, zero-telemetry local error log, Store Readiness metadata & Privacy Policy, and Okabe-Ito color-blind themes (21 total) + 100%/115%/130% text scaling"
   ],
   "announcements": [
+    {
+      "id": "2.22",
+      "version": "v2.22",
+      "kind": "NEW",
+      "title": "Clean Self-Explanatory UI Revamp, Study Buddy QR, 9:16 Story Cards & PDF Report",
+      "description": "Decluttered every screen with plain-English labels, added a built-in '? Guide' explaining what every tool does, tabbed Focus & Settings views, offline Friend Streak QR, 9:16 Story Cards, printable 30-day PDF report, local error log, and Okabe-Ito color-blind themes."
+    },
     {
       "id": "2.21",
       "version": "v2.21",
@@ -27,13 +34,6 @@
       "kind": "FIX",
       "title": "Stress-Test & Pixel-Alignment Hardening (500+ Tasks, Multi-Byte QR & Breakpoints)",
       "description": "Expanded Quick-Beam QR to Version 20 (858 bytes) with UTF-8 byte-safe adaptive bundling so emojis/Hindi/Devanagari never truncate, fixed unbroken-URL overflow, separated Music Island from mobile FAB, refined 320px–1100px breakpoints, virtualized 500+ task lists, and aligned Android widget hit-zones."
-    },
-    {
-      "id": "2.19.2",
-      "version": "v2.19.2",
-      "kind": "FIX",
-      "title": "Mobile Layout, Smart Sunday Catch-Up, Alarm & Stability Polish",
-      "description": "Fixed mobile horizontal overflow on Today/Stats/Streak, clamped Floating Music Island on window resize, prevented missed one-time Android alarms from re-ringing the next day, respected Keep Sundays Free during Smart Catch-Up, and fixed past-deadline Exam Pace & locked-crest share captions."
     }
   ]
 }

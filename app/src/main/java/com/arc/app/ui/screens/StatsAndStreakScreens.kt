@@ -42,10 +42,12 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,7 +60,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,6 +81,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -84,6 +89,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -102,10 +109,15 @@ import com.arc.app.domain.RoutineBlock
 import com.arc.app.domain.StreakMilestone
 import com.arc.app.domain.StreakMilestones
 import com.arc.app.domain.StreakShieldStatus
+import com.arc.app.domain.StudyBuddy
 import com.arc.app.domain.StudySession
+import com.arc.app.security.QrMatrixGenerator
+import com.arc.app.security.StoryCardExporter
 import com.arc.app.security.StreakCardExporter
+import com.arc.app.security.StudyBuddyCodec
 import com.arc.app.security.WeeklyWrappedExporter
 import com.arc.app.ui.components.ArcCard
+import com.arc.app.ui.components.GuidePillButton
 import com.arc.app.ui.components.HighContrastChip
 import com.arc.app.ui.components.LiveFlameIcon
 import com.arc.app.ui.components.LivingBadgeMedallion
@@ -136,9 +148,13 @@ fun StatsScreen(
     onOpenDay: (LocalDate) -> Unit,
     onOpenStreak: () -> Unit,
     onLogStudyTime: (title: String, subject: String, minutes: Int) -> Unit,
+    onOpenStoryCard: () -> Unit = {},
+    onShareStudyPdf: () -> Unit = {},
+    onSaveStudyPdf: () -> Unit = {},
     unreadUpdatesCount: Int = 0,
     isUpdatesOpen: Boolean = false,
     onOpenUpdates: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val p = LocalArcPalette.current
@@ -194,10 +210,11 @@ fun StatsScreen(
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Stats", color = p.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text("Your rhythm over days and months", color = p.mute, fontSize = 13.sp)
+                    Text("Progress & Reports", color = p.ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text("Study hours, consistency calendar & PDF reports", color = p.mute, fontSize = 12.5.sp)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    GuidePillButton(onClick = onOpenGuide)
                     NotificationCornerBellButton(
                         unreadCount = unreadUpdatesCount,
                         isOpen = isUpdatesOpen,
@@ -242,15 +259,39 @@ fun StatsScreen(
         }
 
         item {
-            OutlinedButton(
-                onClick = { showLogSheet = true },
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, p.line)
-            ) {
-                Icon(Icons.Outlined.Add, null, tint = p.acc, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Log study time manually", color = p.ink, fontWeight = FontWeight.Medium)
+            ArcCard(padding = 13.dp) {
+                Text("📤 Share Progress or Export Report", color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("Create a 9:16 story image for WhatsApp/Instagram or export a printable 30-day PDF report.", color = p.mute, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onOpenStoryCard,
+                        modifier = Modifier.weight(1.1f).height(40.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("📸 9:16 Story", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onShareStudyPdf,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(1.dp, p.line),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("📄 Report PDF", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { showLogSheet = true },
+                        modifier = Modifier.weight(0.95f).height(40.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(1.dp, p.line),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("+ Log Hours", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
             }
         }
 
@@ -329,12 +370,12 @@ fun StatsScreen(
             ArcCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Pick-Up Discipline", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("Uninterrupted face-down deep work", color = p.mute, fontSize = 12.sp)
+                        Text("Uninterrupted Focus", color = p.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Sessions completed without picking up your phone", color = p.mute, fontSize = 12.sp)
                     }
                     Surface(color = p.okSoft, shape = RoundedCornerShape(999.dp)) {
                         Text(
-                            "$zeroPickupPct% unbroken",
+                            "$zeroPickupPct% uninterrupted",
                             color = p.ok,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -437,6 +478,46 @@ fun StatsScreen(
                         Icon(Icons.Outlined.Download, null, tint = p.ink, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Save PNG", color = p.ink, fontSize = 12.5.sp)
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = p.line)
+                Spacer(Modifier.height(10.dp))
+                Text("9:16 Progress Story & Study Report (PDF)", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Share a 1080×1920 'Day X of Course' story card or export a formal multi-section PDF report for mentors & parents.",
+                    color = p.mute,
+                    fontSize = 11.5.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onOpenStoryCard,
+                        modifier = Modifier.weight(1.15f).height(40.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(1.dp, p.acc.copy(alpha = 0.55f)),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text("📸 Day X Story", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onShareStudyPdf,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(1.dp, p.line),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text("📄 Share PDF", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onSaveStudyPdf,
+                        modifier = Modifier.height(40.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(1.dp, p.line),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text("💾 PDF", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
@@ -658,12 +739,19 @@ private fun SwipeableActivityAndMonthlyCard(
                                         val ep = d.toEpochDay()
                                         val mins = (daySecsMap[ep] ?: 0) / 60
                                         val shielded = ep in freezeDays
-                                        val fill = when {
-                                            mins <= 0 -> c0
-                                            mins < 45 -> c1
-                                            mins < 110 -> c2
+                                        val lvl = when {
+                                            mins <= 0 -> 0
+                                            mins < 45 -> 1
+                                            mins < 110 -> 2
+                                            else -> 3
+                                        }
+                                        val fill = when (lvl) {
+                                            0 -> c0
+                                            1 -> c1
+                                            2 -> c2
                                             else -> c3
                                         }
+                                        val a11yDesc = "$d: $mins minutes focused" + if (shielded) ", Streak Shield protected" else ""
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
@@ -674,8 +762,24 @@ private fun SwipeableActivityAndMonthlyCard(
                                                     if (shielded) Modifier.border(2.dp, Color(0xFF38BDF8), RoundedCornerShape(7.dp))
                                                     else Modifier
                                                 )
-                                                .clickable { onOpenDay(d) }
-                                        )
+                                                .semantics { contentDescription = a11yDesc }
+                                                .clickable { onOpenDay(d) },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (p.isColorBlindSafe && lvl > 0) {
+                                                val glyph = when (lvl) {
+                                                    1 -> "·"
+                                                    2 -> "•"
+                                                    else -> "✦"
+                                                }
+                                                Text(
+                                                    glyph,
+                                                    color = if (lvl >= 2) Color.White else p.ink,
+                                                    fontSize = if (lvl == 3) 10.sp else 12.sp,
+                                                    fontWeight = FontWeight.ExtraBold
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1134,6 +1238,14 @@ fun StreakAndBadgesScreen(
     autoStreakFreezeEnabled: Boolean = true,
     onToggleAutoStreakFreeze: (Boolean) -> Unit = {},
     onRepairMissedDay: (Long) -> Unit = {},
+    myBuddySnapshot: StudyBuddy? = null,
+    buddies: List<StudyBuddy> = emptyList(),
+    buddyShareSubject: Boolean = true,
+    onUpdateBuddyProfile: (nickname: String, shareSubject: Boolean) -> Unit = { _, _ -> },
+    onImportStudyBuddyCode: (String) -> Unit = {},
+    onRemoveStudyBuddy: (StudyBuddy) -> Unit = {},
+    autoOpenStudyBuddyQr: Boolean = false,
+    onConsumedStudyBuddyQr: () -> Unit = {},
     onSelectAppIcon: (AppIconOption) -> Unit,
     onBack: () -> Unit,
     onToast: (String) -> Unit
@@ -1151,6 +1263,14 @@ fun StreakAndBadgesScreen(
     var selectedMilestone by remember(highestUnlocked) { mutableStateOf(highestUnlocked) }
     var cardSlot by remember { mutableIntStateOf(0) } // 0 = Focus, 1 = Rhythm, 2 = Mastery
     var showShareSheet by remember { mutableStateOf(false) }
+    var showBuddyQrDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(autoOpenStudyBuddyQr) {
+        if (autoOpenStudyBuddyQr) {
+            showBuddyQrDialog = true
+            onConsumedStudyBuddyQr()
+        }
+    }
 
     // Real stats for the 3 pass card variants
     val topSubjectEntry = remember(sessions) {
@@ -1471,6 +1591,126 @@ fun StreakAndBadgesScreen(
                 }
             }
 
+            // Feature #11: Offline Study Buddies Comparison Card (Zero tasks/notes shared)
+            if (myBuddySnapshot != null) {
+                fun fmtBuddyHrs(m: Int): String =
+                    if (m >= 60) String.format(Locale.US, "%.1fh", m / 60f).removeSuffix(".0h").let { if (it.endsWith("h")) it else "${it}h" }
+                    else "${m}m"
+
+                ArcCard {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("🤝 Study Buddies (Offline QR)", color = p.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                            Text("Swap streak, crest & hours only — zero tasks or server", color = p.mute, fontSize = 11.5.sp)
+                        }
+                        Button(
+                            onClick = { showBuddyQrDialog = true },
+                            shape = RoundedCornerShape(11.dp),
+                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                        ) {
+                            Text("Swap QR", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        color = p.accSoft,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.acc.copy(alpha = 0.65f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text("👤 ${myBuddySnapshot.name} (You)", color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                val subjTxt = if (myBuddySnapshot.subject.isNotBlank()) " · ${myBuddySnapshot.subject}" else ""
+                                Text("✦ ${myBuddySnapshot.crest}$subjTxt · ${myBuddySnapshot.purityPct}% Pure", color = p.mute, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("🔥 ${myBuddySnapshot.streakDays}d", color = p.acc, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("${fmtBuddyHrs(myBuddySnapshot.weekMinutes)} / 7d", color = p.mute, fontSize = 11.sp)
+                            }
+                        }
+                    }
+
+                    if (buddies.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        buddies.forEach { b ->
+                            val maxB = (b.last7Minutes.maxOrNull() ?: 60).coerceAtLeast(60)
+                            val daysAgo = ((System.currentTimeMillis() - b.updatedMillis) / 86_400_000L).coerceAtLeast(0L)
+                            val syncLbl = when (daysAgo) {
+                                0L -> "Synced today"
+                                1L -> "Synced yesterday"
+                                else -> "Synced ${daysAgo}d ago"
+                            }
+                            Surface(
+                                color = p.bg,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, p.line),
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(b.name, color = p.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                            Surface(color = p.okSoft, shape = RoundedCornerShape(999.dp)) {
+                                                Text("✦ ${b.crest}", color = p.ok, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                                            }
+                                        }
+                                        val sbPart = if (b.subject.isNotBlank()) "${b.subject} · " else ""
+                                        Text("${sbPart}7d ${fmtBuddyHrs(b.weekMinutes)} · ${b.purityPct}% Pure · $syncLbl", color = p.mute, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Row(
+                                        Modifier.height(22.dp).padding(end = 8.dp),
+                                        verticalAlignment = Alignment.Bottom,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        b.last7Minutes.take(7).forEach { m ->
+                                            val hDp = if (m > 0) (5 + ((m.toFloat() / maxB.toFloat()) * 17f).toInt()).coerceIn(5, 22).dp else 3.dp
+                                            Box(
+                                                Modifier
+                                                    .width(4.dp)
+                                                    .height(hDp)
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(if (m > 0) p.acc else p.line)
+                                            )
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("🔥 ${b.streakDays}d", color = p.acc, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                                        IconButton(
+                                            onClick = { onRemoveStudyBuddy(b) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Outlined.Close, contentDescription = "Remove ${b.name}", tint = p.mute, modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "No study buddies added yet. Tap 'Swap QR' with a friend to keep each other accountable offline!",
+                            color = p.mute,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
             // Next crest progress card
             if (nextMilestone != null) {
                 ArcCard {
@@ -1669,6 +1909,143 @@ fun StreakAndBadgesScreen(
                 onToast = onToast
             )
         }
+    }
+
+    if (showBuddyQrDialog && myBuddySnapshot != null) {
+        var nickInput by remember(myBuddySnapshot.name) {
+            mutableStateOf(if (myBuddySnapshot.name == "Study Scholar") "" else myBuddySnapshot.name)
+        }
+        var shareSubj by remember(buddyShareSubject) { mutableStateOf(buddyShareSubject) }
+        var smartLinkMode by remember { mutableStateOf(true) }
+        var pasteCode by remember { mutableStateOf("") }
+
+        val liveSnapshot = remember(myBuddySnapshot, nickInput, shareSubj) {
+            myBuddySnapshot.copy(
+                name = nickInput.trim().ifBlank { "Study Scholar" }.take(28),
+                subject = if (shareSubj) myBuddySnapshot.subject else ""
+            )
+        }
+        val buddyCode = remember(liveSnapshot) { StudyBuddyCodec.encodeBuddyCode(liveSnapshot) }
+        val qrPayload = remember(buddyCode, smartLinkMode) {
+            if (smartLinkMode) StudyBuddyCodec.buildSmartBuddyUrl(buddyCode) else buddyCode
+        }
+        val qrBmp = remember(qrPayload) {
+            runCatching { QrMatrixGenerator.encodeToBitmap(qrPayload, 460) }.getOrNull()
+        }
+
+        AlertDialog(
+            onDismissRequest = {
+                onUpdateBuddyProfile(nickInput.trim().take(28), shareSubj)
+                showBuddyQrDialog = false
+            },
+            containerColor = p.card,
+            title = { Text("🤝 Study Buddy via Offline QR", color = p.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    OutlinedTextField(
+                        value = nickInput,
+                        onValueChange = { nickInput = it.take(28) },
+                        label = { Text("Your display nickname") },
+                        placeholder = { Text("e.g. Bibhas") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Share active course/subject name", color = p.mute, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = shareSubj, onCheckedChange = { shareSubj = it })
+                    }
+                    Text(
+                        "🔒 Shares ONLY nickname, ${liveSnapshot.streakDays}d streak, ${liveSnapshot.crest} crest & weekly hours — zero tasks or notes.",
+                        color = p.ok,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        HighContrastChip("✨ 1-Tap Camera Link", selected = smartLinkMode, onClick = { smartLinkMode = true })
+                        HighContrastChip("🔒 Raw GBUDDY1", selected = !smartLinkMode, onClick = { smartLinkMode = false })
+                    }
+                    if (qrBmp != null) {
+                        Image(
+                            bitmap = qrBmp.asImageBitmap(),
+                            contentDescription = "Study Buddy QR Code",
+                            modifier = Modifier
+                                .size(196.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, p.line, RoundedCornerShape(14.dp))
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                onUpdateBuddyProfile(nickInput.trim().take(28), shareSubj)
+                                val cb = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cb?.setPrimaryClip(ClipData.newPlainText("GTask Study Buddy", qrPayload))
+                                onToast("Study Buddy link copied!")
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("📋 Copy Link", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val cb = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val clip = cb?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim().orEmpty()
+                                if (clip.isBlank()) {
+                                    onToast("Clipboard is empty — copy friend's GBUDDY1 link first")
+                                } else {
+                                    onUpdateBuddyProfile(nickInput.trim().take(28), shareSubj)
+                                    onImportStudyBuddyCode(clip)
+                                    showBuddyQrDialog = false
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("⚡ Paste Buddy", color = p.ok, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    HorizontalDivider(color = p.line)
+                    OutlinedTextField(
+                        value = pasteCode,
+                        onValueChange = { pasteCode = it },
+                        label = { Text("Or paste friend's GBUDDY1 / #buddy link") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                if (pasteCode.isNotBlank()) {
+                    TextButton(onClick = {
+                        onUpdateBuddyProfile(nickInput.trim().take(28), shareSubj)
+                        onImportStudyBuddyCode(pasteCode.trim())
+                        pasteCode = ""
+                        showBuddyQrDialog = false
+                    }) {
+                        Text("Add Buddy", color = p.ok, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    onUpdateBuddyProfile(nickInput.trim().take(28), shareSubj)
+                    showBuddyQrDialog = false
+                }) {
+                    Text("Done", color = p.ink)
+                }
+            }
+        )
     }
 }
 
@@ -1919,4 +2296,156 @@ private fun SharePassBottomSheetContent(
         }
         Spacer(Modifier.height(16.dp))
     }
+}
+
+/**
+ * Feature #12: 1080×1920 (9:16) "Day X of [Course/Subject]" Story Card Customizer Dialog.
+ */
+@Composable
+fun StoryCardCustomizerDialog(
+    initialDayNumber: Int,
+    initialCourseTitle: String,
+    initialMilestoneLine: String,
+    sessions: List<StudySession>,
+    streakDays: Int,
+    bestStreak: Int,
+    dailyGoalMinutes: Int,
+    onDismiss: () -> Unit,
+    onToast: (String) -> Unit
+) {
+    val p = LocalArcPalette.current
+    val ctx = LocalContext.current
+    var dayText by remember(initialDayNumber) { mutableStateOf(initialDayNumber.coerceAtLeast(1).toString()) }
+    var courseTitle by remember(initialCourseTitle) { mutableStateOf(initialCourseTitle.take(44)) }
+    var milestoneLine by remember(initialMilestoneLine) { mutableStateOf(initialMilestoneLine.take(72)) }
+    var vibe by remember { mutableIntStateOf(0) }
+
+    val today = LocalDate.now()
+    val last7 = remember(sessions, today) {
+        (6 downTo 0).map { off ->
+            val d = today.minusDays(off.toLong())
+            val mins = sessions.filter { it.dateEpochDay == d.toEpochDay() }.sumOf { it.durationSeconds } / 60
+            d to mins
+        }
+    }
+    val cut7 = today.minusDays(6).toEpochDay()
+    val wkSess = remember(sessions, cut7) { sessions.filter { it.dateEpochDay >= cut7 } }
+    val purityPct = if (wkSess.isEmpty()) 100 else (wkSess.count { it.distractionCount == 0 && it.pickupCount == 0 } * 100 / wkSess.size)
+    val crestName = remember(streakDays, bestStreak) {
+        StreakMilestones.all.lastOrNull { maxOf(streakDays, bestStreak) >= it.days }?.badgeName ?: "Spark Starter"
+    }
+
+    val safeDay = (dayText.toIntOrNull() ?: 1).coerceIn(1, 9999)
+    val previewBmp = remember(p, safeDay, courseTitle, milestoneLine, vibe, last7, streakDays, bestStreak, dailyGoalMinutes, purityPct) {
+        StoryCardExporter.renderStoryBitmap(
+            palette = p,
+            dayNumber = safeDay,
+            courseTitle = courseTitle.ifBlank { "Deep Work" },
+            milestoneLine = milestoneLine,
+            vibe = vibe,
+            last7Days = last7,
+            streakDays = streakDays,
+            bestStreak = bestStreak,
+            crestName = crestName,
+            dailyGoalMinutes = dailyGoalMinutes,
+            purityPct = purityPct
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.card,
+        title = {
+            Column {
+                Text("1080×1920 · 9:16 STORY CARD", color = p.acc, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
+                Text("📸 “Day X of Course” Card", color = p.ink, fontSize = 17.5.sp, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Image(
+                    bitmap = previewBmp.asImageBitmap(),
+                    contentDescription = "9:16 Story Card Preview",
+                    modifier = Modifier
+                        .width(162.dp)
+                        .aspectRatio(9f / 16f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, p.line, RoundedCornerShape(14.dp))
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = dayText,
+                        onValueChange = { dayText = it.filter { ch -> ch.isDigit() }.take(4) },
+                        label = { Text("Day #") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.weight(0.38f)
+                    )
+                    OutlinedTextField(
+                        value = courseTitle,
+                        onValueChange = { courseTitle = it.take(44) },
+                        label = { Text("Course / Subject") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.weight(0.62f)
+                    )
+                }
+                OutlinedTextField(
+                    value = milestoneLine,
+                    onValueChange = { milestoneLine = it.take(72) },
+                    label = { Text("Today's highlight") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(11.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("✨ Theme Glow", "🖤 Obsidian Gold", "🌌 Aurora Night").forEachIndexed { idx, lbl ->
+                        HighContrastChip(lbl, selected = vibe == idx, onClick = { vibe = idx })
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val ok = StoryCardExporter.shareStory(ctx, previewBmp, safeDay, courseTitle, milestoneLine)
+                            if (!ok) onToast("Could not open share sheet")
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(11.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                    ) {
+                        Text("📤 Share 9:16", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val ok = StoryCardExporter.saveStory(ctx, previewBmp, safeDay, courseTitle)
+                            onToast(if (ok) "Saved 1080×1920 Story to Pictures/GTask!" else "Could not save PNG")
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(1.dp, p.line)
+                    ) {
+                        Text("💾 Save PNG", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val cap = StoryCardExporter.buildCaption(safeDay, courseTitle, milestoneLine)
+                val cb = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cb?.setPrimaryClip(ClipData.newPlainText("GTask Story Caption", cap))
+                onToast("Story caption copied!")
+            }) {
+                Text("📋 Copy Caption", color = p.acc, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close", color = p.ink) }
+        }
+    )
 }

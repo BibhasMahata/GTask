@@ -75,6 +75,13 @@ data class AppUpdateNote(
 
 val GTaskUpdateNotes: List<AppUpdateNote> = listOf(
     AppUpdateNote(
+        id = "2.22",
+        version = "v2.22",
+        kind = UpdateNoteKind.NEW,
+        title = "Clean Self-Explanatory UI Revamp, Study Buddy QR, 9:16 Story Cards & PDF Report",
+        description = "Decluttered every screen with plain-English labels, added a built-in '? Guide' explaining what every feature does, tabbed Focus & Settings views, offline Friend Streak QR, 9:16 Story Cards, printable 30-day PDF report, local error log, and Okabe-Ito color-blind themes."
+    ),
+    AppUpdateNote(
         id = "2.21",
         version = "v2.21",
         kind = UpdateNoteKind.NEW,
@@ -272,6 +279,36 @@ fun NotificationCornerBellButton(
                     lineHeight = 11.sp
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun GuidePillButton(onClick: () -> Unit) {
+    val p = LocalArcPalette.current
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        color = p.card,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, p.line)
+    ) {
+        Row(
+            Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                Modifier
+                    .size(17.dp)
+                    .clip(CircleShape)
+                    .background(p.accSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("?", color = p.acc, fontSize = 11.sp, fontWeight = FontWeight.Black)
+            }
+            Text("Guide", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }

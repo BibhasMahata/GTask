@@ -6,6 +6,7 @@ import com.arc.app.data.ArcPreferences
 import com.arc.app.data.ArcRepository
 import com.arc.app.data.RoadmapStructureParser
 import com.arc.app.data.Tier2AiParserClient
+import com.arc.app.security.LocalDiagnosticsLogger
 import com.arc.app.security.SecureKeyStore
 import com.arc.app.security.StreakCardExporter
 import com.arc.app.service.AppUpdater
@@ -29,6 +30,7 @@ class ArcApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        LocalDiagnosticsLogger.installCrashHandler(this)
         keyStore = SecureKeyStore(this)
         preferences = ArcPreferences(this, keyStore)
         repository = ArcRepository(this)

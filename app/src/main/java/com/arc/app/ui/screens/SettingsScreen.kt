@@ -19,6 +19,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,6 +82,7 @@ import com.arc.app.R
 import com.arc.app.domain.AppIconOption
 import com.arc.app.domain.ThemePreference
 import com.arc.app.domain.UserSettings
+import com.arc.app.security.LocalDiagnosticsLogger
 import com.arc.app.security.QrMatrixGenerator
 import com.arc.app.security.SafeUriLauncher
 import com.arc.app.service.AppUpdateInfo
@@ -89,6 +91,7 @@ import com.arc.app.service.LiveWeatherService
 import com.arc.app.service.TaskRingService
 import kotlinx.coroutines.launch
 import com.arc.app.ui.components.ArcCard
+import com.arc.app.ui.components.GuidePillButton
 import com.arc.app.ui.components.HighContrastChip
 import com.arc.app.ui.components.SectionLabel
 import com.arc.app.ui.theme.LocalArcPalette
@@ -113,6 +116,10 @@ fun SettingsScreen(
     onClearAllData: () -> Unit,
     onOpenQuickLauncher: () -> Unit = {},
     onOpenFeatureTour: () -> Unit = {},
+    onShareStudyPdf: () -> Unit = {},
+    onSaveStudyPdf: () -> Unit = {},
+    onOpenStudyBuddyQr: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
     onBack: () -> Unit,
     onToast: (String) -> Unit
 ) {
@@ -140,6 +147,9 @@ fun SettingsScreen(
     var showLiveCityDialog by remember { mutableStateOf(false) }
     var liveCityInput by remember(settings.liveCityName) { mutableStateOf(settings.liveCityName) }
     var savingLiveCity by remember { mutableStateOf(false) }
+    var showDiagnosticsDialog by remember { mutableStateOf(false) }
+    var diagRefreshTick by remember { mutableIntStateOf(0) }
+    var activeSettingsTab by remember { mutableStateOf("appearance") } // "appearance" | "schedule" | "sync" | "help" | "privacy"
 
     val exportSyncLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -212,11 +222,41 @@ fun SettingsScreen(
 
     Column(Modifier.fillMaxSize().background(p.screenBg)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = p.ink) }
-            Text("Settings", color = p.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = p.ink) }
+                Column {
+                    Text("Settings", color = p.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("5 clean sections — tap a tab below", color = p.mute, fontSize = 11.5.sp)
+                }
+            }
+            GuidePillButton(onClick = onOpenGuide)
+        }
+
+        // Clean 5-Category Segmented Tab Bar (matches revamped Web App Settings)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            listOf(
+                "appearance" to "🎨 Appearance",
+                "schedule" to "⏰ Alarms & Focus",
+                "sync" to "🔄 Sync & Widgets",
+                "help" to "❓ Help & Updates",
+                "privacy" to "🔒 Privacy & AI"
+            ).forEach { (key, lbl) ->
+                HighContrastChip(
+                    text = lbl,
+                    selected = activeSettingsTab == key,
+                    onClick = { activeSettingsTab = key }
+                )
+            }
         }
 
         Column(
@@ -226,6 +266,7 @@ fun SettingsScreen(
                 .padding(horizontal = 18.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (activeSettingsTab == "help") {
             // IN-APP UPDATES (In-place upgrade preserving all local data)
             SectionLabel("App Updates")
             ArcCard(padding = 14.dp) {
@@ -377,8 +418,11 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
+            if (activeSettingsTab == "sync") {
             // PHONE <-> LAPTOP OFFLINE SYNC (.gtask & QR Quick-Beam)
-            SectionLabel("Phone ↔ Laptop Offline Sync")
+            SectionLabel("Sync My Phone & Laptop")
             ArcCard(padding = 14.dp) {
                 Text("100% Offline Transfer (Zero Cloud)", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                 Text(
@@ -416,24 +460,36 @@ fun SettingsScreen(
                 }
             }
 
-            // QUICK LAUNCHER, SHORTCUTS & 30-SEC FEATURE TOUR
-            SectionLabel("Quick Actions & Feature Tour")
+            }
+
+            if (activeSettingsTab == "help") {
+            // QUICK LAUNCHER, SHORTCUTS &PLAIN-ENGLISH GUIDE
+            SectionLabel("What Does What & Quick Menu")
             ArcCard(padding = 14.dp) {
-                Text("1-Tap Quick Launcher & Home Shortcuts", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                Text("Plain-English Feature Guide & Shortcuts", color = p.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Long-press the GTask home-screen icon for instant shortcuts (Start Focus, Add Task, Morning Ritual, Today's Tasks), or open Quick Actions & the 30-second tour below.",
+                    "Tap Feature Guide to see what every button in GTask does in plain English, or long-press the GTask home-screen icon for instant shortcuts.",
                     color = p.mute,
                     fontSize = 12.sp
                 )
                 Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = onOpenGuide,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                ) {
+                    Text("📖 Open Plain-English Feature Guide", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                    OutlinedButton(
                         onClick = onOpenQuickLauncher,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                        border = BorderStroke(1.dp, p.line)
                     ) {
-                        Text("⚡ Quick Actions", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text("⚡ Quick Menu", color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                     OutlinedButton(
                         onClick = onOpenFeatureTour,
@@ -441,13 +497,15 @@ fun SettingsScreen(
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, p.line)
                     ) {
-                        Text("✨ 30-Sec Tour", color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                        Text("✨ 3-Slide Tour", color = p.ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
+            }
 
-            // LOOK — all 19 themes (Live Theme + 14 core/seasonal incl. Spring Blossom, Monsoon Rain, Autumn Study, Winter Noel + 4 streak-unlock themes)
-            SectionLabel("Look · 19 themes")
+            if (activeSettingsTab == "appearance") {
+            // LOOK — all 21 themes (Live Theme + 16 core/seasonal/accessibility incl. Okabe Daylight & Okabe Midnight + 4 streak-unlock themes)
+            SectionLabel("Color Theme · Active: ${settings.theme.title}")
             val themes = ThemePreference.entries
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 themes.chunked(2).forEach { pair ->
@@ -538,6 +596,54 @@ fun SettingsScreen(
                             Text(if (settings.liveCityName.isBlank()) "Set city" else "Change", color = p.acc, fontWeight = FontWeight.Bold)
                         }
                     }
+                }
+            }
+
+            // FEATURE #17: ACCESSIBILITY & DISPLAY COMFORT
+            SectionLabel("♿ Accessibility & Display Comfort")
+            ArcCard(padding = 14.dp) {
+                Text("Display text size", color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Scales typography across all GTask screens without clipping", color = p.mute, fontSize = 11.5.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(100 to "100% Default", 115 to "115% Large", 130 to "130% XL").forEach { (sc, lbl) ->
+                        HighContrastChip(
+                            text = lbl,
+                            selected = settings.fontScalePercent == sc,
+                            onClick = {
+                                onUpdateSettings { it.copy(fontScalePercent = sc) }
+                                onToast("Display text size set to $sc%")
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
+                SettingsSwitchRow(
+                    title = "Reduce ambient motion & confetti",
+                    subtitle = "Pauses falling weather particles, transitions & confetti bursts",
+                    checked = settings.reduceMotion,
+                    onCheckedChange = { v ->
+                        onUpdateSettings { it.copy(reduceMotion = v) }
+                        onToast(if (v) "Reduced motion enabled" else "Ambient animations enabled")
+                    }
+                )
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
+                Text("Okabe-Ito color-blind-safe high-contrast palettes", color = p.mute, fontSize = 11.5.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HighContrastChip(
+                        text = "♿ Okabe Daylight",
+                        selected = settings.theme == ThemePreference.OKABE_DAYLIGHT,
+                        onClick = { onUpdateSettings { it.copy(theme = ThemePreference.OKABE_DAYLIGHT) } },
+                        modifier = Modifier.weight(1f)
+                    )
+                    HighContrastChip(
+                        text = "♿ Okabe Midnight",
+                        selected = settings.theme == ThemePreference.OKABE_MIDNIGHT,
+                        onClick = { onUpdateSettings { it.copy(theme = ThemePreference.OKABE_MIDNIGHT) } },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
@@ -634,6 +740,9 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
+            if (activeSettingsTab == "schedule") {
             // REMINDERS & ALARMS
             SectionLabel("Reminders & Alarms")
             ArcCard(padding = 14.dp) {
@@ -804,6 +913,9 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
+            if (activeSettingsTab == "sync") {
             // HOME SCREEN WIDGETS
             SectionLabel("Home Screen Widgets · 5 Styles")
             ArcCard(padding = 14.dp) {
@@ -818,6 +930,9 @@ fun SettingsScreen(
                 WidgetRow("Active Study Roadmap (4×2)", "Course milestone bar + next scheduled block") { requestPinWidget(ActivePlanWidgetProvider::class.java, "Active Study Roadmap") }
             }
 
+            }
+
+            if (activeSettingsTab == "privacy") {
             // PRIVACY & SECURITY
             SectionLabel("Privacy & Security")
             ArcCard(padding = 14.dp) {
@@ -856,6 +971,45 @@ fun SettingsScreen(
                     checked = settings.privateLockScreenNotifications,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(privateLockScreenNotifications = v) } }
                 )
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onShareStudyPdf,
+                        modifier = Modifier.weight(1.1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.accSoft, contentColor = p.acc)
+                    ) { Text("📄 Share Report PDF", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    OutlinedButton(
+                        onClick = onSaveStudyPdf,
+                        modifier = Modifier.weight(0.8f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line)
+                    ) { Text("💾 Save PDF", color = p.ink, fontSize = 12.sp) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onOpenStudyBuddyQr,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line)
+                    ) { Text("🤝 Study Buddy QR", color = p.ink, fontSize = 12.sp) }
+                    OutlinedButton(
+                        onClick = { showDiagnosticsDialog = true },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line)
+                    ) { Text("🩺 Error Log & Bug", color = p.ink, fontSize = 12.sp) }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        SafeUriLauncher.openSafeWebLink(ctx, "https://bibhasmahata.github.io/GTask/privacy.html")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, p.line)
+                ) { Text("📜 Hosted Privacy Policy (Zero Telemetry) ↗", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 HorizontalDivider(color = p.line, modifier = Modifier.padding(vertical = 8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
@@ -949,6 +1103,7 @@ fun SettingsScreen(
                         ) { Text("Save securely", color = Color.White, fontWeight = FontWeight.SemiBold) }
                     }
                 }
+            }
             }
 
             Spacer(Modifier.height(28.dp))
@@ -1177,6 +1332,100 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showQrBeamDialog = false }) { Text("Close", color = p.ink) }
+            }
+        )
+    }
+
+    if (showDiagnosticsDialog) {
+        val entries = remember(showDiagnosticsDialog, diagRefreshTick) {
+            LocalDiagnosticsLogger.readEntries(ctx)
+        }
+        val tasks by app.repository.tasks.collectAsState()
+        val plans by app.repository.plans.collectAsState()
+        val buddies by app.repository.buddies.collectAsState()
+        val reportMd = remember(entries, settings, plans.size, tasks.size, sessions.size, buddies.size) {
+            LocalDiagnosticsLogger.buildBugReportMarkdown(
+                context = ctx,
+                settings = settings,
+                plansCount = plans.size,
+                tasksCount = tasks.size,
+                sessionsCount = sessions.size,
+                buddiesCount = buddies.size
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { showDiagnosticsDialog = false },
+            containerColor = p.card,
+            title = {
+                Column {
+                    Text("ZERO TELEMETRY · LOCAL RING BUFFER", color = p.ok, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
+                    Text("🩺 Local Diagnostics & Report a Bug", color = p.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "GTask never sends background crash reports or analytics. Up to 40 sanitized events stay strictly on your phone so you can inspect them or attach them when reporting a bug.",
+                        color = p.mute,
+                        fontSize = 12.sp
+                    )
+                    Surface(
+                        color = p.bg,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, p.line),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (entries.isEmpty()) {
+                                Text("✓ Zero crashes or runtime errors recorded on this device!", color = p.ok, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            } else {
+                                entries.take(12).forEach { e ->
+                                    Column {
+                                        Text("[${e.isoTime}] ${e.kind.uppercase()} · ${e.source}", color = p.acc, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                        Text(e.message, color = p.ink, fontSize = 11.5.sp)
+                                    }
+                                    HorizontalDivider(color = p.line)
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                val cb = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cb?.setPrimaryClip(ClipData.newPlainText("GTask Bug Report", reportMd))
+                                onToast("Sanitized bug report copied!")
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(11.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                        ) { Text("📋 Copy Report", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        OutlinedButton(
+                            onClick = {
+                                SafeUriLauncher.openSafeWebLink(ctx, LocalDiagnosticsLogger.buildGitHubIssueUrl(reportMd))
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(11.dp),
+                            border = BorderStroke(1.dp, p.line)
+                        ) { Text("🐞 GitHub Issue ↗", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                    }
+                    if (entries.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                LocalDiagnosticsLogger.clear(ctx)
+                                diagRefreshTick++
+                                onToast("Local error log cleared")
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Clear Local Error Log (${entries.size})", color = p.warn, fontSize = 12.sp) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDiagnosticsDialog = false }) { Text("Close", color = p.ink) }
             }
         )
     }

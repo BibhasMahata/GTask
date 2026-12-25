@@ -59,6 +59,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +78,7 @@ import com.arc.app.domain.StreakMilestones
 import com.arc.app.domain.TaskFilter
 import com.arc.app.ui.components.AnimatedSkyBadge
 import com.arc.app.ui.components.ArcCard
+import com.arc.app.ui.components.GuidePillButton
 import com.arc.app.ui.components.HighContrastChip
 import com.arc.app.ui.components.LiveFlameIcon
 import com.arc.app.ui.components.LivingBadgeMedallion
@@ -132,7 +137,8 @@ fun TodayScreen(
     onConsumedMorningRitual: () -> Unit = {},
     onClearCompletedTasks: () -> Unit = {},
     onOpenQuickLauncher: () -> Unit = {},
-    onOpenFeatureTour: () -> Unit = {}
+    onOpenFeatureTour: () -> Unit = {},
+    onOpenGuide: () -> Unit = {}
 ) {
     val p = LocalArcPalette.current
     val today = LocalDate.now()
@@ -222,7 +228,8 @@ fun TodayScreen(
                             }
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        GuidePillButton(onClick = onOpenGuide)
                         Surface(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
@@ -404,65 +411,100 @@ fun TodayScreen(
                         }
                     }
 
-                    // Quick bar: Morning Ritual, Routine Auto-Fit & Open Doubts
+                    // Plain-English Daily Helpers
                     Spacer(Modifier.height(10.dp))
                     HorizontalDivider(color = p.line)
                     Spacer(Modifier.height(10.dp))
                     val activeBlockCount = routineBlocks.count { it.enabled }
+                    Text(
+                        "DAILY HELPERS",
+                        color = p.mute,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.7.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            onClick = { showMorningRitual = true },
-                            modifier = Modifier.weight(1f).height(36.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (ritualDoneToday) p.accSoft else p.acc,
-                                contentColor = if (ritualDoneToday) p.acc else Color.White
-                            )
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(13.dp))
+                                .clickable { showMorningRitual = true },
+                            color = if (!ritualDoneToday) p.accSoft else p.bg,
+                            shape = RoundedCornerShape(13.dp),
+                            border = BorderStroke(1.dp, if (!ritualDoneToday) p.acc else p.line)
                         ) {
-                            Text(
-                                if (ritualDoneToday) "☀️ Daily Plan" else "☀️ Morning Ritual",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
+                                Text(
+                                    "☀️ Auto-Schedule Day",
+                                    color = if (!ritualDoneToday) p.acc else p.ink,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "Fits tasks into free hours",
+                                    color = p.mute,
+                                    fontSize = 10.5.sp,
+                                    maxLines = 2
+                                )
+                            }
                         }
-                        OutlinedButton(
-                            onClick = { showRoutineEditor = true },
-                            modifier = Modifier.weight(1f).height(36.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(13.dp))
+                                .clickable { showRoutineEditor = true },
+                            color = p.bg,
+                            shape = RoundedCornerShape(13.dp),
                             border = BorderStroke(1.dp, p.line)
                         ) {
-                            Text(
-                                "🕒 Routine${if (activeBlockCount > 0) " ($activeBlockCount)" else ""}",
-                                color = p.ink,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
+                                Text(
+                                    "🕒 My Daily Routine",
+                                    color = p.ink,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    if (activeBlockCount > 0) "$activeBlockCount sleep/meal/work blocks" else "Set sleep, meal & work hours",
+                                    color = p.mute,
+                                    fontSize = 10.5.sp,
+                                    maxLines = 2
+                                )
+                            }
                         }
-                        if (openDoubtsCount > 0) {
-                            Surface(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onOpenDoubtsInbox),
-                                color = p.warnSoft,
-                                shape = RoundedCornerShape(999.dp)
+                    }
+                    if (openDoubtsCount > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(11.dp))
+                                .clickable(onClick = onOpenDoubtsInbox),
+                            color = p.warnSoft,
+                            shape = RoundedCornerShape(11.dp)
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "❓ $openDoubtsCount",
+                                    "❓ $openDoubtsCount saved study doubt${if (openDoubtsCount == 1) "" else "s"} waiting",
                                     color = p.warn,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
+                                Text("Review ›", color = p.warn, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -470,155 +512,7 @@ fun TodayScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
-            // Feature #2: 2-Minute Daily Morning Ritual Card (shown once each morning until completed/dismissed)
-            if (!ritualDoneToday) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = p.accSoft,
-                        border = BorderStroke(1.dp, p.acc),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(14.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("2-MINUTE DAILY RITUAL", color = p.acc, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-                                    Spacer(Modifier.height(2.dp))
-                                    Text("Lock in today's study load around your life blocks", color = p.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        (if (overdue.isNotEmpty()) "Handle ${overdue.size} carryover task${if (overdue.size == 1) "" else "s"} & " else "") +
-                                            "Auto-fit study blocks around sleep, meals, writing & YouTube.",
-                                        color = p.mute,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                                TextButton(onClick = onDismissRitualToday) {
-                                    Text("✕", color = p.mute, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = { showMorningRitual = true },
-                                    modifier = Modifier.weight(1.2f).height(38.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
-                                ) {
-                                    Text("☀️ Start Morning Plan", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                OutlinedButton(
-                                    onClick = onAutoFitFreeSlotsNow,
-                                    modifier = Modifier.weight(1f).height(38.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp),
-                                    border = BorderStroke(1.dp, p.line)
-                                ) {
-                                    Text("⚡ Auto-Fit Slots", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
-
-            // Unlocked Holographic Milestone Pass banner
-            if (unlockedMile != null) {
-                item {
-                    val cols = unlockedMile.cardColorsArgb[0].map { Color(it) }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 14.dp))
-                            .background(Brush.linearGradient(cols))
-                            .clickable(onClick = onOpenStreak),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            Modifier
-                                .weight(1f)
-                                .background(Brush.verticalGradient(listOf(Color(0x140F0F1C), Color(0x900C0C18))))
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            LivingBadgeMedallion(milestone = unlockedMile, size = 50.dp, unlocked = true)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("PASS UNLOCKED · ${unlockedMile.badgeName.uppercase()}", color = Color.White.copy(alpha = 0.88f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
-                                Text("${unlockedMile.label} Streak!", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
-                                Text("$topSubjectSummary · Tap to share ›", color = Color(0xFFFEF08A), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        Box(
-                            Modifier.width(24.dp).height(86.dp).background(Color.White.copy(alpha = 0.88f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("G\nT\nA\nS\nK", color = Color(0xFF18181B), fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Black)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
-
-            // Up Next highlight card
-            if (nextTask != null) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = p.acc,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(
-                                "UP NEXT${if (nextTask.timeLabel.isNotBlank()) " · ${nextTask.timeLabel}" else ""}",
-                                color = Color.White.copy(alpha = 0.82f),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.8.sp
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                nextTask.title,
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = { onStartFocusTask(nextTask) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = p.acc),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                                ) {
-                                    Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Start focus", fontWeight = FontWeight.SemiBold)
-                                }
-                                Button(
-                                    onClick = { onOpenTask(nextTask.id) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.18f), contentColor = Color.White),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                                ) {
-                                    Text("Details")
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
-
-            // Overdue section
+            // Unfinished from earlier days (clear plain-English catch-up options)
             if (overdue.isNotEmpty() && (filter == TaskFilter.TODAY || filter == TaskFilter.ALL)) {
                 item {
                     Surface(
@@ -627,39 +521,50 @@ fun TodayScreen(
                         border = BorderStroke(1.dp, p.warn.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Overdue · ${overdue.size} missed", color = p.warn, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                Text(
-                                    "Move all to today",
-                                    color = p.mute,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.clickable(onClick = onMoveOverdueToToday)
-                                )
-                            }
-                            overdue.take(3).forEach { t ->
-                                Text("• ${t.title}", color = p.ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        Column(Modifier.padding(13.dp)) {
+                            Text(
+                                "${overdue.size} unfinished task${if (overdue.size == 1) "" else "s"} from earlier days",
+                                color = p.warn,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "How would you like to catch up? (Tap Undo below if you change your mind.)",
+                                color = p.mute,
+                                fontSize = 11.5.sp,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                            overdue.take(2).forEach { t ->
+                                Text("• ${t.title}", color = p.ink, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                             }
                             Spacer(Modifier.height(10.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = onShiftScheduleOneDay,
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = onMoveOverdueToToday,
                                     modifier = Modifier.weight(1f).height(36.dp),
                                     shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                    border = BorderStroke(1.dp, p.warn.copy(alpha = 0.5f))
                                 ) {
-                                    Text("⏭ Shift Schedule +1d", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("Do today", color = p.ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 }
                                 OutlinedButton(
                                     onClick = onSpreadOverdueThreeDays,
-                                    modifier = Modifier.weight(1f).height(36.dp),
+                                    modifier = Modifier.weight(1.15f).height(36.dp),
                                     shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                                     border = BorderStroke(1.dp, p.warn.copy(alpha = 0.5f))
                                 ) {
-                                    Text("⚖ Spread Over 3d", color = p.ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("Spread 3 days", color = p.ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
+                                Button(
+                                    onClick = onShiftScheduleOneDay,
+                                    modifier = Modifier.weight(1.1f).height(36.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White)
+                                ) {
+                                    Text("Push +1 day", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
                             }
                         }
@@ -701,23 +606,24 @@ fun TodayScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("Nothing here. Tap + to add a task.", color = p.mute, fontSize = 14.sp)
+                            Text("No tasks in ${filter.label}", color = p.ink, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                            Text("Add a task with the + button, or import a course syllabus under Plans.", color = p.mute, fontSize = 13.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = onOpenQuickLauncher,
+                                Button(
+                                    onClick = { showQuickAdd = true },
                                     shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, p.line),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    colors = ButtonDefaults.buttonColors(containerColor = p.acc, contentColor = Color.White),
+                                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 6.dp)
                                 ) {
-                                    Text("⚡ Quick Actions", color = p.acc, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text("+ Add a Task", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                                 OutlinedButton(
-                                    onClick = onOpenFeatureTour,
+                                    onClick = onOpenGuide,
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, p.line),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text("✨ 30-Sec Tour", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("❓ How GTask Works", color = p.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -810,8 +716,8 @@ fun TodayScreen(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("2-MINUTE DAILY CHECK-IN", color = p.acc, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-                Text("☀️ Morning Planning Ritual", color = p.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("SMART DAILY SCHEDULER", color = p.acc, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                Text("☀️ Auto-Schedule Today's Tasks", color = p.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
 
                 // Step 1: Leftovers
                 Surface(color = p.bg, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, p.line), modifier = Modifier.fillMaxWidth()) {
@@ -1113,6 +1019,14 @@ private fun TaskRowItem(
                 .clip(CircleShape)
                 .background(if (task.isDone) p.ok else Color.Transparent)
                 .border(2.dp, if (task.isDone) p.ok else p.line, CircleShape)
+                .semantics {
+                    role = Role.Checkbox
+                    contentDescription = if (task.isDone) {
+                        "Completed: ${task.title}. Double tap to mark pending"
+                    } else {
+                        "Pending: ${task.title}. Double tap to mark completed"
+                    }
+                }
                 .clickable(onClick = onToggle),
             contentAlignment = Alignment.Center
         ) {

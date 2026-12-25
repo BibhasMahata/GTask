@@ -7,16 +7,16 @@ enum class MainTab(val label: String) {
     TODAY("Today"),
     PLANS("Plans"),
     FOCUS("Focus"),
-    STATS("Stats")
+    STATS("Progress")
 }
 
 enum class TaskFilter(val label: String) {
-    ALL("All"),
     TODAY("Today"),
     UPCOMING("Upcoming"),
-    PLAN("Plan tasks"),
+    ALL("All Open"),
+    PLAN("Course Tasks"),
     PERSONAL("Personal"),
-    DONE("Done")
+    DONE("Completed")
 }
 
 enum class TaskStatus { PENDING, DONE }
@@ -33,7 +33,8 @@ enum class ThemePreference(
     val kind: String,
     val swBg: Long,
     val swAcc: Long,
-    val requiredStreakDays: Int = 0
+    val requiredStreakDays: Int = 0,
+    val isColorBlindSafe: Boolean = false
 ) {
     LIVING_SKY("Live Theme", "Weather · Season · Sky", 0xFF38BDF8, 0xFFF59E0B),
     LIGHT("Warm Paper", "Light", 0xFFFBF7F0, 0xFFC2562F),
@@ -50,6 +51,8 @@ enum class ThemePreference(
     SPRING_BLOSSOM("Spring Blossom", "Petals 🌸", 0xFFFFF5F9, 0xFFDB2777),
     MONSOON_RAIN("Monsoon Rain", "Rain 🌧", 0xFF0D171E, 0xFF38BDF8),
     AUTUMN_STUDY("Autumn Study", "Leaves 🍂", 0xFF1A110D, 0xFFEA580C),
+    OKABE_DAYLIGHT("Okabe Daylight", "Color-Blind Light ♿", 0xFFFAF9F5, 0xFF0072B2, 0, true),
+    OKABE_MIDNIGHT("Okabe Midnight", "Color-Blind Dark ♿", 0xFF0B101B, 0xFF56B4E9, 0, true),
     CRIMSON_EMBER("Crimson Ember", "5m Streak", 0xFF16090D, 0xFFF43F5E, 150),
     SOLSTICE_GOLD("Solstice Gold", "6m Streak", 0xFF12100B, 0xFFEAB308, 180),
     AURORA_PRISM("Aurora Prism", "9m Streak", 0xFF0B0F1A, 0xFF2DD4BF, 270),
@@ -107,7 +110,12 @@ data class UserSettings(
     val autoStreakFreezeEnabled: Boolean = true,
     val smartHabitNudgeEnabled: Boolean = true,
     val lastSmartNudgeEpochDay: Long = 0L,
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val fontScalePercent: Int = 100,
+    val reduceMotion: Boolean = false,
+    val buddyId: String = "",
+    val buddyNickname: String = "",
+    val buddyShareSubject: Boolean = true
 ) {
     override fun toString(): String =
         "UserSettings(theme=$theme, dailyGoal=$dailyStudyGoalMinutes, hasKey=$hasEncryptedApiKey)"
@@ -413,6 +421,20 @@ data class SmartNudgeInfo(
     val habit12h: String get() = RoutineBlock.fmtMins12h(habitMinuteOfDay)
     val safeNudge12h: String get() = RoutineBlock.fmtMins12h(safeNudgeMinuteOfDay)
 }
+
+data class StudyBuddy(
+    val id: String,
+    val name: String,
+    val streakDays: Int,
+    val bestStreak: Int,
+    val crest: String = "Spark Starter",
+    val todayMinutes: Int = 0,
+    val weekMinutes: Int = 0,
+    val last7Minutes: List<Int> = List(7) { 0 },
+    val purityPct: Int = 100,
+    val subject: String = "",
+    val updatedMillis: Long = System.currentTimeMillis()
+)
 
 data class MonthlyTotal(
     val yearMonth: YearMonth,
